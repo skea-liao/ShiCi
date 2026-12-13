@@ -16,7 +16,8 @@ from typing import Literal
 from fastapi import Depends, FastAPI, Header, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -37,6 +38,7 @@ from server.themes import (
 from server.trees import build_nodes, serialize_tree
 
 VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 ERROR_CODES = {
     400: "VALIDATION_ERROR",
@@ -67,6 +69,15 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="诗词互联 API", version=app_version(), lifespan=lifespan)
+
+if WEB_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    """页面原型入口：静态站点挂载在 /app/，根路径做重定向。"""
+    return RedirectResponse(url="/app/")
 
 
 # ---------- 错误处理 ----------

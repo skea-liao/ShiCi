@@ -1,0 +1,30 @@
+"""v0.7.0 页面原型冒烟测试：静态站点挂载与入口重定向。"""
+
+from __future__ import annotations
+
+
+def test_root_redirects_to_web_app(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code in (302, 307)
+    assert response.headers["location"] == "/app/"
+
+
+def test_web_shell_and_assets_served(client):
+    shell = client.get("/app/")
+    assert shell.status_code == 200
+    assert "text/html" in shell.headers["content-type"]
+    assert "诗词互联" in shell.text
+
+    script = client.get("/app/app.js")
+    assert script.status_code == 200
+    assert "javascript" in script.headers["content-type"]
+    assert "/api/v1" in script.text
+
+    styles = client.get("/app/styles.css")
+    assert styles.status_code == 200
+    assert "text/css" in styles.headers["content-type"]
+
+
+def test_web_unknown_asset_returns_404(client):
+    response = client.get("/app/not-a-real-file.js")
+    assert response.status_code == 404
