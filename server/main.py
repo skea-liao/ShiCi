@@ -26,6 +26,14 @@ from server.db import connect, db_path, fetch_poem, fetch_verse, get_db, init_sc
 from server.errors import ApiError
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
+from server.themes import (
+    latest_settled_date,
+    normalize_date,
+    rank_page,
+    settled_at_for,
+    theme_detail,
+    theme_page,
+)
 from server.trees import build_nodes, serialize_tree
 
 VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
@@ -134,7 +142,7 @@ def health(conn=Depends(get_db)):
         "status": "ok",
         "version": app_version(),
         "db": {"poems": poems, "verses": verses},
-        "settled_date": None,
+        "settled_date": latest_settled_date(conn),
     }
 
 
@@ -584,5 +592,73 @@ def list_my_trees(
         next_cursor = encode_cursor(last[sort_column], last["id"])
     return {
         "items": [serialize_tree(conn, tree, user["id"]) for tree in page],
+        "next_cursor": next_cursor,
+    }
+
+
+# ---------- 主题 / 日榜 ----------
+
+
+def settlement_date_or_400(conn, date: str | None) -> str | None:
+    if date is not None:
+        try:
+            return normalize_date(date)
+        except ValueError:
+            raise ApiError(
+                "VALIDATION_ERROR", 400, "date 需为 YYYY-MM-DD", {"date": date}
+            )
+    return latest_settled_date(conn)
+
+
+@app.get("/api/v1/themes")
+def list_themes(
+    date: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1),
+    cursor: str | None = Query(default=None),
+    conn=Depends(get_db),
+):
+    limit = min(limit, 100)
+    target = settlement_date_or_400(conn, date)
+    if target is None:
+        return {"date": None, "settled_at": None, "items": [], "next_cursor": None}
+    try:
+        items, next_cursor = theme_page(conn, target, limit, cursor)
+    except ValueError:
+        raise ApiError("VALIDATION_ERROR", 400, "cursor 无效", {"cursor": cursor})
+    return {
+        "date": target,
+        "settled_at": settled_at_for(conn, target),
+        "items": items,
+        "next_cursor": next_cursor,
+    }
+
+
+@app.get("/api/v1/themes/{theme_id}")
+def get_theme(theme_id: str, conn=Depends(get_db)):
+    data = theme_detail(conn, theme_id)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "主题不存在")
+    return data
+
+
+@app.get("/api/v1/rank/daily")
+def daily_rank(
+    date: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1),
+    cursor: str | None = Query(default=None),
+    conn=Depends(get_db),
+):
+    limit = min(limit, 100)
+    target = settlement_date_or_400(conn, date)
+    if target is None:
+        return {"date": None, "settled_at": None, "items": [], "next_cursor": None}
+    try:
+        items, next_cursor = rank_page(conn, target, limit, cursor)
+    except ValueError:
+        raise ApiError("VALIDATION_ERROR", 400, "cursor 无效", {"cursor": cursor})
+    return {
+        "date": target,
+        "settled_at": settled_at_for(conn, target),
+        "items": items,
         "next_cursor": next_cursor,
     }

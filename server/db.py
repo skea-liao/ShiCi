@@ -41,6 +41,36 @@ CREATE TABLE IF NOT EXISTS node (
 CREATE INDEX IF NOT EXISTS idx_node_tree_created ON node(tree_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_node_parent ON node(parent_id);
 CREATE INDEX IF NOT EXISTS idx_tree_owner_updated ON tree(owner_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS theme (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    imagery_tags  TEXT NOT NULL DEFAULT '[]',
+    date          TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'published'
+);
+
+CREATE TABLE IF NOT EXISTS theme_tree (
+    theme_id  TEXT NOT NULL,
+    tree_id   TEXT NOT NULL,
+    weight    REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (theme_id, tree_id)
+);
+
+CREATE TABLE IF NOT EXISTS daily_rank (
+    date          TEXT NOT NULL,
+    theme_id      TEXT NOT NULL,
+    replies       INTEGER NOT NULL DEFAULT 0,
+    participants  INTEGER NOT NULL DEFAULT 0,
+    score         REAL NOT NULL DEFAULT 0,
+    rank          INTEGER NOT NULL,
+    settled_at    TEXT,
+    PRIMARY KEY (date, theme_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_theme_date ON theme(date);
+CREATE INDEX IF NOT EXISTS idx_theme_tree_tree ON theme_tree(tree_id);
+CREATE INDEX IF NOT EXISTS idx_daily_rank_date_rank ON daily_rank(date, rank);
 """
 
 
@@ -68,6 +98,9 @@ def init_schema(conn: sqlite3.Connection) -> None:
         WHERE client_token IS NOT NULL
         """
     )
+    rank_columns = {row["name"] for row in conn.execute("PRAGMA table_info(daily_rank)")}
+    if "settled_at" not in rank_columns:
+        conn.execute("ALTER TABLE daily_rank ADD COLUMN settled_at TEXT")
     conn.commit()
 
 

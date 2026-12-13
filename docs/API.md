@@ -502,6 +502,8 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 只返回 `status=published` 的主题，按当日 `score` 倒序，空树不参与。
 
+结算口径（v0.6.0）：以结算时公开可见回复快照计算；同一日期重复执行会整体覆盖，保留首次 `settled_at`，结果幂等。尚未结算时 `date` / `settled_at` 为 `null`，`items` 为空。
+
 ```json
 {
   "date": "2026-12-12",
@@ -584,6 +586,8 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 索引建议：`node(tree_id, created_at)`、`node(parent_id)`、`tree(owner_id, updated_at)`、`daily_rank(date, rank)`。
 `stats` 实时聚合即可满足 MVP；出现性能问题再加物化计数。
 
+> `theme` / `theme_tree` / `daily_rank` 由 `server/db.py` 在启动时自动创建，兼容既有数据库；`daily_rank.settled_at` 记录该日首次结算时间。离线结算入口为 `scripts/settle_daily.py`，按日期整体覆盖，重复执行结果一致。
+
 ## 8. 待定项
 
 1. 私密树是否接受新的外部接力（本契约暂定拒绝，`can_reply=false`）。
@@ -596,3 +600,4 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 - `0.2.0`：首版接口契约，覆盖检索、建树、接力、手账、主题、日榜。
 - `0.5.0`：只读补齐——`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`（游标分页）。
+- `0.6.0`：主题与日榜——新增 `theme` / `theme_tree` / `daily_rank` 表（启动自动建表）、离线结算脚本 `scripts/settle_daily.py`、`GET /themes`、`GET /themes/{id}`、`GET /rank/daily`；`health.settled_date` 返回最近结算日。

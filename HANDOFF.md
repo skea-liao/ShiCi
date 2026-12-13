@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-写路径闭环与只读补齐完成（里程碑 v0.5.0）。当前版本：`0.5.0`。
+写路径闭环、只读补齐与主题/日榜完成（里程碑 v0.6.0）。当前版本：`0.6.0`。
 
 ## 仓库
 
@@ -44,11 +44,19 @@
    - `GET /me/trees`：手账聚合，`sort=active|created`、`visibility` 筛选、游标分页
    - `server/pagination.py`：游标为 `base64(<排序键>|<id>)`，`active` 排序键为 `updated_at`
    - 测试：31 个用例，补充详情、推荐、手账排序/筛选/分页与 400/401/404 失败路径
+10. 主题与日榜 v0.6.0
+   - `server/db.py`：新增 `theme` / `theme_tree` / `daily_rank`（启动自动建表，兼容已有库）
+   - `server/themes.py`：词典意象聚类（10 类主题 + 杂感兜底）、空树过滤、热度 `replies×0.6 + participants×0.4`
+   - `scripts/settle_daily.py`：离线结算 CLI，`--date` 缺省 UTC 当天；同日期整体覆盖，保留首次 `settled_at`，重复执行幂等
+   - 只读接口：`GET /themes`、`GET /themes/{id}`、`GET /rank/daily`（均按 §1.4 游标分页）；`health.settled_date` 返回最近结算日
+   - 测试：38 个用例，新增结算幂等、空树排除、主题/日榜契约、分页与 400/404
 
 
 ## 关键路径
 
 - `docs/API.md`：HTTP 接口唯一契约，后端实现以此为准
+- `server/themes.py`：主题词典、聚类与日榜结算逻辑
+- `scripts/settle_daily.py`：主题/日榜离线结算入口
 - `data/poetry.db`：本地数据库，已 gitignore，需要重建
 - `~/.cache/shici/chinese-poetry`：数据源缓存（稀疏克隆）
 
@@ -67,28 +75,33 @@ python3 scripts/import_poetry.py \
 
 pytest -q
 
+# 离线结算主题与日榜（可重复执行，结果幂等）
+python3 scripts/settle_daily.py --db data/poetry.db
+
 DEV_AUTH=1 python3 -m uvicorn server.main:app --port 8000
 curl http://127.0.0.1:8000/api/v1/health
+curl http://127.0.0.1:8000/api/v1/themes
+curl http://127.0.0.1:8000/api/v1/rank/daily
 ```
 
 如果 `~/.cache/shici/chinese-poetry` 不存在，导入脚本会自动稀疏克隆，需网络。
 
 ## 已知问题 / 待改进
 
-- 已实现：health、诗句检索、单句/单首详情、开发态登录、建树、推荐、树页、接力、删除、折叠/展开、可见性切换、手账分页；尚缺主题、日榜、页面原型。
-- 推荐关键词提取目前是中文片段 + 二字组合匹配，未做分词/语义模型；无命中时按 `fame` 兜底。
+- 已实现：health、诗句检索、单句/单首详情、开发态登录、建树、推荐、树页、接力、删除、折叠/展开、可见性切换、手账分页、主题与日榜；尚缺页面原型。
+- 主题聚类目前只用内置词典（10 类 + 杂感兜底），未接模型；主题名为固定词典名，人工覆盖流程未做。
+- 推荐关键词提取仍是中文片段 + 二字组合匹配，未做分词/语义模型；无命中时按 `fame` 兜底。
 - `Idempotency-Key` 目前只用于节点创建；其他写接口未做通用幂等。
+- 结算以**结算时的公开可见回复快照**计算（不按自然日新增量），空树不参与；每日定时任务尚未接入，需手动运行 `scripts/settle_daily.py`。
 - `view=public` 为严格公共视角：隐藏节点与私密树中树主的节点对所有人（含作者）都不展示；作者自视口径见 `docs/API.md` §3.1，待后续补 `view=author` 或等价方案。
-- `health.settled_date` 固定为 `null`，等日榜结算实现后填充。
-
 - 异文匹配目前只支持**一字之差**；两字以上差异需要编辑距离或 n-gram。
 - 知名度 `fame` 对超短标题（如「松」「兰」）有虚高，可做分位归一化或长度惩罚。
 - `docs/API.md` §8 有 5 项待定（私密树接力、participants 口径、折叠通知、频控、真实认证）。
 
 ## 下一步（按顺序）
 
-1. 页面原型与手机端交互（树页公共/树主视图、接力、手账）。
-2. 主题聚类与日榜离线结算脚本（`theme` / `theme_tree` / `daily_rank` 建表）。
+1. 页面原型与手机端交互（首页主题榜、主题页、树页公共/树主视图、接力、手账）。
+2. 日榜定时结算（cron / 平台定时任务），以及历史榜单回溯入口。
 
 
 ## 关键决策（详见 PRD）
