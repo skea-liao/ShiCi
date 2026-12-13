@@ -63,7 +63,7 @@ class VerseIndex:
     def _rows(self, condition: str, params: tuple, limit: int) -> list[sqlite3.Row]:
         sql = f"""
             SELECT id, poem_id, dynasty, kind, author, title, line_no,
-                   content, content_simple, normalized_simple
+                   content, content_simple, normalized_simple, fame
             FROM verse
             WHERE {condition}
             LIMIT ?
@@ -116,6 +116,7 @@ class VerseIndex:
                     "content": row["content"],
                     "content_simple": row["content_simple"],
                     "normalized_simple": text,
+                    "fame": row["fame"] or 0.0,
                     "score": final_score,
                     "match": kind,
                 }
@@ -164,7 +165,7 @@ class VerseIndex:
 
         results = sorted(
             scored.values(),
-            key=lambda r: (-r["score"], len(r["normalized_simple"]), r["verse_id"]),
+            key=lambda r: (-r["score"], -r["fame"], len(r["normalized_simple"]), r["verse_id"]),
         )
         return results[:limit]
 

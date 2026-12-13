@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sqlite3
 import subprocess
@@ -49,7 +50,8 @@ CREATE TABLE IF NOT EXISTS poem (
     paragraphs  TEXT NOT NULL,
     source_id   TEXT NOT NULL DEFAULT '',
     author_simple TEXT NOT NULL DEFAULT '',
-    title_simple  TEXT NOT NULL DEFAULT ''
+    title_simple  TEXT NOT NULL DEFAULT '',
+    fame          REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS verse (
@@ -64,7 +66,8 @@ CREATE TABLE IF NOT EXISTS verse (
     normalized  TEXT NOT NULL,
     char_len    INTEGER NOT NULL,
     content_simple    TEXT NOT NULL DEFAULT '',
-    normalized_simple TEXT NOT NULL DEFAULT ''
+    normalized_simple TEXT NOT NULL DEFAULT '',
+    fame              REAL NOT NULL DEFAULT 0
 );
 """
 
@@ -92,6 +95,40 @@ def normalize(text: str) -> str:
 def stable_id(*parts: object) -> str:
     raw = "|".join(str(p) for p in parts)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def rank_path_for(path: Path) -> Path:
+    """把诗词文件映射到 rank 目录下按索引对齐的知名度文件。"""
+    stem = path.stem  # 例如 poet.tang.0
+    prefix, _, num = stem.rpartition(".")
+    rank_name = f"{prefix}.rank.{num}.json"
+    sub = "poet" if path.parent.name == "全唐诗" else "ci"
+    return path.parent.parent / "rank" / sub / rank_name
+
+
+def load_ranks(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    try:
+        with path.open(encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def fame_of(rank: dict | None) -> float:
+    """把各搜索引擎结果数取对数后求和，避免大数值碾压。"""
+    if not rank:
+        return 0.0
+    total = 0.0
+    for key in ("baidu", "so360", "google", "bing", "bing_en"):
+        try:
+            value = int(rank.get(key) or 0)
+        except (TypeError, ValueError):
+            value = 0
+        total += math.log10(1 + max(value, 0))
+    return round(total, 3)
 
 
 def ensure_source(source: Path) -> None:
@@ -185,7 +222,8 @@ def main() -> int:
             continue
 
         local_poems = local_verses = 0
-        for item in items:
+        ranks = load_ranks(rank_path_for(path))
+        for item_index, item in enumerate(items):
             if not isinstance(item, dict):
                 continue
             author = str(item.get("author") or "").strip()
@@ -196,6 +234,7 @@ def main() -> int:
                 paragraphs = [paragraphs]
             if not isinstance(paragraphs, list):
                 continue
+            fame = fame_of(ranks[item_index]) if item_index < len(ranks) else 0.0
 
             poem_id = str(item.get("id") or "").strip()
             if not poem_id:
@@ -208,6 +247,7 @@ def main() -> int:
                 json.dumps(paragraphs, ensure_ascii=False), str(item.get("id") or ""),
                 t2s.convert(author) if t2s else "",
                 t2s.convert(title) if t2s else "",
+                fame,
             ))
             seen_poem_ids.add(poem_id)
             local_poems += 1
@@ -223,6 +263,7 @@ def main() -> int:
                     poem_id, dynasty, kind, author, title, line_no,
                     content, norm, len(norm),
                     content_simple, normalize(content_simple) if content_simple else "",
+                    fame,
                 ))
                 local_verses += 1
 
@@ -232,18 +273,18 @@ def main() -> int:
 
         if len(poem_rows) >= 5000 or len(verse_rows) >= 50000:
             conn.executemany(
-                "INSERT OR IGNORE INTO poem VALUES (?,?,?,?,?,?,?,?,?,?)", poem_rows)
+                "INSERT OR IGNORE INTO poem VALUES (?,?,?,?,?,?,?,?,?,?,?)", poem_rows)
             conn.executemany(
-                "INSERT OR IGNORE INTO verse VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", verse_rows)
+                "INSERT OR IGNORE INTO verse VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", verse_rows)
             conn.commit()
             poem_rows.clear()
             verse_rows.clear()
 
     if poem_rows or verse_rows:
         conn.executemany(
-            "INSERT OR IGNORE INTO poem VALUES (?,?,?,?,?,?,?,?,?,?)", poem_rows)
+            "INSERT OR IGNORE INTO poem VALUES (?,?,?,?,?,?,?,?,?,?,?)", poem_rows)
         conn.executemany(
-            "INSERT OR IGNORE INTO verse VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", verse_rows)
+            "INSERT OR IGNORE INTO verse VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", verse_rows)
         conn.commit()
 
     print("[index] 建立索引…")
