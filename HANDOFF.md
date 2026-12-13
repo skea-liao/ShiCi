@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-接口契约完成，准备实现最小可运行后端。当前版本：`0.2.0`。
+最小可运行后端已完成（里程碑 v0.3.0）。当前版本：`0.3.0`。
 
 ## 仓库
 
@@ -22,11 +22,14 @@
    - 诗名/作者命中
    - 排序：匹配层级 → `fame` → 句长
 4. 自动同步：`scripts/git-autosync.sh`
-5. 依赖：`requirements.txt`
-6. 接口设计：`docs/API.md`
-   - REST `/api/v1`，18 个端点：检索、建树推荐、建树、树页、接力、删除/折叠、手账、主题、日榜、健康检查
-   - 可见祖先链由服务端实时计算，删除/折叠只改状态、不改 `parent_id`
-   - 私密树暂定不接受新的外部接力（`can_reply=false`）
+5. 依赖：`requirements.txt`（含 FastAPI / uvicorn / pytest / httpx）
+6. 接口设计：`docs/API.md`（REST `/api/v1` 全量契约）
+7. 后端 v0.3.0：`server/`
+   - `server/main.py`：health、诗句检索、建树、树页、开发态登录、统一错误对象
+   - `server/trees.py`：可见祖先链（上浮 / depth / via_hidden / folded）实时计算
+   - `server/db.py`：`user` / `tree` / `node` 表结构（启动时自动建表）
+   - `server/auth.py`：`Bearer dev_<user_id>`，`DEV_AUTH=1` 时开放登录
+   - 测试：`tests/`，10 个用例覆盖 health、检索、建树、三层 depth、隐藏上浮、私密树
 
 ## 关键路径
 
@@ -46,24 +49,31 @@ python3 scripts/import_poetry.py \
   --source ~/.cache/shici/chinese-poetry \
   --out data/poetry.db --sets tang,ci
 
-python3 scripts/poetry_search.py "床前明月光" --limit 3
+pytest -q
+
+DEV_AUTH=1 python3 -m uvicorn server.main:app --port 8000
+curl http://127.0.0.1:8000/api/v1/health
 ```
 
 如果 `~/.cache/shici/chinese-poetry` 不存在，导入脚本会自动稀疏克隆，需网络。
 
 ## 已知问题 / 待改进
 
+- 后端只实现了契约中的 4 个接口 + 开发态登录；接力、删除、折叠、手账、主题、日榜尚未实现。
+- `view=public` 为严格公共视角：隐藏节点与私密树中树主的节点对所有人（含作者）都不展示；作者自视口径见 `docs/API.md` §3.1，待后续补 `view=author` 或等价方案。
+- 节点没有创建接口，验收测试通过直接写库造三层节点；后续补 `POST /trees/{id}/nodes` 时应复用 `server/trees.py` 的可见性逻辑。
+- `health.settled_date` 固定为 `null`，等日榜结算实现后填充。
 - 异文匹配目前只支持**一字之差**；两字以上差异需要编辑距离或 n-gram。
 - 知名度 `fame` 对超短标题（如「松」「兰」）有虚高，可做分位归一化或长度惩罚。
-- 尚未实现：API 服务、前端、鉴权；接口契约见 `docs/API.md`。
 - `docs/API.md` §8 有 5 项待定（私密树接力、participants 口径、折叠通知、频控、真实认证）。
 
 ## 下一步（按顺序）
 
-1. 最小可运行后端（SQLite 起步）：按 `docs/API.md` 落表结构 + 实现 `/health`、`/verses/search`、`/trees`、`/trees/{id}`。
-2. 可见祖先链与权限规则实现（`docs/API.md` §3），补单元测试。
-3. 页面原型与手机端交互。
-4. 主题聚类与日榜离线结算脚本。
+1. 接力与节点写接口：`POST /trees/{id}/nodes`，复用锚点继承与可见性逻辑。
+2. 删除 / 折叠 / 展开接口，补齐权限矩阵测试。
+3. 手账 `GET /me/trees` 与公开 / 私密切换。
+4. 页面原型与手机端交互。
+5. 主题聚类与日榜离线结算脚本。
 
 ## 关键决策（详见 PRD）
 

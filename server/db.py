@@ -1,0 +1,104 @@
+"""SQLite 连接、表结构与诗句读取。"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from pathlib import Path
+
+DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS user (
+    id          TEXT PRIMARY KEY,
+    nickname    TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tree (
+    id             TEXT PRIMARY KEY,
+    owner_id       TEXT NOT NULL,
+    root_verse_id  TEXT NOT NULL,
+    visibility     TEXT NOT NULL DEFAULT 'public',
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS node (
+    id               TEXT PRIMARY KEY,
+    tree_id          TEXT NOT NULL,
+    parent_id        TEXT,
+    author_id        TEXT NOT NULL,
+    anchor_verse_id  TEXT NOT NULL,
+    type             TEXT NOT NULL DEFAULT 'note',
+    content          TEXT NOT NULL DEFAULT '',
+    status           TEXT NOT NULL DEFAULT 'visible',
+    created_at       TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_node_tree_created ON node(tree_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_node_parent ON node(parent_id);
+CREATE INDEX IF NOT EXISTS idx_tree_owner_updated ON tree(owner_id, updated_at);
+"""
+
+
+def db_path() -> Path:
+    return Path(os.environ.get("SHICI_DB", str(DEFAULT_DB)))
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path())
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(SCHEMA)
+    conn.commit()
+
+
+def get_db():
+    conn = connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+def fetch_user(conn: sqlite3.Connection, user_id: str | None) -> dict | None:
+    if not user_id:
+        return None
+    row = conn.execute(
+        "SELECT id, nickname FROM user WHERE id = ?", (user_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    return {"id": row["id"], "nickname": row["nickname"]}
+
+
+def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
+    """返回 verse 及所属 poem 的段落。"""
+    row = conn.execute(
+        """
+        SELECT v.id AS verse_id, v.poem_id, v.dynasty, v.author, v.title,
+               v.line_no, v.content, v.content_simple, p.paragraphs
+        FROM verse v
+        JOIN poem p ON p.id = v.poem_id
+        WHERE v.id = ?
+        """,
+        (verse_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "verse_id": row["verse_id"],
+        "poem_id": row["poem_id"],
+        "dynasty": row["dynasty"],
+        "author": row["author"],
+        "title": row["title"],
+        "line_no": row["line_no"],
+        "content": row["content"],
+        "content_simple": row["content_simple"],
+        "paragraphs": json.loads(row["paragraphs"]),
+    }
