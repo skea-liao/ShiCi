@@ -179,13 +179,14 @@ def login(body: LoginBody, conn=Depends(get_db)):
 # ---------- 诗库 ----------
 
 
-@app.get("/api/v1/verses/search")
-def search_verses(
-    q: str | None = Query(default=None),
-    limit: int = Query(default=10, ge=1),
-    fuzzy: bool = Query(default=True),
-    include: str | None = Query(default=None),
-):
+class VerseSearchBody(BaseModel):
+    q: str = Field(min_length=1, max_length=100)
+    limit: int = Field(default=10, ge=1)
+    fuzzy: bool = True
+    include: str | None = None
+
+
+def _search_verses(q, limit, fuzzy, include):
     if not q or not q.strip():
         raise ApiError("VALIDATION_ERROR", 400, "q 不能为空")
     limit = min(limit, 50)
@@ -220,6 +221,21 @@ def search_verses(
     finally:
         index.close()
     return {"items": items, "next_cursor": None}
+
+
+@app.get("/api/v1/verses/search")
+def search_verses(
+    q: str | None = Query(default=None),
+    limit: int = Query(default=10, ge=1),
+    fuzzy: bool = Query(default=True),
+    include: str | None = Query(default=None),
+):
+    return _search_verses(q, limit, fuzzy, include)
+
+
+@app.post("/api/v1/verses/search")
+def search_verses_post(body: VerseSearchBody):
+    return _search_verses(body.q, body.limit, body.fuzzy, body.include)
 
 
 @app.get("/api/v1/verses/{verse_id}")

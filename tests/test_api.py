@@ -14,7 +14,7 @@ def test_health(client):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.7.0"
+    assert body["version"] == "0.7.1"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 
@@ -41,6 +41,18 @@ def test_search_hits_jingyesi(client):
         "床前明月光，疑是地上霜。",
         "举头望明月，低头思故乡。",
     ]
+
+
+def test_search_post_accepts_json(client):
+    response = client.post(
+        "/api/v1/verses/search",
+        json={"q": "床前明月光", "limit": 3, "include": "poem"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["items"]
+    assert body["items"][0]["verse_id"] == "v_test_1"
+    assert body["items"][0]["poem"]["poem_id"] == "p_test_jingyesi"
 
 
 def test_search_requires_q(client):

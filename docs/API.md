@@ -252,7 +252,7 @@
 | --- | --- | --- | --- |
 | 1 | POST | `/api/v1/auth/login` | 开发态登录（MVP） |
 | 2 | GET | `/api/v1/me` | 当前用户 |
-| 3 | GET | `/api/v1/verses/search` | 诗句 / 诗名 / 作者检索 |
+| 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者检索 |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
@@ -330,6 +330,16 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 ```
 
 排序沿用现有检索实现：匹配层级（精确 > 诗名/作者 > 前缀 > 包含 > 异文）→ `fame` → 句长。
+
+#### POST `/api/v1/verses/search`
+
+与 GET 等价，参数改放 JSON body；响应结构完全一致。用于中文查询避开部分预览代理对 URL 查询串的错误解码。
+
+```json
+{ "q": "明月", "limit": 20, "fuzzy": true, "include": "poem" }
+```
+
+`q` 必填（1–100 字）；`limit` 上限 50；`include=poem` 时附带全诗。GET 接口语义与调用方式保持不变。
 
 #### GET `/api/v1/verses/{verse_id}`
 
@@ -565,7 +575,8 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 | 主题页 | `GET /themes/{id}` |
 | 树页（公共 / 树主） | `GET /trees/{id}?view=public\|owner` |
 | 接力：写笔记 | `POST /trees/{id}/nodes`（type=note） |
-| 接力：引诗 | `GET /verses/search?include=poem` → `POST /trees/{id}/nodes`（type=reference） |
+| 接力：引诗 | `POST /verses/search`（或等价 GET）→ `POST /trees/{id}/nodes`（type=reference） |
+| 诗词库 / 溯源 | `POST /verses/search`（或等价 GET） |
 | 新起点 | `POST /trees/suggestions` → `POST /trees` |
 | 手账 | `GET /me/trees`、`PATCH /trees/{id}` |
 | 删除 / 折叠 | `DELETE /nodes/{id}`、`POST /nodes/{id}/hide\|unhide` |
