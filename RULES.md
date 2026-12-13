@@ -90,6 +90,10 @@ python3 scripts/import_poetry.py \
 
 - 不把 token、密码、私钥写入仓库或提交信息。
 - GitHub 认证用 `gh auth login` 或平台授权，不使用明文 PAT。
+- 为避免每次会话重复授权，`gh` 凭证持久化在
+  `$TRAE_USER_DATA_DIR/.config/shici/gh`（仓库外，权限 700）。
+  新会话或重置工作副本后执行 `scripts/setup_git_auth.sh` 恢复推送，
+  不需要重新授权；凭证被撤销时脚本会提示重新执行一次 `gh auth login`。
 - `.env*`、`*.pem` 已在 `.gitignore` 中排除。
 
 ## 7. 完成定义（DoD）
