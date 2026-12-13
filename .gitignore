@@ -1,0 +1,19 @@
+# 依赖与缓存
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+target/
+
+# 敏感信息
+.env
+.env.*
+*.pem
+
+# 系统/工具
+.DS_Store
+*.log
+.uploads/
