@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""诗句检索：精确 / 前缀 / 包含 / 近似（异文）四级匹配。
+
+用法:
+    python3 scripts/poetry_search.py "床前明月光" --limit 5
+    python3 scripts/poetry_search.py "举头望明月" --json
+    python3 scripts/poetry_search.py "相思" --no-fuzzy
+
+设计要点:
+- 数据源是繁体，导入时已生成简体检索字段 normalized_simple。
+- 常见名句常有异文（床前明月光 vs 床前看月光），精确匹配会落空，
+  因此再用「逐字通配」生成近似候选：把查询的每一位换成 '_'，匹配一字之差。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sqlite3
+import sys
+import unicodedata
+from pathlib import Path
+
+try:
+    from opencc import OpenCC
+except ImportError:
+    OpenCC = None
+
+DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
+
+PUNCT = re.compile(r"[\s\u3000]")
+KEEP = re.compile(r"[^\w\u4e00-\u9fff]", re.UNICODE)
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = PUNCT.sub("", text)
+    return KEEP.sub("", text)
+
+
+def like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class VerseIndex:
+    def __init__(self, db_path: str | Path = DEFAULT_DB):
+        self.db_path = str(db_path)
+        self.conn = sqlite3.connect(self.db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.t2s = OpenCC("t2s") if OpenCC else None
+
+    def close(self) -> None:
+        self.conn.close()
+
+    # ---------- 查询准备 ----------
+
+    def _prepare(self, query: str) -> str:
+        if self.t2s:
+            return normalize(self.t2s.convert(query))
+        return normalize(query)
+
+    def _rows(self, condition: str, params: tuple, limit: int) -> list[sqlite3.Row]:
+        sql = f"""
+            SELECT id, poem_id, dynasty, kind, author, title, line_no,
+                   content, content_simple, normalized_simple
+            FROM verse
+            WHERE {condition}
+            LIMIT ?
+        """
+        return self.conn.execute(sql, (*params, limit)).fetchall()
+
+    def _variant_patterns(self, query: str) -> list[str]:
+        if not (3 <= len(query) <= 12):
+            return []
+        chars = ["\\_" if ch == "_" else ch for ch in query]
+        return [
+            "".join(chars[:i]) + "_" + "".join(chars[i + 1:])
+            for i in range(len(chars))
+        ]
+
+    # ---------- 检索 ----------
+
+    def search(self, query: str, limit: int = 10, fuzzy: bool = True) -> list[dict]:
+        q = self._prepare(query)
+        if not q:
+            return []
+
+        esc = like_escape(q)
+        scored: dict[str, dict] = {}
+
+        def add(rows: list[sqlite3.Row], kind: str, score: int | None = None) -> None:
+            for row in rows:
+                text = row["normalized_simple"] or ""
+                if score is not None:
+                    final_score = score
+                elif kind == "exact":
+                    final_score = 1000
+                elif kind == "prefix":
+                    final_score = 900
+                elif kind == "contains":
+                    pos = text.find(q)
+                    final_score = 800 - (pos if pos >= 0 else 30)
+                elif kind == "variant":
+                    final_score = 600
+                else:  # poem
+                    final_score = 400
+                item = {
+                    "verse_id": row["id"],
+                    "poem_id": row["poem_id"],
+                    "dynasty": row["dynasty"],
+                    "kind": row["kind"],
+                    "author": row["author"],
+                    "title": row["title"],
+                    "line_no": row["line_no"],
+                    "content": row["content"],
+                    "content_simple": row["content_simple"],
+                    "normalized_simple": text,
+                    "score": final_score,
+                    "match": kind,
+                }
+                old = scored.get(item["verse_id"])
+                if old is None or item["score"] > old["score"]:
+                    scored[item["verse_id"]] = item
+
+        # 1. 精确
+        add(self._rows(
+            "normalized_simple = ?", (q,), limit * 3), "exact")
+        # 2. 前缀
+        add(self._rows(
+            "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), limit * 5), "prefix")
+        # 3. 包含
+        add(self._rows(
+            "normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), limit * 8), "contains")
+        # 4. 近似（异文）
+        if fuzzy and len(scored) < limit:
+            for pattern in self._variant_patterns(q):
+                add(self._rows(
+                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 4),
+                    "variant")
+                if len(scored) >= limit * 6:
+                    break
+        # 5. 诗名/作者（与诗句结果并存，诗名精确命中优先级最高）
+        poems = self.conn.execute(
+            """
+            SELECT id, dynasty, kind, author, title, author_simple, title_simple
+            FROM poem
+            WHERE title_simple LIKE ? ESCAPE '\\' OR author_simple LIKE ? ESCAPE '\\'
+            LIMIT ?
+            """,
+            (f"%{esc}%", f"%{esc}%", limit),
+        ).fetchall()
+        for poem in poems:
+            first = self.conn.execute(
+                "SELECT * FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 1",
+                (poem["id"],),
+            ).fetchone()
+            if not first:
+                continue
+            title_simple = poem["title_simple"] or ""
+            author_simple = poem["author_simple"] or ""
+            poem_score = 950 if q in (title_simple, author_simple) else 500
+            add([first], "poem", poem_score)
+
+        results = sorted(
+            scored.values(),
+            key=lambda r: (-r["score"], len(r["normalized_simple"]), r["verse_id"]),
+        )
+        return results[:limit]
+
+    def get_poem(self, poem_id: str) -> dict | None:
+        row = self.conn.execute("SELECT * FROM poem WHERE id = ?", (poem_id,)).fetchone()
+        if not row:
+            return None
+        return {
+            "poem_id": row["id"],
+            "dynasty": row["dynasty"],
+            "kind": row["kind"],
+            "author": row["author"],
+            "title": row["title"],
+            "author_simple": row["author_simple"],
+            "title_simple": row["title_simple"],
+            "paragraphs": json.loads(row["paragraphs"]),
+        }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="诗句检索（含异文近似匹配）")
+    parser.add_argument("query", help="诗句、片段或诗名")
+    parser.add_argument("--db", default=str(DEFAULT_DB), help="SQLite 路径")
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--no-fuzzy", action="store_true", help="关闭近似匹配")
+    parser.add_argument("--full", action="store_true", help="显示整首诗")
+    parser.add_argument("--json", action="store_true", help="输出 JSON")
+    args = parser.parse_args()
+
+    index = VerseIndex(args.db)
+    try:
+        results = index.search(args.query, limit=args.limit, fuzzy=not args.no_fuzzy)
+        if args.json:
+            for item in results:
+                item["poem"] = index.get_poem(item["poem_id"])
+            print(json.dumps(results, ensure_ascii=False, indent=2))
+            return 0 if results else 1
+
+        if not results:
+            print("未找到匹配诗句。")
+            return 1
+
+        labels = {"exact": "精确", "prefix": "前缀", "contains": "包含",
+                  "variant": "近似", "poem": "诗名"}
+        for i, item in enumerate(results, 1):
+            print(f"{i}. [{labels[item['match']]}] {item['author']}《{item['title']}》· {item['dynasty']}")
+            print(f"   {item['content']}")
+            if args.full:
+                poem = index.get_poem(item["poem_id"])
+                if poem:
+                    for line in poem["paragraphs"]:
+                        print(f"     {line}")
+            print(f"   poem_id={item['poem_id']}")
+        return 0
+    finally:
+        index.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
