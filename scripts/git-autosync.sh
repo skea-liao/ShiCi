@@ -5,7 +5,7 @@ set -u
 
 REPO_DIR="${REPO_DIR:-/workspace}"
 DEBOUNCE="${DEBOUNCE:-30}"
-EXCLUDE='(\.git/|node_modules/|\.venv/|venv/|__pycache__/|\.uploads/|dist/|build/)'
+EXCLUDE='(\.git/|node_modules/|\.venv/|venv/|__pycache__/|\.uploads/|dist/|build/|data/)'
 LOG="${LOG:-/tmp/git-autosync.log}"
 
 log() { printf '[%s] %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG"; }

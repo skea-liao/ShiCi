@@ -13,6 +13,10 @@ target/
 .env.*
 *.pem
 
+# 数据（按需导入，不进仓库）
+data/
+*.db
+
 # 系统/工具
 .DS_Store
 *.log
