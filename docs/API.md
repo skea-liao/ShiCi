@@ -61,7 +61,7 @@
 ### 1.4 分页
 
 请求：`?limit=20&cursor=<opaque>`；响应：`{"items": [...], "next_cursor": "<opaque>|null"}`。
-游标对客户端不透明，内部为 `base64(created_at|id)`。
+游标对客户端不透明，内部为 `base64(<排序键>|<id>)`；`/me/trees` 按 `active` 排序时排序键为 `updated_at`。
 
 ## 2. 领域对象
 
@@ -595,3 +595,4 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 ## 9. 变更记录
 
 - `0.2.0`：首版接口契约，覆盖检索、建树、接力、手账、主题、日榜。
+- `0.5.0`：只读补齐——`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`（游标分页）。

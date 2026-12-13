@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-写路径闭环完成（里程碑 v0.4.0）。当前版本：`0.4.0`。
+写路径闭环与只读补齐完成（里程碑 v0.5.0）。当前版本：`0.5.0`。
 
 ## 仓库
 
@@ -37,6 +37,13 @@
    - `PATCH /trees/{id}`：公开/私密切换（只影响树主自己的节点）
    - `node.client_token` 列与唯一索引自动迁移；SQLite 连接关闭线程归属检查以适配 FastAPI 线程池
    - 测试：`tests/`，20 个用例覆盖 health、检索、建树、depth、隐藏上浮、私密树、接力、删除、折叠、可见性切换
+9. 只读补齐 v0.5.0
+   - `GET /verses/{id}`：单句详情（含 `fame` 与全诗 `poem.paragraphs`）
+   - `GET /poems/{id}`：单首详情（含按 `line_no` 排序的全部句）
+   - `POST /trees/suggestions`：自由文本 → 关键词召回（默认 3 条）；无命中按 `fame` 兜底，`match=fallback`
+   - `GET /me/trees`：手账聚合，`sort=active|created`、`visibility` 筛选、游标分页
+   - `server/pagination.py`：游标为 `base64(<排序键>|<id>)`，`active` 排序键为 `updated_at`
+   - 测试：31 个用例，补充详情、推荐、手账排序/筛选/分页与 400/401/404 失败路径
 
 
 ## 关键路径
@@ -67,7 +74,8 @@ curl http://127.0.0.1:8000/api/v1/health
 
 ## 已知问题 / 待改进
 
-- 已实现：health、诗句检索、开发态登录、建树、树页、接力、删除、折叠/展开、可见性切换；尚缺 `GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`、主题、日榜。
+- 已实现：health、诗句检索、单句/单首详情、开发态登录、建树、推荐、树页、接力、删除、折叠/展开、可见性切换、手账分页；尚缺主题、日榜、页面原型。
+- 推荐关键词提取目前是中文片段 + 二字组合匹配，未做分词/语义模型；无命中时按 `fame` 兜底。
 - `Idempotency-Key` 目前只用于节点创建；其他写接口未做通用幂等。
 - `view=public` 为严格公共视角：隐藏节点与私密树中树主的节点对所有人（含作者）都不展示；作者自视口径见 `docs/API.md` §3.1，待后续补 `view=author` 或等价方案。
 - `health.settled_date` 固定为 `null`，等日榜结算实现后填充。
@@ -78,9 +86,8 @@ curl http://127.0.0.1:8000/api/v1/health
 
 ## 下一步（按顺序）
 
-1. 只读补齐：`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`，以及游标分页。
-2. 页面原型与手机端交互（树页公共/树主视图、接力、手账）。
-3. 主题聚类与日榜离线结算脚本（`theme` / `theme_tree` / `daily_rank` 建表）。
+1. 页面原型与手机端交互（树页公共/树主视图、接力、手账）。
+2. 主题聚类与日榜离线结算脚本（`theme` / `theme_tree` / `daily_rank` 建表）。
 
 
 ## 关键决策（详见 PRD）

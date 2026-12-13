@@ -169,6 +169,87 @@ class VerseIndex:
         )
         return results[:limit]
 
+    def suggest(self, terms: list[str], limit: int = 3) -> tuple[list[dict], list[str]]:
+        """按关键词召回候选诗句（供新起点推荐）。
+
+        返回 `(items, matched_terms)`；`items` 按匹配层级 → fame 排序。
+        """
+        terms = [term for term in terms if term]
+        if not terms:
+            return [], []
+        clauses = " OR ".join(
+            "normalized_simple LIKE ? ESCAPE '\\'" for _ in terms
+        )
+        params = [f"%{like_escape(term)}%" for term in terms]
+        rows = self.conn.execute(
+            f"""
+            SELECT id, poem_id, dynasty, author, title, line_no,
+                   content, content_simple, normalized_simple, fame
+            FROM verse
+            WHERE {clauses}
+            ORDER BY fame DESC
+            LIMIT ?
+            """,
+            (*params, max(limit * 20, 60)),
+        ).fetchall()
+
+        matched_terms: list[str] = []
+        scored: list[tuple[int, sqlite3.Row]] = []
+        for row in rows:
+            text = row["normalized_simple"] or ""
+            rank = 0
+            for term in terms:
+                if term not in text:
+                    continue
+                if term not in matched_terms:
+                    matched_terms.append(term)
+                if text == term:
+                    rank = max(rank, 3)
+                elif text.startswith(term):
+                    rank = max(rank, 2)
+                else:
+                    rank = max(rank, 1)
+            if rank:
+                scored.append((rank, row))
+
+        labels = {3: "exact", 2: "prefix", 1: "contains"}
+        scored.sort(key=lambda pair: (-pair[0], -(pair[1]["fame"] or 0.0), pair[1]["id"]))
+        items = [
+            {
+                "verse_id": row["id"],
+                "author": row["author"],
+                "title": row["title"],
+                "content": row["content"],
+                "match": labels[rank],
+                "fame": row["fame"] or 0.0,
+            }
+            for rank, row in scored[:limit]
+        ]
+        return items, matched_terms
+
+    def top_verses(self, limit: int = 3) -> list[dict]:
+        """关键词无命中时的兜底：按 fame 返回热门句。"""
+        rows = self.conn.execute(
+            """
+            SELECT id, author, title, content, fame
+            FROM verse
+            ORDER BY fame DESC, id
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [
+            {
+                "verse_id": row["id"],
+                "author": row["author"],
+                "title": row["title"],
+                "content": row["content"],
+                "match": "fallback",
+                "fame": row["fame"] or 0.0,
+            }
+            for row in rows
+        ]
+
     def get_poem(self, poem_id: str) -> dict | None:
         row = self.conn.execute("SELECT * FROM poem WHERE id = ?", (poem_id,)).fetchone()
         if not row:

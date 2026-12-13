@@ -95,7 +95,7 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     row = conn.execute(
         """
         SELECT v.id AS verse_id, v.poem_id, v.dynasty, v.author, v.title,
-               v.line_no, v.content, v.content_simple, p.paragraphs
+               v.line_no, v.content, v.content_simple, v.fame, p.paragraphs
         FROM verse v
         JOIN poem p ON p.id = v.poem_id
         WHERE v.id = ?
@@ -113,5 +113,38 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
         "line_no": row["line_no"],
         "content": row["content"],
         "content_simple": row["content_simple"],
+        "fame": row["fame"] or 0.0,
         "paragraphs": json.loads(row["paragraphs"]),
+    }
+
+
+def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
+    """返回单首诗及按句序排列的全部诗句。"""
+    row = conn.execute("SELECT * FROM poem WHERE id = ?", (poem_id,)).fetchone()
+    if row is None:
+        return None
+    verses = conn.execute(
+        """
+        SELECT id, line_no, content
+        FROM verse
+        WHERE poem_id = ?
+        ORDER BY line_no, id
+        """,
+        (poem_id,),
+    ).fetchall()
+    return {
+        "poem_id": row["id"],
+        "dynasty": row["dynasty"],
+        "kind": row["kind"],
+        "author": row["author"],
+        "title": row["title"],
+        "paragraphs": json.loads(row["paragraphs"]),
+        "verses": [
+            {
+                "verse_id": verse["id"],
+                "line_no": verse["line_no"],
+                "content": verse["content"],
+            }
+            for verse in verses
+        ],
     }

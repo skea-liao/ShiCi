@@ -1,12 +1,14 @@
-"""诗词互联 · 最小可运行后端（里程碑 v0.3.0）。
+"""诗词互联 · 后端（里程碑 v0.5.0）。
 
-实现 docs/API.md 中的 health、诗句检索、建树、树页四个接口，
-以及开发态登录（DEV_AUTH=1 时开放）。可见祖先链在读取时实时计算。
+实现 docs/API.md 中的 health、检索、单句/单首详情、建树、推荐、
+树页、接力、手账与游标分页，以及开发态登录（DEV_AUTH=1 时开放）。
+可见祖先链在读取时实时计算。
 """
 
 from __future__ import annotations
 
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -15,14 +17,15 @@ from fastapi import Depends, FastAPI, Header, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from scripts.poetry_search import VerseIndex
 from server.auth import dev_auth_enabled, optional_user, require_user
-from server.db import connect, db_path, get_db, init_schema
+from server.db import connect, db_path, fetch_poem, fetch_verse, get_db, init_schema
 from server.errors import ApiError
 from server.ids import new_id, now_iso
+from server.pagination import decode_cursor, encode_cursor
 from server.trees import build_nodes, serialize_tree
 
 VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
@@ -115,6 +118,11 @@ class NodeCreateBody(BaseModel):
     client_token: str | None = None
 
 
+class SuggestionsBody(BaseModel):
+    text: str
+    limit: int = Field(default=3, ge=1, le=10)
+
+
 # ---------- 系统 ----------
 
 
@@ -195,7 +203,79 @@ def search_verses(
     return {"items": items, "next_cursor": None}
 
 
-# ---------- 建树 / 树页 ----------
+@app.get("/api/v1/verses/{verse_id}")
+def get_verse(verse_id: str, conn=Depends(get_db)):
+    verse = fetch_verse(conn, verse_id)
+    if verse is None:
+        raise ApiError("NOT_FOUND", 404, "诗句不存在")
+    return {
+        "verse_id": verse["verse_id"],
+        "poem_id": verse["poem_id"],
+        "dynasty": verse["dynasty"],
+        "author": verse["author"],
+        "title": verse["title"],
+        "line_no": verse["line_no"],
+        "content": verse["content"],
+        "content_simple": verse["content_simple"],
+        "fame": verse["fame"],
+        "poem": {
+            "poem_id": verse["poem_id"],
+            "paragraphs": verse["paragraphs"],
+        },
+    }
+
+
+@app.get("/api/v1/poems/{poem_id}")
+def get_poem(poem_id: str, conn=Depends(get_db)):
+    poem = fetch_poem(conn, poem_id)
+    if poem is None:
+        raise ApiError("NOT_FOUND", 404, "诗不存在")
+    return poem
+
+
+# ---------- 建树 / 推荐 / 树页 ----------
+
+
+CJK_RUN = re.compile(r"[\u4e00-\u9fff]+")
+
+
+def extract_terms(text: str) -> list[str]:
+    """从自由文本提取检索关键词：中文片段 + 相邻二字组合。"""
+    terms: list[str] = []
+    for run in CJK_RUN.findall(text):
+        if len(run) == 1:
+            terms.append(run)
+            continue
+        if len(run) <= 8:
+            terms.append(run)
+        terms.extend(run[index:index + 2] for index in range(len(run) - 1))
+    seen: set[str] = set()
+    unique: list[str] = []
+    for term in terms:
+        if term not in seen:
+            seen.add(term)
+            unique.append(term)
+    return unique[:16]
+
+
+@app.post("/api/v1/trees/suggestions")
+def tree_suggestions(body: SuggestionsBody):
+    text = body.text.strip()
+    if not text:
+        raise ApiError("VALIDATION_ERROR", 400, "text 不能为空")
+    index = VerseIndex(db_path())
+    try:
+        terms = extract_terms(text)
+        items, matched = index.suggest(terms, limit=body.limit) if terms else ([], [])
+        if items:
+            matched_set = set(matched)
+            response_terms = [term for term in terms if term in matched_set][:5]
+        else:
+            items = index.top_verses(body.limit)
+            response_terms = []
+    finally:
+        index.close()
+    return {"terms": response_terms, "items": items}
 
 
 @app.post("/api/v1/trees", status_code=201)
@@ -455,3 +535,54 @@ def update_tree(
     conn.commit()
     tree = tree_or_404(conn, tree_id)
     return serialize_tree(conn, tree, user["id"])
+
+
+# ---------- 手账 ----------
+
+
+@app.get("/api/v1/me/trees")
+def list_my_trees(
+    sort: Literal["active", "created"] = Query(default="active"),
+    visibility: Literal["public", "private"] | None = Query(default=None),
+    limit: int = Query(default=20, ge=1),
+    cursor: str | None = Query(default=None),
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    limit = min(limit, 100)
+    sort_column = "updated_at" if sort == "active" else "created_at"
+    conditions = ["owner_id = ?"]
+    params: list = [user["id"]]
+    if visibility:
+        conditions.append("visibility = ?")
+        params.append(visibility)
+    if cursor:
+        try:
+            sort_value, item_id = decode_cursor(cursor)
+        except ValueError:
+            raise ApiError(
+                "VALIDATION_ERROR", 400, "cursor 无效", {"cursor": cursor}
+            )
+        conditions.append(
+            f"({sort_column} < ? OR ({sort_column} = ? AND id < ?))"
+        )
+        params.extend([sort_value, sort_value, item_id])
+
+    rows = conn.execute(
+        f"""
+        SELECT * FROM tree
+        WHERE {' AND '.join(conditions)}
+        ORDER BY {sort_column} DESC, id DESC
+        LIMIT ?
+        """,
+        (*params, limit + 1),
+    ).fetchall()
+    page = rows[:limit]
+    next_cursor = None
+    if len(rows) > limit and page:
+        last = page[-1]
+        next_cursor = encode_cursor(last[sort_column], last["id"])
+    return {
+        "items": [serialize_tree(conn, tree, user["id"]) for tree in page],
+        "next_cursor": next_cursor,
+    }
