@@ -11,10 +11,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Header, Query
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -101,6 +101,18 @@ class LoginBody(BaseModel):
 class TreeCreateBody(BaseModel):
     root_verse_id: str
     visibility: Literal["public", "private"] = "public"
+
+
+class TreePatchBody(BaseModel):
+    visibility: Literal["public", "private"]
+
+
+class NodeCreateBody(BaseModel):
+    parent_id: str | None = None
+    type: Literal["note", "reference"]
+    content: str = ""
+    anchor_verse_id: str | None = None
+    client_token: str | None = None
 
 
 # ---------- 系统 ----------
@@ -234,3 +246,212 @@ def get_tree(
     data = serialize_tree(conn, tree, viewer_id)
     data["nodes"] = build_nodes(conn, tree, viewer_id, view)
     return data
+
+
+# ---------- 接力 / 删除 / 折叠 ----------
+
+
+def tree_or_404(conn, tree_id: str):
+    tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+    if tree is None:
+        raise ApiError("NOT_FOUND", 404, "树不存在")
+    return tree
+
+
+def node_or_404(conn, node_id: str):
+    node = conn.execute("SELECT * FROM node WHERE id = ?", (node_id,)).fetchone()
+    if node is None:
+        raise ApiError("NOT_FOUND", 404, "节点不存在")
+    return node
+
+
+def node_payload(conn, tree, viewer_id: str, node_id: str) -> dict:
+    view = "owner" if viewer_id == tree["owner_id"] else "public"
+    for item in build_nodes(conn, tree, viewer_id, view):
+        if item["id"] == node_id:
+            return item
+    raise ApiError("INTERNAL", 500, "节点不可见")
+
+
+def tree_summary(conn, tree, viewer_id: str) -> dict:
+    stats = serialize_tree(conn, tree, viewer_id)["stats"]
+    return {"id": tree["id"], "stats": stats, "updated_at": tree["updated_at"]}
+
+
+@app.post("/api/v1/trees/{tree_id}/nodes")
+def create_node(
+    tree_id: str,
+    body: NodeCreateBody,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    tree = tree_or_404(conn, tree_id)
+    if tree["visibility"] == "private" and user["id"] != tree["owner_id"]:
+        raise ApiError("FORBIDDEN", 403, "私密树不接受外部接力")
+
+    content = body.content.strip()
+    if body.type == "note" and not 1 <= len(content) <= 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "笔记内容需为 1–2000 字")
+    if body.type == "reference" and len(content) > 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "内容不能超过 2000 字")
+
+    parent = None
+    if body.parent_id:
+        parent = conn.execute(
+            "SELECT * FROM node WHERE id = ? AND tree_id = ?",
+            (body.parent_id, tree_id),
+        ).fetchone()
+        if parent is None:
+            raise ApiError(
+                "VALIDATION_ERROR", 400, "parent_id 不属于该树",
+                {"parent_id": body.parent_id},
+            )
+        if parent["status"] == "deleted":
+            raise ApiError("VALIDATION_ERROR", 400, "parent_id 已删除")
+
+    anchor_verse_id = body.anchor_verse_id or (
+        parent["anchor_verse_id"] if parent else tree["root_verse_id"]
+    )
+    if body.anchor_verse_id:
+        anchor = conn.execute(
+            "SELECT 1 FROM verse WHERE id = ?", (anchor_verse_id,)
+        ).fetchone()
+        if anchor is None:
+            raise ApiError(
+                "VALIDATION_ERROR", 400, "anchor_verse_id 不存在",
+                {"anchor_verse_id": anchor_verse_id},
+            )
+
+    idem_key = body.client_token or idempotency_key
+    if idem_key:
+        existing = conn.execute(
+            "SELECT * FROM node WHERE tree_id = ? AND client_token = ?",
+            (tree_id, idem_key),
+        ).fetchone()
+        if existing is not None:
+            tree = tree_or_404(conn, tree_id)
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "node": node_payload(conn, tree, user["id"], existing["id"]),
+                    "tree": tree_summary(conn, tree, user["id"]),
+                },
+            )
+
+    node_id = new_id("nod_")
+    timestamp = now_iso()
+    conn.execute(
+        """
+        INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
+                          type, content, status, client_token, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
+        """,
+        (
+            node_id,
+            tree_id,
+            body.parent_id,
+            user["id"],
+            anchor_verse_id,
+            body.type,
+            content,
+            idem_key,
+            timestamp,
+        ),
+    )
+    conn.execute("UPDATE tree SET updated_at = ? WHERE id = ?", (timestamp, tree_id))
+    conn.commit()
+    tree = tree_or_404(conn, tree_id)
+    return JSONResponse(
+        status_code=201,
+        content={
+            "node": node_payload(conn, tree, user["id"], node_id),
+            "tree": tree_summary(conn, tree, user["id"]),
+        },
+    )
+
+
+@app.delete("/api/v1/nodes/{node_id}", status_code=204)
+def delete_node(
+    node_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    node = node_or_404(conn, node_id)
+    if node["status"] == "deleted":
+        raise ApiError("CONFLICT", 409, "节点已删除")
+    if node["author_id"] != user["id"]:
+        raise ApiError("FORBIDDEN", 403, "只能删除自己的节点")
+    timestamp = now_iso()
+    conn.execute("UPDATE node SET status = 'deleted' WHERE id = ?", (node_id,))
+    conn.execute(
+        "UPDATE tree SET updated_at = ? WHERE id = ?", (timestamp, node["tree_id"])
+    )
+    conn.commit()
+    return Response(status_code=204)
+
+
+def fold_node(conn, node_id: str, user: dict, hide: bool) -> dict:
+    node = node_or_404(conn, node_id)
+    tree = tree_or_404(conn, node["tree_id"])
+    if user["id"] != tree["owner_id"]:
+        raise ApiError("FORBIDDEN", 403, "仅树主可折叠或展开节点")
+    if node["author_id"] == tree["owner_id"]:
+        raise ApiError("VALIDATION_ERROR", 400, "树主请删除自己的节点")
+    if node["status"] == "deleted":
+        raise ApiError("CONFLICT", 409, "节点已删除")
+    target = "hidden_by_owner" if hide else "visible"
+    if node["status"] != target:
+        conn.execute(
+            "UPDATE node SET status = ? WHERE id = ?", (target, node_id)
+        )
+        conn.execute(
+            "UPDATE tree SET updated_at = ? WHERE id = ?",
+            (now_iso(), tree["id"]),
+        )
+        conn.commit()
+        tree = tree_or_404(conn, tree["id"])
+    payload = node_payload(conn, tree, user["id"], node_id)
+    return {
+        "id": payload["id"],
+        "status": payload["status"],
+        "folded": payload["folded"],
+        "has_lifted_descendants": payload["has_lifted_descendants"],
+    }
+
+
+@app.post("/api/v1/nodes/{node_id}/hide")
+def hide_node(
+    node_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    return fold_node(conn, node_id, user, hide=True)
+
+
+@app.post("/api/v1/nodes/{node_id}/unhide")
+def unhide_node(
+    node_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    return fold_node(conn, node_id, user, hide=False)
+
+
+@app.patch("/api/v1/trees/{tree_id}")
+def update_tree(
+    tree_id: str,
+    body: TreePatchBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    tree = tree_or_404(conn, tree_id)
+    if user["id"] != tree["owner_id"]:
+        raise ApiError("FORBIDDEN", 403, "仅树主可切换可见性")
+    conn.execute(
+        "UPDATE tree SET visibility = ?, updated_at = ? WHERE id = ?",
+        (body.visibility, now_iso(), tree_id),
+    )
+    conn.commit()
+    tree = tree_or_404(conn, tree_id)
+    return serialize_tree(conn, tree, user["id"])

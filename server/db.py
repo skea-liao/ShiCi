@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS node (
     type             TEXT NOT NULL DEFAULT 'note',
     content          TEXT NOT NULL DEFAULT '',
     status           TEXT NOT NULL DEFAULT 'visible',
+    client_token     TEXT,
     created_at       TEXT NOT NULL
 );
 
@@ -48,13 +49,25 @@ def db_path() -> Path:
 
 
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path())
+    # FastAPI 的同步依赖与端点可能落在不同线程，连接按请求独享，
+    # 因此关闭线程归属检查。
+    conn = sqlite3.connect(db_path(), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(node)")}
+    if "client_token" not in columns:
+        conn.execute("ALTER TABLE node ADD COLUMN client_token TEXT")
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_node_client_token
+        ON node(tree_id, client_token)
+        WHERE client_token IS NOT NULL
+        """
+    )
     conn.commit()
 
 

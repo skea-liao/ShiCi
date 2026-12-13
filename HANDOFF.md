@@ -4,7 +4,7 @@
 
 ## 当前阶段
 
-最小可运行后端已完成（里程碑 v0.3.0）。当前版本：`0.3.0`。
+写路径闭环完成（里程碑 v0.4.0）。当前版本：`0.4.0`。
 
 ## 仓库
 
@@ -30,7 +30,14 @@
    - `server/trees.py`：可见祖先链（上浮 / depth / via_hidden / folded）实时计算
    - `server/db.py`：`user` / `tree` / `node` 表结构（启动时自动建表）
    - `server/auth.py`：`Bearer dev_<user_id>`，`DEV_AUTH=1` 时开放登录
-   - 测试：`tests/`，10 个用例覆盖 health、检索、建树、三层 depth、隐藏上浮、私密树
+8. 写路径 v0.4.0
+   - `POST /trees/{id}/nodes`：接力、锚点继承、`client_token` / `Idempotency-Key` 幂等
+   - `DELETE /nodes/{id}`：作者删除，子节点展示时上浮，重复删除 409
+   - `POST /nodes/{id}/hide|unhide`：树主折叠/展开他人节点
+   - `PATCH /trees/{id}`：公开/私密切换（只影响树主自己的节点）
+   - `node.client_token` 列与唯一索引自动迁移；SQLite 连接关闭线程归属检查以适配 FastAPI 线程池
+   - 测试：`tests/`，20 个用例覆盖 health、检索、建树、depth、隐藏上浮、私密树、接力、删除、折叠、可见性切换
+
 
 ## 关键路径
 
@@ -60,21 +67,21 @@ curl http://127.0.0.1:8000/api/v1/health
 
 ## 已知问题 / 待改进
 
-- 后端只实现了契约中的 4 个接口 + 开发态登录；接力、删除、折叠、手账、主题、日榜尚未实现。
+- 已实现：health、诗句检索、开发态登录、建树、树页、接力、删除、折叠/展开、可见性切换；尚缺 `GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`、主题、日榜。
+- `Idempotency-Key` 目前只用于节点创建；其他写接口未做通用幂等。
 - `view=public` 为严格公共视角：隐藏节点与私密树中树主的节点对所有人（含作者）都不展示；作者自视口径见 `docs/API.md` §3.1，待后续补 `view=author` 或等价方案。
-- 节点没有创建接口，验收测试通过直接写库造三层节点；后续补 `POST /trees/{id}/nodes` 时应复用 `server/trees.py` 的可见性逻辑。
 - `health.settled_date` 固定为 `null`，等日榜结算实现后填充。
+
 - 异文匹配目前只支持**一字之差**；两字以上差异需要编辑距离或 n-gram。
 - 知名度 `fame` 对超短标题（如「松」「兰」）有虚高，可做分位归一化或长度惩罚。
 - `docs/API.md` §8 有 5 项待定（私密树接力、participants 口径、折叠通知、频控、真实认证）。
 
 ## 下一步（按顺序）
 
-1. 接力与节点写接口：`POST /trees/{id}/nodes`，复用锚点继承与可见性逻辑。
-2. 删除 / 折叠 / 展开接口，补齐权限矩阵测试。
-3. 手账 `GET /me/trees` 与公开 / 私密切换。
-4. 页面原型与手机端交互。
-5. 主题聚类与日榜离线结算脚本。
+1. 只读补齐：`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`，以及游标分页。
+2. 页面原型与手机端交互（树页公共/树主视图、接力、手账）。
+3. 主题聚类与日榜离线结算脚本（`theme` / `theme_tree` / `daily_rank` 建表）。
+
 
 ## 关键决策（详见 PRD）
 

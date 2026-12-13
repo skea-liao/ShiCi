@@ -2,22 +2,7 @@
 
 from __future__ import annotations
 
-
-def login(client, nickname: str):
-    response = client.post("/api/v1/auth/login", json={"nickname": nickname})
-    assert response.status_code == 200, response.text
-    payload = response.json()
-    return payload["user"], {"Authorization": f"Bearer {payload['token']}"}
-
-
-def create_tree(client, headers, visibility: str = "public", verse: str = "v_test_1"):
-    response = client.post(
-        "/api/v1/trees",
-        json={"root_verse_id": verse, "visibility": visibility},
-        headers=headers,
-    )
-    assert response.status_code == 201, response.text
-    return response.json()
+from tests.helpers import create_tree, login
 
 
 def node_map(tree_payload):
@@ -29,7 +14,7 @@ def test_health(client):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.3.0"
+    assert body["version"] == "0.4.0"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 
