@@ -1,0 +1,597 @@
+# 诗词互联 · HTTP 接口设计（v1）
+
+> 状态：契约草案，后端实现依据本文件；产品规则见 [PRD.md](./PRD.md)，协作规则见 [RULES.md](../RULES.md)。
+> 目标：把 PRD 中的「树 / 节点 / 可见性 / 主题与日榜」固化成可实现、可测试的 HTTP 契约。
+> 实现栈假设：Python 3 + FastAPI + SQLite（以现有 `data/poetry.db` 为诗库）。若更换栈，本契约不变。
+
+## 0. 设计结论（先看这里）
+
+| 议题 | 结论 |
+| --- | --- |
+| 风格 | REST + JSON，统一前缀 `/api/v1`，UTF-8 |
+| 认证 | `Authorization: Bearer <token>`；MVP 提供开发态登录，后续替换为 OAuth，接口不变 |
+| ID | 诗库沿用导入时自建 ID；`user`/`tree`/`node` 用 ULID（可按时间排序） |
+| 时间 | RFC 3339 UTC，如 `2026-12-13T09:30:00Z` |
+| 树结构 | 数据只存原始 `parent_id`；公共视图的「隐藏后上浮」由服务端实时计算，不落库 |
+| 删除 / 隐藏 | 均为状态位，**不改 `parent_id`**；可见性差异全部在展示层体现，结构可回溯 |
+| 分页 | 游标（`cursor`）分页，`limit` 默认 20、上限 100 |
+| 空树 | 树页始终可达，但不进主题、日榜、推荐（`stats.in_rank=false`） |
+| 错误 | 统一 `{"error": {code, message, details}}`，HTTP 状态码语义化 |
+
+## 1. 通用约定
+
+### 1.1 请求
+
+- `Content-Type: application/json; charset=utf-8`
+- 认证：`Authorization: Bearer <token>`；匿名请求视为「未登录访客」，只能读公开内容
+- 幂等：写接口支持可选 `Idempotency-Key` 请求头；节点创建额外支持请求体 `client_token`，重复提交返回同一节点
+
+### 1.2 响应
+
+成功时直接返回资源对象或列表对象，不额外包 `data`：
+
+```json
+{ "items": [], "next_cursor": null }
+```
+
+失败时：
+
+```json
+{
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "树主不能删除他人节点",
+    "details": { "node_id": "nod_01J..." }
+  }
+}
+```
+
+### 1.3 错误码
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| `VALIDATION_ERROR` | 400 | 参数缺失或格式错误 |
+| `UNAUTHORIZED` | 401 | 未登录或 token 失效 |
+| `FORBIDDEN` | 403 | 已登录但无权限（非树主折叠、删他人节点等） |
+| `NOT_FOUND` | 404 | 资源不存在 |
+| `CONFLICT` | 409 | 状态冲突（节点已删除、重复操作） |
+| `RATE_LIMITED` | 429 | 触发频控 |
+| `INTERNAL` | 500 | 服务端异常 |
+
+### 1.4 分页
+
+请求：`?limit=20&cursor=<opaque>`；响应：`{"items": [...], "next_cursor": "<opaque>|null"}`。
+游标对客户端不透明，内部为 `base64(created_at|id)`。
+
+## 2. 领域对象
+
+### 2.1 Verse（诗句）
+
+```json
+{
+  "verse_id": "v_7c1f...",
+  "poem_id": "p_3a9e...",
+  "dynasty": "唐",
+  "author": "李白",
+  "title": "静夜思",
+  "line_no": 0,
+  "content": "床前明月光，疑是地上霜。",
+  "content_simple": "床前明月光，疑是地上霜。",
+  "match": "exact",
+  "fame": 0.93,
+  "poem": { "poem_id": "p_3a9e...", "paragraphs": ["床前明月光，疑是地上霜。", "举头望明月，低头思故乡。"] }
+}
+```
+
+- `content` 保留原文（繁体），`content_simple` 为简体检索文本；`fame` 为知名度。
+- `match` 仅检索结果返回：`exact` / `prefix` / `contains` / `variant`（一字异文）/ `poem`（诗名或作者命中）。
+- `poem` 仅在 `include=poem` 时返回，避免检索结果过重。
+
+### 2.2 User
+
+```json
+{ "id": "usr_01J...", "nickname": "阿岚" }
+```
+
+### 2.3 Tree（树）
+
+```json
+{
+  "id": "tre_01J...",
+  "owner": { "id": "usr_01J...", "nickname": "阿岚" },
+  "visibility": "public",
+  "root": {
+    "poem_id": "p_3a9e...",
+    "verse_id": "v_7c1f...",
+    "dynasty": "唐",
+    "author": "李白",
+    "title": "静夜思",
+    "paragraphs": ["床前明月光，疑是地上霜。", "举头望明月，低头思故乡。"]
+  },
+  "stats": {
+    "public_nodes": 3,
+    "participants": 2,
+    "last_active_at": "2026-12-13T09:30:00Z",
+    "in_rank": true
+  },
+  "permissions": {
+    "can_set_visibility": false,
+    "can_reply": true
+  },
+  "created_at": "2026-12-12T20:00:00Z",
+  "updated_at": "2026-12-13T09:30:00Z"
+}
+```
+
+- `root` 为诗根，只读、不可改、不可删；树的身份就是「从哪首诗开始」。
+- `stats.public_nodes`：公共视图中可见的回复节点数（不含诗根）。
+- `stats.participants`：公共可见回复的独立作者数（含树主），同 `daily_rank.participants` 口径。
+- `stats.in_rank`：是否存在至少一条公共回复；`false` 即空树，不进主题/日榜/推荐。
+
+### 2.4 Node（节点）
+
+公共视图：
+
+```json
+{
+  "id": "nod_01J...",
+  "parent_id": "nod_01H...",
+  "depth": 2,
+  "author": { "id": "usr_01J...", "nickname": "B" },
+  "type": "note",
+  "content": "我也在看月亮",
+  "anchor": {
+    "verse_id": "v_7c1f...",
+    "poem_id": "p_3a9e...",
+    "author": "李白",
+    "title": "静夜思",
+    "content": "床前明月光，疑是地上霜。"
+  },
+  "via_hidden": true,
+  "permissions": { "can_delete": false, "can_hide": false },
+  "created_at": "2026-12-13T09:30:00Z"
+}
+```
+
+- `parent_id` 是**展示父节点**：若原父节点被隐藏/删除，则指向最近的可见祖先；直接挂诗根时为 `null`。
+- `depth` 从诗根下第一层记为 1，用于前端缩进。
+- `via_hidden=true` 表示「上浮」，前端标注「接自一条已隐藏的笔记」；不暴露被隐藏节点的作者与内容。
+- `type`：`note`（笔记）/ `reference`（引诗）。
+- `anchor`：本节点挂载的诗句，默认继承父节点（见 4.2），可手动更换为另一首。
+
+树主视角额外包含：
+
+```json
+{
+  "status": "hidden_by_owner",
+  "folded": true,
+  "has_lifted_descendants": true
+}
+```
+
+`folded=true` 表示该节点在公共视图中被折叠；`has_lifted_descendants` 提示其后代已上浮。作者本人视角同样可见 `status`。
+
+### 2.5 Theme / RankEntry
+
+```json
+{
+  "theme_id": "thm_01J...",
+  "name": "月下怀人",
+  "date": "2026-12-12",
+  "imagery_tags": ["月", "思乡"],
+  "status": "published"
+}
+```
+
+```json
+{
+  "rank": 1,
+  "theme": { "id": "thm_01J...", "name": "月下怀人" },
+  "replies": 12,
+  "participants": 5,
+  "score": 9.2
+}
+```
+
+`score = replies × 0.6 + participants × 0.4`，由离线任务结算后写入，接口只读。
+
+## 3. 可见性与权限
+
+### 3.1 谁能看到节点
+
+设 `viewer` 为当前用户，`tree.owner` 为树主，`node.author` 为节点作者：
+
+| 节点状态 | 访客（未登录）/ 非树主 | 树主 | 作者本人 |
+| --- | --- | --- | --- |
+| `visible`，作者是树主，树 `public` | 可见 | 可见 | 可见 |
+| `visible`，作者是树主，树 `private` | 不可见 | 可见 | 可见 |
+| `visible`，作者非树主 | 可见 | 可见 | 可见 |
+| `hidden_by_owner`（仅树主可折叠他人节点） | 不可见 | 可见，标 `folded` | 可见，标 `folded`（自己的内容不被他人看到） |
+| `deleted` | 不可见 | 不可见 | 不可见 |
+
+补充规则：
+
+1. **私密只藏树主自己的节点**，其他作者的节点保持公开，树页仍可达。
+2. **树主不能删除他人节点**，只能折叠；**作者只能删除自己的节点**。
+3. 删除是终态；折叠可撤销。
+4. 私密树是否接受新的外部接力，PRD 未明确，本契约暂定「不再接受新接力」（`permissions.can_reply=false`），见 §8 待定项。
+
+### 3.2 可见祖先链（上浮算法）
+
+服务端在每次读取树时实时计算，**不写库**：
+
+1. 从诗根开始，取所有未删除节点。
+2. 按 3.1 过滤出 `viewer` 可见的节点集合 `V`。
+3. 对 `n ∈ V`，沿原始 `parent_id` 向上找最近的可见祖先，作为 `display_parent`；找不到则挂诗根（`parent_id=null`）。若原始父链中存在被过滤的节点，标记 `via_hidden=true`。
+4. 同一展示父节点下的子节点按 `created_at` 升序排列（上浮节点与原兄弟按时间混排，保持时间线直觉）。
+5. 深度优先展开输出扁平数组，附带 `depth`。
+
+示例（PRD §5.3）：
+
+```text
+数据：根(诗) → A笔记(hidden_by_owner) → B回复(visible)
+公共视图：根(诗) → B回复(depth=1, via_hidden=true)
+树主视图：根(诗) → A笔记(depth=1, folded=true, has_lifted_descendants=true)
+                    → B回复(depth=1, via_hidden=true)   // A 被折叠，B 上浮
+```
+
+### 3.3 权限矩阵
+
+| 操作 | 访客 | 登录用户 | 节点作者 | 树主 |
+| --- | --- | --- | --- | --- |
+| 浏览公开树 / 公开节点 | ✅ | ✅ | ✅ | ✅ |
+| 浏览自己私密树的树主节点 | — | ❌ | — | ✅ |
+| 接力（创建节点） | ❌ | ✅（公开树） | ✅ | ✅ |
+| 删除节点 | ❌ | ❌ | ✅（自己的） | ❌ |
+| 折叠 / 展开他人节点 | ❌ | ❌ | ❌ | ✅ |
+| 切换树公开 / 私密 | ❌ | ❌ | — | ✅ |
+
+## 4. 接口清单
+
+| # | 方法 | 路径 | 说明 |
+| --- | --- | --- | --- |
+| 1 | POST | `/api/v1/auth/login` | 开发态登录（MVP） |
+| 2 | GET | `/api/v1/me` | 当前用户 |
+| 3 | GET | `/api/v1/verses/search` | 诗句 / 诗名 / 作者检索 |
+| 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
+| 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
+| 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
+| 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
+| 8 | GET | `/api/v1/trees/{tree_id}` | 树页（含可见祖先链） |
+| 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
+| 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
+| 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
+| 12 | DELETE | `/api/v1/nodes/{node_id}` | 作者删除自己的节点 |
+| 13 | POST | `/api/v1/nodes/{node_id}/hide` | 树主折叠他人节点 |
+| 14 | POST | `/api/v1/nodes/{node_id}/unhide` | 树主展开 |
+| 15 | GET | `/api/v1/themes` | 某日主题列表 |
+| 16 | GET | `/api/v1/themes/{theme_id}` | 主题详情（含参与树） |
+| 17 | GET | `/api/v1/rank/daily` | 日榜 |
+| 18 | GET | `/api/v1/health` | 健康检查与数据统计 |
+
+## 5. 接口详情
+
+### 5.1 认证与用户
+
+#### POST `/api/v1/auth/login`
+
+MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替换为 OAuth 回调，响应结构不变。
+
+请求：
+
+```json
+{ "nickname": "阿岚" }
+```
+
+响应 `200`：
+
+```json
+{
+  "token": "dev_9f2c...",
+  "user": { "id": "usr_01J...", "nickname": "阿岚" }
+}
+```
+
+#### GET `/api/v1/me`
+
+`200` 返回 `User`；未登录 `401 UNAUTHORIZED`。
+
+### 5.2 诗库
+
+#### GET `/api/v1/verses/search`
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `q` | string | 必填 | 诗句、片段、诗名或作者（自动简繁转换） |
+| `limit` | int | 10 | 上限 50 |
+| `fuzzy` | bool | true | 是否开启一字异文近似 |
+| `include` | string | — | 传 `poem` 时每条结果附带全诗 |
+
+响应 `200`：
+
+```json
+{
+  "items": [
+    {
+      "verse_id": "v_7c1f...",
+      "poem_id": "p_3a9e...",
+      "dynasty": "唐",
+      "author": "李白",
+      "title": "静夜思",
+      "line_no": 0,
+      "content": "床前明月光，疑是地上霜。",
+      "content_simple": "床前明月光，疑是地上霜。",
+      "match": "exact",
+      "fame": 0.93
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+排序沿用现有检索实现：匹配层级（精确 > 诗名/作者 > 前缀 > 包含 > 异文）→ `fame` → 句长。
+
+#### GET `/api/v1/verses/{verse_id}`
+
+`200` 返回 `Verse`（含 `poem`）；不存在 `404`。
+
+#### GET `/api/v1/poems/{poem_id}`
+
+```json
+{
+  "poem_id": "p_3a9e...",
+  "dynasty": "唐",
+  "kind": "shi",
+  "author": "李白",
+  "title": "静夜思",
+  "paragraphs": ["床前明月光，疑是地上霜。", "举头望明月，低头思故乡。"],
+  "verses": [ { "verse_id": "v_7c1f...", "line_no": 0, "content": "床前明月光，疑是地上霜。" } ]
+}
+```
+
+### 5.3 建树
+
+#### POST `/api/v1/trees/suggestions`
+
+新起点：用户输入一段文字，系统从诗库召回候选（默认 3 条），**未选定不能建树**。
+
+请求：
+
+```json
+{ "text": "今晚月亮很亮，想起家里", "limit": 3 }
+```
+
+响应 `200`：
+
+```json
+{
+  "terms": ["月", "故乡"],
+  "items": [
+    { "verse_id": "v_7c1f...", "author": "李白", "title": "静夜思", "content": "床前明月光，疑是地上霜。", "match": "contains", "fame": 0.93 }
+  ]
+}
+```
+
+召回兜底：关键词命中为空时，返回同作者或高 `fame` 的热门句（`match` 标为 `fallback`，便于前端提示）。
+
+#### POST `/api/v1/trees`
+
+请求：
+
+```json
+{ "root_verse_id": "v_7c1f...", "visibility": "public" }
+```
+
+- `root_verse_id` 必填且必须存在，否则 `400 VALIDATION_ERROR`。
+- 同一用户可对同一首诗建多棵树（树主不同即为不同树）。
+- `visibility` 默认 `public`。
+
+响应 `201`：`Tree`（`nodes` 为空数组）。
+
+#### GET `/api/v1/trees/{tree_id}`
+
+| 参数 | 说明 |
+| --- | --- |
+| `view` | `public`（默认）/ `owner`（仅树主，否则 `403`） |
+
+响应 `200`：`Tree` + `nodes` 扁平数组（已按 3.2 计算）。
+
+```json
+{
+  "id": "tre_01J...",
+  "owner": { "id": "usr_01J...", "nickname": "阿岚" },
+  "visibility": "public",
+  "root": { "...": "..." },
+  "stats": { "public_nodes": 3, "participants": 2, "last_active_at": "2026-12-13T09:30:00Z", "in_rank": true },
+  "permissions": { "can_set_visibility": false, "can_reply": true },
+  "nodes": [
+    { "id": "nod_01H...", "parent_id": null, "depth": 1, "via_hidden": false, "...": "..." }
+  ],
+  "created_at": "2026-12-12T20:00:00Z",
+  "updated_at": "2026-12-13T09:30:00Z"
+}
+```
+
+#### PATCH `/api/v1/trees/{tree_id}`
+
+树主专用。
+
+```json
+{ "visibility": "private" }
+```
+
+`200` 返回更新后的 `Tree`；非树主 `403`。切换不改变任何节点 `status`，仅影响展示（见 3.1）。
+
+#### GET `/api/v1/me/trees`
+
+手账：当前用户所有树，按最近活跃倒序。
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `sort` | `active` | `active` / `created` |
+| `visibility` | — | 可选筛选 `public` / `private` |
+| `limit` / `cursor` | 20 | 分页 |
+
+```json
+{ "items": [ { "id": "tre_01J...", "root": { "...": "..." }, "visibility": "public", "stats": { "...": "..." } } ], "next_cursor": null }
+```
+
+### 5.4 接力
+
+#### POST `/api/v1/trees/{tree_id}/nodes`
+
+请求：
+
+```json
+{
+  "parent_id": "nod_01H...",
+  "type": "note",
+  "content": "我也在看月亮",
+  "anchor_verse_id": null,
+  "client_token": "c_8f1a"
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `parent_id` | 否 | 为空表示直接挂在诗根下 |
+| `type` | 是 | `note` / `reference` |
+| `content` | note 必填 | 1–2000 字；`reference` 可为空 |
+| `anchor_verse_id` | 否 | 缺省继承父节点锚点，父为空则继承树根诗句 |
+| `client_token` | 否 | 客户端生成的幂等键，同一树内唯一 |
+
+校验：
+
+- `parent_id` 必须属于该树，否则 `400`。
+- `type=reference` 且最终无锚点 → `400`。
+- 私密树：非树主 `403`（见 §8 待定）。
+- 节点所在树为空树时创建第一条公开回复，`stats.in_rank` 随之为 `true`。
+
+响应 `201`：
+
+```json
+{
+  "node": { "id": "nod_01K...", "parent_id": "nod_01H...", "depth": 2, "type": "note", "content": "我也在看月亮", "anchor": { "...": "..." }, "via_hidden": false, "created_at": "2026-12-13T09:30:00Z" },
+  "tree": { "id": "tre_01J...", "stats": { "public_nodes": 4, "participants": 2, "in_rank": true }, "updated_at": "2026-12-13T09:30:00Z" }
+}
+```
+
+#### DELETE `/api/v1/nodes/{node_id}`
+
+作者删除自己的节点（终态），子节点不级联删除，展示时上浮到其父节点。
+
+- 非作者：树主 `403`（只能折叠），其他 `403`。
+- 已删除：`409 CONFLICT`。
+- 响应 `204`，客户端重新拉取树。
+
+#### POST `/api/v1/nodes/{node_id}/hide` · `/unhide`
+
+树主折叠/展开**他人**节点；对树主自己的节点返回 `400`（请用删除）。
+
+- 成功 `200`：`{ "id": "nod_01H...", "status": "hidden_by_owner", "folded": true, "has_lifted_descendants": true }`
+- 非树主 `403`；节点不存在 `404`。
+
+### 5.5 主题与日榜
+
+#### GET `/api/v1/themes`
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `date` | 最近结算日 | `YYYY-MM-DD` |
+| `limit` / `cursor` | 20 | 分页 |
+
+只返回 `status=published` 的主题，按当日 `score` 倒序，空树不参与。
+
+```json
+{
+  "date": "2026-12-12",
+  "settled_at": "2026-12-13T00:10:00Z",
+  "items": [
+    { "theme_id": "thm_01J...", "name": "月下怀人", "imagery_tags": ["月", "思乡"], "replies": 12, "participants": 5, "score": 9.2 }
+  ],
+  "next_cursor": null
+}
+```
+
+#### GET `/api/v1/themes/{theme_id}`
+
+```json
+{
+  "theme_id": "thm_01J...",
+  "name": "月下怀人",
+  "date": "2026-12-12",
+  "imagery_tags": ["月", "思乡"],
+  "status": "published",
+  "trees": [
+    { "tree_id": "tre_01J...", "root": { "author": "李白", "title": "静夜思", "content": "床前明月光" }, "public_nodes": 3, "last_active_at": "2026-12-13T09:30:00Z", "weight": 0.62 }
+  ]
+}
+```
+
+#### GET `/api/v1/rank/daily`
+
+同上分页参数；`date` 缺省取最近一次结算。
+
+```json
+{
+  "date": "2026-12-12",
+  "settled_at": "2026-12-13T00:10:00Z",
+  "items": [
+    { "rank": 1, "theme": { "id": "thm_01J...", "name": "月下怀人" }, "replies": 12, "participants": 5, "score": 9.2 }
+  ]
+}
+```
+
+### 5.6 系统
+
+#### GET `/api/v1/health`
+
+```json
+{
+  "status": "ok",
+  "version": "0.2.0",
+  "db": { "poems": 78656, "verses": 424416 },
+  "settled_date": "2026-12-12"
+}
+```
+
+## 6. 页面 → 接口映射
+
+| 页面 / 流程 | 主要接口 |
+| --- | --- |
+| 首页 · 今日主题榜 | `GET /rank/daily`、`GET /themes` |
+| 主题页 | `GET /themes/{id}` |
+| 树页（公共 / 树主） | `GET /trees/{id}?view=public\|owner` |
+| 接力：写笔记 | `POST /trees/{id}/nodes`（type=note） |
+| 接力：引诗 | `GET /verses/search?include=poem` → `POST /trees/{id}/nodes`（type=reference） |
+| 新起点 | `POST /trees/suggestions` → `POST /trees` |
+| 手账 | `GET /me/trees`、`PATCH /trees/{id}` |
+| 删除 / 折叠 | `DELETE /nodes/{id}`、`POST /nodes/{id}/hide\|unhide` |
+
+## 7. 与现有数据层的衔接
+
+现有 `data/poetry.db` 只有 `poem` / `verse` 两张表，接口 3–5 直接可读；其余对象需要新增表：
+
+| 表 | 关键字段 | 说明 |
+| --- | --- | --- |
+| `user` | `id`, `nickname`, `created_at` | MVP 单表即可 |
+| `tree` | `id`, `owner_id`, `root_verse_id`, `visibility`, `created_at`, `updated_at` | `root_verse_id` 不设外键，避免诗库重建冲突 |
+| `node` | `id`, `tree_id`, `parent_id`, `author_id`, `anchor_verse_id`, `type`, `content`, `status`, `created_at` | 不存 `depth`/`display_parent`，展示时算 |
+| `theme` | `id`, `name`, `imagery_tags`, `date`, `status` | 离线生成 |
+| `theme_tree` | `theme_id`, `tree_id`, `weight` | 多对多 |
+| `daily_rank` | `date`, `theme_id`, `replies`, `participants`, `score`, `rank` | 每日快照 |
+
+索引建议：`node(tree_id, created_at)`、`node(parent_id)`、`tree(owner_id, updated_at)`、`daily_rank(date, rank)`。
+`stats` 实时聚合即可满足 MVP；出现性能问题再加物化计数。
+
+## 8. 待定项
+
+1. 私密树是否接受新的外部接力（本契约暂定拒绝，`can_reply=false`）。
+2. `participants` 是否含树主本人；当前口径含。
+3. 折叠他人节点时是否通知作者（PRD 列为可选）。
+4. 频控与内容审核（V2）：建议节点创建 10 次/分钟、检索 30 次/分钟。
+5. 真实认证方案（OAuth / 手机号），以及匿名访客是否允许只读浏览主题榜（当前允许）。
+
+## 9. 变更记录
+
+- `0.2.0`：首版接口契约，覆盖检索、建树、接力、手账、主题、日榜。
