@@ -10,6 +10,7 @@
 
 - https://github.com/skea-liao/ShiCi （private，主分支 `main`）
 - 本地工作目录：`/workspace`
+- GitHub 授权：已执行 `gh auth setup-git`，git 推送自动复用 `gh` 凭证（存于 `~/.config/gh/hosts.yml`），无需每次授权；若运行环境重置导致 `gh auth status` 未登录，重新执行一次 `gh auth login --web` 即可。
 
 ## 已完成
 
