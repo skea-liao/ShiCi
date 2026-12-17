@@ -14,7 +14,7 @@ def test_health(client):
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.7.1"
+    assert body["version"] == "0.7.2"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 

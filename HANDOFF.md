@@ -4,7 +4,13 @@
 
 ## 当前阶段
 
-页面原型视觉重做完成（里程碑 v0.7.1）。当前版本：`0.7.1`。
+页面原型视觉重做完成（里程碑 v0.7.1）；v0.7.2 修复发布网关鉴权并新增简繁切换。当前版本：`0.7.2`。
+
+### v0.7.2（发布上线适配）
+
+- 修复：发布/反代网关会覆盖 `Authorization` 头（替换为平台 token），导致手机端建树报「token 无效」。`server/auth.py` 现支持从 `Authorization` 头、query 参数 `token`、Cookie `shici_token` 三处读取 token；前端 `api()` 同步在 query 附上 `token`。测试 `tests/test_auth_proxy.py` 覆盖头被覆盖的场景。
+- 新功能：前端简繁切换。顶部品牌区「简/繁」按钮，偏好存 `localStorage.shici.script`（默认简体）。`web/t2s.js` 是由 OpenCC `t2s` 生成的繁→简字符映射（3553 字，约 53KB），前端 `disp()` 在展示层按偏好转换，不改 API 契约、不动后端数据。用户写的笔记内容不转换（保持原样）。
+- 发布：`sites` skill 发布为在线应用；注意发布脚本用 autostart 在 `--port` 上起服务，若该端口已被手动 uvicorn 占用，发布实例会 `address already in use` 而转发仍指向手动实例。发布前应停掉同端口的手动服务。
 
 ## 仓库
 

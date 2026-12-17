@@ -1,5 +1,7 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
+import { T2S } from './t2s.js';
+
 const API = '/api/v1';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -14,7 +16,26 @@ const fabNew = $('#fab-new');
 const session = {
   token: localStorage.getItem('shici.token') || '',
   user: readJSON('shici.user'),
+  script: localStorage.getItem('shici.script') || 'simplified', // simplified | traditional
 };
+
+// 繁体 -> 简体（逐字映射，未收录字原样保留）
+function toSimple(text) {
+  let out = '';
+  for (const ch of String(text == null ? '' : text)) out += (T2S[ch] || ch);
+  return out;
+}
+
+// 按用户偏好输出展示文本：简体模式下转简，繁体模式原样。
+function dispText(value) {
+  const s = String(value == null ? '' : value);
+  return session.script === 'simplified' ? toSimple(s) : s;
+}
+
+// 转义 + 简繁转换，用于所有诗词内容的渲染。
+function disp(value) {
+  return esc(dispText(value));
+}
 
 let epoch = 0;
 let toastTimer = 0;
@@ -125,9 +146,14 @@ async function api(path, { method = 'GET', body, token = session.token } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  // 发布网关会覆盖 Authorization 头，因此同时把 token 放到 query，
+  // 由后端 auth 兜底读取。本地直连时 Authorization 头依然优先。
+  let url = `${API}${path}`;
+  if (token) url += `${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+
   let response;
   try {
-    response = await fetch(`${API}${path}`, {
+    response = await fetch(url, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -189,6 +215,23 @@ function syncHeader() {
   const name = session.user ? session.user.nickname : '登录';
   userChip.textContent = name;
   userChip.href = '#/me';
+}
+
+function syncScript() {
+  const chip = $('#script-chip');
+  if (!chip) return;
+  const simple = session.script === 'simplified';
+  chip.textContent = simple ? '简' : '繁';
+  chip.classList.toggle('traditional', !simple);
+  chip.setAttribute('aria-label', simple ? '当前简体，点击切换繁体' : '当前繁体，点击切换简体');
+}
+
+function toggleScript() {
+  session.script = session.script === 'simplified' ? 'traditional' : 'simplified';
+  localStorage.setItem('shici.script', session.script);
+  syncScript();
+  toast(session.script === 'simplified' ? '已切换为简体' : '已切换为繁体');
+  route(); // 用新字体重新渲染当前页
 }
 
 /* ---------- 路由 ---------- */
@@ -364,8 +407,8 @@ async function loadPublicTrees(rankItems, myEpoch) {
     box.innerHTML = trees.slice(0, 6).map((tree) => {
       const root = tree.root || {};
       return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-        <div class="seed">${esc(root.content || root.title || '未题')}</div>
-        <div class="cnt">${esc(root.title || '')}${root.author ? ` · ${esc(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
+        <div class="seed">${disp(root.content || root.title || '未题')}</div>
+        <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
         <div class="prev">来自主题「${esc(tree.themeName || '')}」</div>
       </a>`;
     }).join('');
@@ -411,9 +454,9 @@ function themeTreeCard(tree) {
   const root = tree.root || {};
   const weight = Math.round(Math.max(0, Math.min(1, Number(tree.weight) || 0)) * 100);
   return `<a class="poem" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-    <div class="t">${esc(root.title || '未题')}</div>
-    <div class="a">${esc([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
-    <div class="l hi">${esc(root.content || '')}</div>
+    <div class="t">${disp(root.title || '未题')}</div>
+    <div class="a">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
+    <div class="l hi">${disp(root.content || '')}</div>
     <div class="from">
       <span>${fmtNumber(tree.public_nodes)} 条公开回复 · 最近 ${fmtTime(tree.last_active_at)}</span>
       <em>关联度 ${weight}% →</em>
@@ -476,7 +519,7 @@ function drawTree(tree, viewMode) {
     || '未题';
 
   const poemLines = paragraphs.length
-    ? paragraphs.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${esc(line)}</div>`).join('')
+    ? paragraphs.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${disp(line)}</div>`).join('')
     : `<div class="l">诗库中暂未找到原文。</div>`;
 
   const otherView = viewMode === 'owner' ? '' : '?view=owner';
@@ -497,8 +540,8 @@ function drawTree(tree, viewMode) {
     </div>
 
     <section class="root-card">
-      <div class="qt">${esc(quote)}</div>
-      <div class="meta">${esc([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}${owner.nickname ? `｜由 ${esc(owner.nickname)} 起` : ''}</div>
+      <div class="qt">${disp(quote)}</div>
+      <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}${owner.nickname ? `｜由 ${esc(owner.nickname)} 起` : ''}</div>
       <div class="root-poem">${poemLines}</div>
       <div class="root-meta">${fmtNumber(stats.public_nodes)} 条公开回复 · ${fmtNumber(stats.participants)} 人参与 · 最近 ${shortTime(stats.last_active_at)}</div>
       ${canReply
@@ -577,7 +620,7 @@ function leafCard(node, tree, parentId) {
     </div>
     ${node.content ? `<div class="note">${esc(node.content)}</div>` : ''}
     ${showAnchor
-      ? `<div class="qp"><b>${esc(anchor.title || '')}</b>${anchor.author ? ` · ${esc(anchor.author)}` : ''}<br>「${esc(anchor.content)}」</div>`
+      ? `<div class="qp"><b>${disp(anchor.title || '')}</b>${anchor.author ? ` · ${disp(anchor.author)}` : ''}<br>「${disp(anchor.content)}」</div>`
       : ''}
     ${node.via_hidden ? '<div class="anchor-note">上浮自一条已折叠的回复</div>' : ''}
     ${actions.length ? `<div class="acts">${actions.join('')}</div>` : ''}
@@ -805,9 +848,9 @@ function journalCard(tree, rootVerse) {
     || (stats.public_nodes ? `${fmtNumber(stats.public_nodes)} 条公开回复` : '（只挂了诗，没有额外笔记）');
 
   return `<article class="node">
-    <div class="seed" data-open-tree="${esc(tree.id)}">${esc(seed)}</div>
-    <div class="cnt" data-open-tree="${esc(tree.id)}">${fmtTime(stats.last_active_at)} · ${esc(root.title || '')} · ${esc(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力</div>
-    <div class="prev" data-open-tree="${esc(tree.id)}">${esc(preview)}</div>
+    <div class="seed" data-open-tree="${esc(tree.id)}">${disp(seed)}</div>
+    <div class="cnt" data-open-tree="${esc(tree.id)}">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力</div>
+    <div class="prev" data-open-tree="${esc(tree.id)}">${disp(preview)}</div>
     <div class="journal-foot">
       <div class="vis-toggle" data-journal-vis="${esc(tree.id)}">
         <button class="chip-btn ${privateTree ? '' : 'on'}" data-vis-val="public" ${disabled}>公开</button>
@@ -926,7 +969,7 @@ function renderSuggestions(data, state) {
   const terms = data.terms || [];
   area.innerHTML = `<div class="hits">
     ${(state.results || []).map((item, index) => `<div class="hit" data-result="${index}">
-      <b>${esc(item.content)}</b><small>${esc(item.author)}《${esc(item.title)}》</small>
+      <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
       <div class="hit-line">${esc(MATCH_LABEL[item.match] || item.match || '推荐')}</div>
     </div>`).join('')}
   </div>
@@ -1028,7 +1071,7 @@ function libraryCard(item, index) {
   const shown = paragraphs.slice(start, start + 6);
   const lines = shown.map((line) => {
     const hit = sameLine(line, item.content);
-    return `<div class="l${hit ? ' hi' : ''}">${esc(line)}</div>`;
+    return `<div class="l${hit ? ' hi' : ''}">${disp(line)}</div>`;
   }).join('');
   const clipped = [
     start > 0 ? '<div class="l" style="color:var(--ink-3)">…</div>' : '',
@@ -1037,8 +1080,8 @@ function libraryCard(item, index) {
   ].join('');
 
   return `<div class="poem" data-start-verse="${index}">
-    <div class="t">${esc(item.title || '未题')}</div>
-    <div class="a">${esc([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}</div>
+    <div class="t">${disp(item.title || '未题')}</div>
+    <div class="a">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}</div>
     ${clipped}
     <div class="from"><span>${esc(item.match ? (MATCH_LABEL[item.match] || item.match) : '')}</span><em>以此起树 →</em></div>
   </div>`;
@@ -1317,7 +1360,7 @@ function openReplySheet({ tree, parent, onDone }) {
       }
       hitsEl.hidden = false;
       hitsEl.innerHTML = st.results.map((item, index) => `<div class="hit" data-verse-idx="${index}">
-        <b>${esc(item.content)}</b><small>${esc(item.author)}《${esc(item.title)}》</small>
+        <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
       </div>`).join('');
     } catch {
       hitsEl.hidden = true;
@@ -1395,8 +1438,8 @@ function openStartTreeSheet(item) {
   const st = { visibility: 'public', busy: false };
 
   const { el, close } = openSheet(`<h3>以这句起一棵树？</h3>
-    <div class="picked-poem">「${esc(item.content)}」
-      <div class="by">${esc([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}《${esc(item.title)}》</div>
+    <div class="picked-poem">「${disp(item.content)}」
+      <div class="by">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}《${disp(item.title)}》</div>
     </div>
     <div class="field">
       <label>初始可见性</label>
@@ -1485,5 +1528,7 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('hashchange', () => route());
+$('#script-chip').addEventListener('click', toggleScript);
 syncHeader();
+syncScript();
 route();

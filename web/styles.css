@@ -37,8 +37,16 @@ input,textarea{font:inherit;color:inherit}
 .brand{display:flex;align-items:baseline;gap:8px;min-width:0}
 .brand h1{font-size:19px;letter-spacing:2px;font-weight:600;white-space:nowrap}
 .brand span{font-size:11px;color:var(--ink-3);letter-spacing:.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-actions{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0}
+.script-chip{
+  flex-shrink:0;font-size:12px;line-height:1;font-weight:600;cursor:pointer;
+  color:var(--ink-2);background:var(--card);border:1px solid var(--line);
+  border-radius:20px;padding:6px 10px;-webkit-tap-highlight-color:transparent;
+}
+.script-chip:active{background:var(--accent-soft)}
+.script-chip.traditional{color:var(--accent);border-color:var(--accent)}
 .user-chip{
-  margin-left:auto;flex-shrink:0;font-size:11px;color:var(--accent);
+  flex-shrink:0;font-size:11px;color:var(--accent);
   background:var(--accent-soft);border-radius:20px;padding:5px 11px;
   max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
