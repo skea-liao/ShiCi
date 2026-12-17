@@ -150,7 +150,26 @@ curl http://127.0.0.1:8000/api/v1/health
 
 数据来源：导入脚本在 `~/.cache/shici/chinese-poetry` 缺失时会自动稀疏克隆，需联网；约 78,656 首 / 424,416 句。数据源缓存和 `data/poetry.db` 都不随仓库走。
 
-**线上应用**（已发布，手机可访问）：`https://a6feea180d4ebfbfa.app.workbuddy.host/?sharecode=EVLY7U5KY2`。发布走 `sites` skill 的 `publish.js`，用 `--start-cmd` 显式读 `$PORT`、绑定 `0.0.0.0`、`DEV_AUTH=1`；发布前务必停掉同端口的手动 uvicorn，否则发布实例端口冲突。
+**线上应用**（已发布，手机可访问）：`https://aab6ddba912d968cf.app.workbuddy.host/?sharecode=2TWZZ23C4K`（2026-12-18 迁移后重新发布）。历史链接 `a6feea180d4ebfbfa.../EVLY7U5KY2` 是旧沙箱实例，仍在线但数据停留在 v0.8.0 时代，勿用。
+
+发布走 `sites` skill 的 `publish.js`，用 `--start-cmd` 显式读 `$PORT`、绑定 `0.0.0.0`、`DEV_AUTH=1`、`SHICI_DB` 指向含数据的库；发布前务必停掉同端口的手动 uvicorn，否则发布实例端口冲突。
+
+**关于链接会变**：分享域名不是固定的，而是 `a` + 沙箱 `AGENTOS_RUNTIME_ID` 的 md5 前 16 位（本地 `~/.workbuddy-sandbox-publish/state.json` 缓存）。同一个沙箱会话内重复发布链接不变；一旦换了沙箱/新会话环境（runtimeId 变），重新发布就会生成**新域名**。所以每次新会话要给用户最新链接时，以 `publish.js` 输出的 `shareLink` 为准，别沿用 HANDOFF 里的旧链接——HANDOFF 记的只是上次发布时的快照。
+
+**数据不在仓库里，换环境会丢**：`data/poetry.db`（诗词库 + 所有账号/树/节点）不随仓库走；新会话 clone 后是全新空库。若线上旧实例的账号数据需要保留，迁移方法见下节。
+
+### 线上账号数据迁移（2026-12-18 实操记录）
+
+新会话重建库后，线上旧实例的账号数据不会自动过来。平台封死了制品下载（agentos artifact-releases 接口 403），无法直接拷 `poetry.db`；但旧实例的应用 API 仍在线，可走 API 导出再写回新库：
+
+1. 用账号的手机号+密码登录旧实例：`POST /api/v1/auth/login/password`（query 带 `sharecode`），拿 token（形如 `dev_<user_id>`）。`DEV_AUTH=1` 下 token 只是 `dev_<user_id>`，无签名。
+2. `GET /api/v1/me/trees?token=...&limit=100` 列出该账号所有树（关注 `next_cursor` 分页）。
+3. 对每棵树 `GET /api/v1/trees/<id>?token=...&view=owner`，取回 `nodes` 全部节点（含 parent_id、anchor、content、status、created_at）。
+4. 校验所有 `anchor_verse_id` / `root_verse_id` 在新库 `verse` 表存在（两边诗词库同源，id 一致）。
+5. 写回新库：**保留原 user_id / tree_id / node_id / created_at**；账号密码用 `server.accounts.hash_password(明文)` 重新生成 salt+hash（API 拿不到原哈希，只能靠用户提供的明文重建，验证逻辑一致）。表结构：`user(id,nickname,created_at,phone,password_hash,password_salt)`、`tree(id,owner_id,root_verse_id,visibility,created_at,updated_at)`、`node(id,tree_id,parent_id,author_id,anchor_verse_id,type,content,status,client_token,created_at)`。按 depth 升序插入保证父节点先落库。
+6. 本地起服务用账号密码登录 + `me/trees` + 树详情验证，再重新 `publish.js` 发布（含新库），最后用线上链接再验一遍。
+
+本次已迁移账号「鲁镇老廖」（`usr_01MA1RDTQ6JDW7JAQ9PJP02DG6`，手机号 18682292462），1 棵公共树 `tre_01MA1RE9BSRCJ57J6MS0M1D5SB`（岑参《白雪歌送武判官归京》起头，3 个接力节点），线上验证通过。迁移用的临时脚本和导出 JSON 用完即删，不入库。注意：排查时在**旧实例**注册过一个探针账号 `13900001234`，与新库无关。
 
 ## 已知问题 / 待改进
 
