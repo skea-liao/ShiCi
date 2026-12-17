@@ -11,7 +11,6 @@ const viewEl = $('#view');
 const toastEl = $('#toast');
 const globalQ = $('#global-q');
 const userChip = $('#user-chip');
-const fabNew = $('#fab-new');
 
 const session = {
   token: localStorage.getItem('shici.token') || '',
@@ -43,6 +42,23 @@ let headerTimer = 0;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
+let homeSegment = null; // 'discover' | 'journal'；灵感页内分段，null 表示按登录态自动决定
+
+// 发现页预置示例数据：榜单/公共树尚未结算时用来自填充，避免空页体验。
+// 卡片的 href 指向诗库（#/library），点击即进入检索起树流程，不产生失效的详情链接。
+const DEMO_HOME = {
+  rank: [
+    { rank: 1, theme: { id: 'demo-yue', name: '月下怀人' }, tags: ['月', '思乡'], participants: 12, score: 9.2 },
+    { rank: 2, theme: { id: 'demo-bie', name: '折柳送别' }, tags: ['柳', '离别'], participants: 8, score: 6.8 },
+    { rank: 3, theme: { id: 'demo-shan', name: '山水闲居' }, tags: ['山', '田园'], participants: 5, score: 4.6 },
+  ],
+  trees: [
+    { content: '床前明月光，疑是地上霜。', title: '静夜思', author: '李白', public_nodes: 7, themeName: '月下怀人' },
+    { content: '举杯邀明月，对影成三人。', title: '月下独酌', author: '李白', public_nodes: 4, themeName: '月下怀人' },
+    { content: '劝君更尽一杯酒，西出阳关无故人。', title: '送元二使安西', author: '王维', public_nodes: 3, themeName: '折柳送别' },
+    { content: '空山新雨后，天气晚来秋。', title: '山居秋暝', author: '王维', public_nodes: 2, themeName: '山水闲居' },
+  ],
+};
 
 /* ---------- 基础工具 ---------- */
 
@@ -249,15 +265,13 @@ function navigate(path) {
 }
 
 function setActiveTab(path) {
-  const tab = path === '/'
+  const tab = path === '/' || path === '/journal'
     ? 'home'
-    : path.startsWith('/library')
+    : path.startsWith('/library') || path === '/new'
       ? 'library'
-      : path.startsWith('/journal')
-        ? 'journal'
-        : path.startsWith('/new')
-          ? 'new'
-          : '';
+      : path === '/me' || path === '/changelog'
+        ? 'me'
+        : '';
   $$('.tab').forEach((el) => {
     el.classList.toggle('on', el.dataset.tab === tab);
   });
@@ -282,15 +296,19 @@ async function route(options = {}) {
 
   try {
     if (path === '/' || path === '') {
-      await renderHome(myEpoch);
+      const tab = query.get('tab');
+      await renderHome(myEpoch, tab === 'journal' || tab === 'discover' ? tab : undefined);
+    } else if (path === '/journal') {
+      // 兼容旧链接：手账已并入灵感页的「我的手账」分段
+      await renderHome(myEpoch, 'journal');
     } else if (path.startsWith('/theme/')) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
-    } else if (path === '/journal') {
-      await renderJournal(myEpoch);
     } else if (path === '/new') {
-      await renderNew(myEpoch);
+      // 兼容旧链接：起节点已并入诗库·起树页
+      globalQ.value = '';
+      await renderLibrary('', myEpoch, true);
     } else if (path === '/library') {
       const q = query.get('q') || '';
       globalQ.value = q;
@@ -318,13 +336,45 @@ async function refreshCurrent() {
 
 /* ---------- 首页 · 今日主题榜 ---------- */
 
-async function renderHome(myEpoch) {
+async function renderHome(myEpoch, forceSegment) {
+  const segment = forceSegment || homeSegment || (session.token ? 'journal' : 'discover');
+  homeSegment = segment;
   viewEl.innerHTML = `<section class="page">
+    <div class="segbar" role="tablist" aria-label="灵感分段">
+      <button class="seg${segment === 'discover' ? ' on' : ''}" data-seg="discover" role="tab">发现</button>
+      <button class="seg${segment === 'journal' ? ' on' : ''}" data-seg="journal" role="tab">我的手账</button>
+    </div>
+    <div id="home-body"></div>
+  </section>`;
+
+  $$('[data-seg]', viewEl).forEach((btn) => {
+    btn.onclick = () => {
+      const next = btn.dataset.seg;
+      if (next === homeSegment) return;
+      homeSegment = next;
+      $$('[data-seg]', viewEl).forEach((b) => b.classList.toggle('on', b === btn));
+      renderHomeBody(next, myEpoch);
+    };
+  });
+
+  await renderHomeBody(segment, myEpoch);
+}
+
+async function renderHomeBody(segment, myEpoch) {
+  if (epoch !== myEpoch) return;
+  if (segment === 'journal') await renderJournal(myEpoch);
+  else await renderDiscover(myEpoch);
+}
+
+async function renderDiscover(myEpoch) {
+  const body = $('#home-body');
+  if (!body) return;
+  viewEl.onclick = null;
+  body.innerHTML = `
     <div class="sec-title"><span>今日热门脉络</span><em>按互动热度刷新</em></div>
     <div id="theme-list">${loading('读取榜单…')}</div>
     <div class="sec-title"><span>正在生长的公共树</span><em>多人接力</em></div>
-    <div id="public-list">${loading('读取公共树…')}</div>
-  </section>`;
+    <div id="public-list">${loading('读取公共树…')}</div>`;
 
   try {
     const [rank, themes] = await Promise.all([
@@ -339,24 +389,43 @@ async function renderHome(myEpoch) {
     const list = $('#theme-list');
 
     if (!rank.items || rank.items.length === 0) {
-      list.innerHTML = emptyState({
-        title: '今日尚无榜单',
-        text: '服务端结算后，主题榜会出现在这里。',
-        cta: '先起一棵树',
-        href: '#/new',
-      });
-    } else {
-      list.innerHTML = rank.items
-        .map((item, index) => themeRow(item, tagsById.get(item.theme.id) || [], index))
-        .join('');
+      list.innerHTML = demoThemeRows();
+      renderDemoPublicTrees();
+      return;
     }
-
+    list.innerHTML = rank.items
+      .map((item, index) => themeRow(item, tagsById.get(item.theme.id) || [], index))
+      .join('');
     loadPublicTrees(rank.items || [], myEpoch);
-  } catch (error) {
+  } catch {
     if (epoch !== myEpoch) return;
-    $('#theme-list').innerHTML = errorView(error.message);
-    $('#public-list').innerHTML = '';
+    // 榜单暂不可用也用示例内容兜底，避免首页空白
+    $('#theme-list').innerHTML = demoThemeRows();
+    renderDemoPublicTrees();
   }
+}
+
+function demoThemeRows() {
+  return `<div class="demo-hint">示例内容 · 结算后自动替换为今日榜单</div>`
+    + DEMO_HOME.rank.map((item, index) => `<a class="theme${index < 3 ? ' top' : ''}" href="#/library">
+      <div class="rk">${item.rank}</div>
+      <div class="info">
+        <b>${esc(item.theme.name)}</b>
+        <small>${esc(item.tags.slice(0, 3).join(' · '))} · ${fmtNumber(item.participants)} 人参与</small>
+      </div>
+      <div class="heat">热度 ${Number(item.score || 0).toFixed(1)}</div>
+    </a>`).join('');
+}
+
+function renderDemoPublicTrees() {
+  const box = $('#public-list');
+  if (!box) return;
+  box.innerHTML = `<div class="demo-hint">示例内容 · 起一棵树后显示真实公共树</div>`
+    + DEMO_HOME.trees.map((tree) => `<a class="node" href="#/library">
+      <div class="seed">${disp(tree.content)}</div>
+      <div class="cnt">${disp(tree.title)} · ${disp(tree.author)}｜${fmtNumber(tree.public_nodes)} 条接力</div>
+      <div class="prev">来自主题「${esc(tree.themeName)}」</div>
+    </a>`).join('');
 }
 
 function themeRow(item, tags, index) {
@@ -378,7 +447,7 @@ async function loadPublicTrees(rankItems, myEpoch) {
   if (!box) return;
 
   if (!rankItems.length) {
-    box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始，种下第一棵。', cta: '起个节点', href: '#/new' });
+    box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始，种下第一棵。', cta: '去诗库起树', href: '#/library' });
     return;
   }
 
@@ -402,7 +471,7 @@ async function loadPublicTrees(rankItems, myEpoch) {
     trees.sort((a, b) => String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
 
     if (!trees.length) {
-      box.innerHTML = emptyState({ title: '公共树还在发芽', text: '去新起点，种下第一棵。', cta: '起个节点', href: '#/new' });
+      box.innerHTML = emptyState({ title: '公共树还在发芽', text: '去诗库起第一棵。', cta: '去诗库起树', href: '#/library' });
       return;
     }
 
@@ -444,7 +513,7 @@ async function renderTheme(themeId, myEpoch) {
       <div class="sec-title"><span>参与主题的树</span><em>${trees.length} 棵 · 按关联度</em></div>
       ${trees.length
         ? trees.map(themeTreeCard).join('')
-        : emptyState({ title: '还没有树', text: '这个主题下暂时没有公开回复。', cta: '去起一棵', href: '#/new' })}
+        : emptyState({ title: '还没有树', text: '这个主题下暂时没有公开回复。', cta: '去起一棵', href: '#/library' })}
     </section>`;
   } catch (error) {
     if (epoch !== myEpoch) return;
@@ -698,16 +767,16 @@ function bindTreeActions(tree, viewMode) {
 /* ---------- 手账 ---------- */
 
 async function renderJournal(myEpoch) {
+  const host = $('#home-body') || viewEl;
   if (!session.token) {
-    viewEl.innerHTML = `<section class="page">
-      ${loginCard('登录后查看手账', '手账聚合你所有的树，按最近活跃排序，可随时切换公开或私密。')}
-    </section>`;
+    host.innerHTML = loginCard('登录后查看手账', '手账聚合你所有的树，按最近活跃排序，可随时切换公开或私密。');
     bindLoginForm(() => route());
     return;
   }
 
-  viewEl.innerHTML = `<section class="page">
+  host.innerHTML = `
     <div class="sec-title"><span>我的诗词手账</span><em>${esc(session.user ? session.user.nickname : '')}</em></div>
+    <a class="new-tree-entry" href="#/library"><span>＋</span> 起一棵新树 · 从一句诗开始</a>
     <div class="filters">
       <div class="filter-group" data-sort>
         <button class="chip-btn on" data-sort-val="active">最近活跃</button>
@@ -720,8 +789,7 @@ async function renderJournal(myEpoch) {
       </div>
     </div>
     <div id="journal-list">${loading('载入手账…')}</div>
-    <div id="journal-more"></div>
-  </section>`;
+    <div id="journal-more"></div>`;
 
   const state = { sort: 'active', visibility: '', cursor: null, loading: false, ended: false };
 
@@ -756,9 +824,9 @@ async function renderJournal(myEpoch) {
         if (reset) {
           list.innerHTML = emptyState({
             title: '还没有树',
-            text: state.visibility ? '当前筛选下没有树，换个筛选看看。' : '去起个节点，从一句诗开始。',
-            cta: '起个节点',
-            href: '#/new',
+            text: state.visibility ? '当前筛选下没有树，换个筛选看看。' : '去诗库，从一句诗开始。',
+            cta: '去诗库起树',
+            href: '#/library',
           });
         }
         return;
@@ -992,20 +1060,47 @@ function renderSuggestions(data, state) {
 
 /* ---------- 诗词库 / 溯源 ---------- */
 
-async function renderLibrary(q, myEpoch) {
+async function renderLibrary(q, myEpoch, focusIdea = false) {
   viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>诗词库 · 简体检索</span><em id="lib-count">${q ? '检索中…' : '输入关键词'}</em></div>
+    <div class="seg-title"><span>诗库 · 起树</span><em>找一句诗，长一棵树</em></div>
+    <section class="panel idea-panel">
+      <div class="field">
+        <label>或者，写下此刻的想法</label>
+        <textarea id="seed-text" maxlength="200" placeholder="例如：今晚月亮很亮，想起家里"></textarea>
+      </div>
+      <button class="btn" id="ask-suggestions">据此推荐诗句</button>
+      <div id="terms-area"></div>
+    </section>
+    <div class="sec-title"><span>检索结果</span><em id="lib-count">${q ? '检索中…' : '输入关键词'}</em></div>
     <div id="lib-body"></div>
   </section>`;
 
   const body = $('#lib-body');
   const count = $('#lib-count');
 
+  function showResults(items, label) {
+    const seen = new Set();
+    const uniq = [];
+    for (const item of items || []) {
+      const key = item.poem_id || item.verse_id || item.content;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniq.push(item);
+    }
+    libraryResults = uniq;
+    count.textContent = label(uniq.length);
+    if (!uniq.length) {
+      body.innerHTML = emptyState({ title: '没找到', text: '换个词试试，或者用想法推荐。' });
+      return;
+    }
+    body.innerHTML = uniq.map((item, index) => libraryCard(item, index)).join('');
+  }
+
   async function doSearch(keyword) {
     const query = String(keyword || '').trim();
     if (!query) {
       count.textContent = '输入关键词';
-      body.innerHTML = `<div class="empty">输入诗句、诗名或作者开始检索</div>
+      body.innerHTML = `<div class="empty">输入诗句、诗名或作者开始检索，或在上方写下想法</div>
         <div class="hot-searches">
           ${['月', '春风', '故乡', '酒', '相思', '江南'].map((word) => `<button data-hot-q="${word}">${word}</button>`).join('')}
         </div>`;
@@ -1020,26 +1115,7 @@ async function renderLibrary(q, myEpoch) {
         body: { q: query, limit: 20, include: 'poem' },
       });
       if (epoch !== myEpoch) return;
-
-      const seen = new Set();
-      const items = [];
-      for (const item of data.items || []) {
-        if (seen.has(item.poem_id)) continue;
-        seen.add(item.poem_id);
-        items.push(item);
-      }
-      libraryResults = items;
-      count.textContent = `命中 ${items.length} 首`;
-
-      if (!items.length) {
-        body.innerHTML = emptyState({
-          title: '没找到',
-          text: '换个词试试，或者只输入半句。',
-        });
-        return;
-      }
-
-      body.innerHTML = items.map((item, index) => libraryCard(item, index)).join('');
+      showResults(data.items || [], (n) => `命中 ${n} 首`);
     } catch (error) {
       if (epoch !== myEpoch) return;
       count.textContent = '检索失败';
@@ -1047,8 +1123,47 @@ async function renderLibrary(q, myEpoch) {
     }
   }
 
+  async function doSuggest() {
+    const text = $('#seed-text') ? $('#seed-text').value.trim() : '';
+    if (!text) {
+      toast('先写点什么');
+      $('#seed-text') && $('#seed-text').focus();
+      return;
+    }
+    const button = $('#ask-suggestions');
+    button.disabled = true;
+    button.textContent = '召回中…';
+    count.textContent = '推荐中…';
+    body.innerHTML = loading('为你找诗句…');
+    try {
+      const data = await api('/trees/suggestions', {
+        method: 'POST',
+        body: { text, limit: 5 },
+      });
+      if (epoch !== myEpoch) return;
+      const terms = data.terms || [];
+      $('#terms-area').innerHTML = terms.length
+        ? `<div class="hot-searches">${terms.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>`
+        : '';
+      showResults(data.items || [], (n) => `推荐 ${n} 句`);
+    } catch (error) {
+      if (epoch !== myEpoch) return;
+      count.textContent = '推荐失败';
+      body.innerHTML = errorView(error.message);
+    } finally {
+      if (epoch === myEpoch) {
+        button.disabled = false;
+        button.textContent = '据此推荐诗句';
+      }
+    }
+  }
+
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
+    if (event.target.closest('#ask-suggestions')) {
+      doSuggest();
+      return;
+    }
     const hot = event.target.closest('[data-hot-q]');
     if (hot) {
       globalQ.value = hot.dataset.hotQ;
@@ -1063,6 +1178,7 @@ async function renderLibrary(q, myEpoch) {
     }
   };
 
+  if (focusIdea && $('#seed-text')) $('#seed-text').focus();
   await doSearch(q);
 }
 
@@ -1134,9 +1250,9 @@ async function renderMe(myEpoch) {
            <div class="anchor-note">绑定后 user_id 不变，你之前建的树和手账全部保留。</div>`}
     </div>
     <div class="panel" style="margin-top:14px">
-      <a class="stat-line" href="#/journal"><span>我的手账</span><span>所有树 →</span></a>
-      <a class="stat-line" href="#/new"><span>起个节点</span><span>从一句诗开始 →</span></a>
-      <a class="stat-line" href="#/"><span>今日主题榜</span><span>看看别人在聊什么 →</span></a>
+      <a class="stat-line" href="#/?tab=journal"><span>我的手账</span><span>所有树 →</span></a>
+      <a class="stat-line" href="#/library"><span>诗库 · 起树</span><span>从一句诗开始 →</span></a>
+      <a class="stat-line" href="#/"><span>今日发现</span><span>看看别人在聊什么 →</span></a>
       <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
     </div>
     <div class="panel" id="update-card" style="margin-top:14px">${loading('检查版本更新…')}</div>
@@ -1682,14 +1798,6 @@ globalQ.addEventListener('keydown', (event) => {
   const q = globalQ.value.trim();
   if (location.hash.startsWith('#/library') && librarySearch) librarySearch(q);
   else navigate(`/library${q ? `?q=${encodeURIComponent(q)}` : ''}`);
-});
-
-fabNew.addEventListener('click', () => {
-  if (activeTree && activeTree.permissions && activeTree.permissions.can_reply) {
-    openReplySheet({ tree: activeTree, parent: null, onDone: refreshCurrent });
-  } else {
-    navigate('/new');
-  }
 });
 
 document.addEventListener('click', (event) => {

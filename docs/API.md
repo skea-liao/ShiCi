@@ -340,9 +340,9 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.8.0",
-  "latest_version": "0.8.0",
-  "releases": [ { "version": "0.8.0", "date": "2026-12-17", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.9.0",
+  "latest_version": "0.9.0",
+  "releases": [ { "version": "0.9.0", "date": "2026-12-17", "title": "...", "changes": ["..."] } ]
 }
 ```
 
@@ -668,3 +668,4 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - `0.2.0`：首版接口契约，覆盖检索、建树、接力、手账、主题、日榜。
 - `0.5.0`：只读补齐——`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`（游标分页）。
 - `0.6.0`：主题与日榜——新增 `theme` / `theme_tree` / `daily_rank` 表（启动自动建表）、离线结算脚本 `scripts/settle_daily.py`、`GET /themes`、`GET /themes/{id}`、`GET /rank/daily`；`health.settled_date` 返回最近结算日。
+- `0.9.0`：纯前端信息架构调整，接口契约不变——灵感页融合手账（分段切换）、诗库页合一起节点（检索/想法推荐共用结果卡）、底栏精简为三项并移除 FAB。

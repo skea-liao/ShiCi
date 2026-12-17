@@ -296,6 +296,43 @@ input,textarea{font:inherit;color:inherit}
 }
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* ── 灵感分段（发现 / 我的手账） ── */
+.segbar{
+  display:flex;gap:4px;padding:3px;margin:2px 0 6px;
+  background:var(--accent-soft);border-radius:14px;
+}
+.seg{
+  flex:1;padding:8px 0;border-radius:11px;font-size:12px;color:var(--ink-2);
+  letter-spacing:1px;transition:.2s;
+}
+.seg.on{background:var(--card);color:var(--accent);font-weight:600;box-shadow:var(--shadow)}
+.demo-hint{
+  font-size:10.5px;color:var(--ink-3);letter-spacing:.5px;
+  padding:6px 2px 2px;
+}
+
+/* ── 手账快捷起树入口 ── */
+.new-tree-entry{
+  display:flex;align-items:center;gap:8px;margin:2px 0 6px;padding:12px 14px;
+  border:1px dashed var(--accent);border-radius:12px;color:var(--accent);
+  font-size:13px;background:rgba(168,80,58,.04);
+}
+.new-tree-entry span{
+  display:inline-flex;width:22px;height:22px;align-items:center;justify-content:center;
+  background:var(--accent);color:#fff;border-radius:50%;font-size:15px;line-height:1;
+}
+
+/* ── 诗库·起树页标题与想法区 ── */
+.seg-title{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  margin:2px 0 12px;
+}
+.seg-title span{font-size:16px;font-weight:600;letter-spacing:1px}
+.seg-title em{font-style:normal;font-size:11px;color:var(--ink-3)}
+.idea-panel{margin-top:2px}
+.idea-panel .field textarea{min-height:64px}
+.idea-panel .hot-searches{margin-top:12px}
+
 /* ── 底栏 ── */
 .tabbar{
   position:fixed;bottom:0;left:50%;transform:translateX(-50%);
@@ -310,13 +347,6 @@ input,textarea{font:inherit;color:inherit}
 .tab i{display:flex;align-items:center;justify-content:center;height:20px;font-style:normal}
 .tab i svg{width:20px;height:20px}
 .tab.on{color:var(--accent)}
-.tab.fab{position:relative;top:-14px}
-.tab.fab i{
-  width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;
-  display:flex;align-items:center;justify-content:center;margin:0 auto 2px;
-  font-size:22px;box-shadow:0 5px 14px rgba(168,80,58,.35);
-}
-.tab.fab i svg{width:22px;height:22px}
 
 /* ── 浮层 ── */
 .sheet-overlay{

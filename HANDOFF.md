@@ -3,14 +3,24 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.8.0，主分支 main，测试 53 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.9.0，主分支 main，测试 53 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
 
 ## 当前阶段
 
-页面原型视觉重做完成（里程碑 v0.7.1）；v0.7.2 修复发布网关鉴权并新增简繁切换；v0.8.0 新增手机号密码账号体系与内置版本记录/检查更新。当前版本：`0.8.0`。
+页面原型视觉重做完成（里程碑 v0.7.1）；v0.7.2 修复发布网关鉴权并新增简繁切换；v0.8.0 新增手机号密码账号体系与内置版本记录/检查更新；v0.9.0 纯前端信息架构调整（灵感手账融合、诗库起树合一、底栏去 FAB）。当前版本：`0.9.0`。
+
+### v0.9.0（信息架构调整，纯前端）
+
+- 底部导航由四项（灵感/溯源/FAB/手账）精简为三项：`灵感 / 诗库 / 我的`，移除中置 ➕ 按钮。树页接力仍由页内「＋ 在这个节点下接着写」与各节点「↳ 接力」提供，功能不丢。
+- 灵感页（`#/`）新增「发现 / 我的手账」分段切换（状态 `homeSegment`，登录后默认 `journal`、未登录默认 `discover`）：`renderHome` → `renderHomeBody` → `renderDiscover`（原主题榜+公共树）/ `renderJournal`（手账渲染进 `#home-body`，新增「起一棵新树」入口）。
+- 发现页在 `/rank/daily` 无数据或请求失败时用 `DEMO_HOME` 内置示例（主题榜 + 公共树）兜底，卡片统一指向 `#/library`，避免出现空白页；示例带 `.demo-hint` 标注「示例内容」。
+- 诗库·起树页（`#/library`）合入原 `#/new`：新增「写下此刻的想法 → 据此推荐诗句」（`POST /trees/suggestions`），推荐结果与 `POST /verses/search` 检索结果共用 `showResults` + `libraryCard`，点卡片统一走 `openStartTreeSheet` 起树浮层。
+- 兼容旧链接：`#/journal` → 灵感页手账分段；`#/new` → 诗库页；「我的」页入口改为 `#/?tab=journal`、`#/library`。
+- 无后端/接口契约改动；`VERSION`、`server/changelog_data.py`、`docs/API.md`、两处版本断言同步为 0.9.0。
+- 验证：JS `node --check` 通过；浏览器实机走查三段（灵感发现/手账、诗库）布局与底栏高亮正常；`pytest` 53 例全过。
 
 ### v0.8.0（账号体系 + 版本记录）
 
@@ -19,7 +29,7 @@
 - 保留旧 `POST /auth/login`（昵称开发态登录）向后兼容，测试仍用它建账号。
 - 前端：登录卡片改为手机号+密码（登录/注册切换）；「我的」页未绑定时显示绑定入口，绑定浮层提交 `/auth/bind`；新增版本记录页 `#/changelog`；「我的」与版本记录页检查更新（对比 localStorage `shici.seenVersion` 与最新版本号，发现新版本提示刷新）。
 - 版本记录数据源：`server/changelog_data.py` 的 `RELEASES` 列表（新→旧），发版时追加一条并同步 `VERSION`。`docs/CHANGELOG` 概念以此为准。
-- 测试：新增 `tests/test_accounts.py`（7 例），共 52 例全过；版本断言更新为 0.8.0。
+- 测试：新增 `tests/test_accounts.py`（7 例），共 52 例全过；版本断言更新为 0.8.0（v0.9.0 已更新为 0.9.0）。
 - 说明：微信登录/短信验证码需外部凭证+备案域名，当前环境不具备，本次未做；按用户决定只做手机号+密码。
 
 ### v0.7.2（发布上线适配）
@@ -39,7 +49,7 @@
   git remote set-url origin "https://oauth2:${GITHUB_TOKEN}@github.com/skea-liao/ShiCi.git"
   ```
   若 `/workspace/.gh_token` 不存在（换环境），需要用户重新提供 PAT 写入该文件（权限 600），不要复用只读的连接器 OAuth token（它 push 会 403）。
-- 版本标签：`git tag` 已打到 `v0.8.0`；发版流程见 `RULES.md`。
+- 版本标签：`git tag` 已打到 `v0.9.0`；发版流程见 `RULES.md`。
 
 ## 已完成
 
@@ -116,7 +126,7 @@
 # 0. 取代码：clone 到你当前的工作目录（公开仓库，无需授权）
 git clone https://github.com/skea-liao/ShiCi.git && cd ShiCi
 # 若该目录已有 .git，改为：cd ShiCi && git pull
-git log --oneline -1   # 应看到 v0.8.0 提交 2d8bf62
+git log --oneline -1   # 最新版本 v0.9.0（信息架构调整）
 
 # 1. 建虚拟环境 + 装依赖（系统 Python 有 externally-managed 保护，必须用 venv）
 python3 -m venv .venv
@@ -146,6 +156,7 @@ curl http://127.0.0.1:8000/api/v1/health
 
 - 已实现：health、诗句检索、单句/单首详情、开发态登录、建树、推荐、树页、接力、删除、折叠/展开、可见性切换、手账分页、主题与日榜，以及页面原型（首页主题榜与公共树、主题页、树页公共/树主视图、接力、手账、新起点、诗词库、我的）。
 - 页面原型为 `web/` 静态站点，无打包与前端单测；v0.7.1 已用浏览器走查首页 → 主题页 → 树页 → 登录 → 接力 → 新起点建树 → 手账 → 诗词库检索，除新增等价的 POST 检索外，已发布接口语义未改动。
+- v0.9.0 起底栏为三项（灵感/诗库/我的）、无 FAB；手账并入灵感页「我的手账」分段，起节点并入诗库页；发现页的榜单/公共树在未结算时显示 `DEMO_HOME` 示例（卡片指向诗库）。旧链接 `#/journal`、`#/new` 仍兼容。
 - Trae 预览代理会把 URL 中的百分号编码中文还原成原始 UTF-8，导致 uvicorn 返回 400；前端诗库与锚点检索已改用 `POST /verses/search` JSON 入参，GET 接口仍可用于普通浏览器与既有客户端。
 - 旧 `POST /auth/login`（昵称开发态登录）仍会每次新建用户，仅作兼容/测试用；真实用户走手机号+密码（`/auth/register`、`/auth/login/password`），数据可跨登录延续。曾用昵称登录的账号可在「我的」里绑定手机号保住数据。
 - 微信登录、短信验证码未做：需要外部凭证与备案域名，当前环境不具备；如后续提供凭证再接。
