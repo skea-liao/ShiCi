@@ -297,6 +297,8 @@ async function route(options = {}) {
       await renderLibrary(q, myEpoch);
     } else if (path === '/me') {
       await renderMe(myEpoch);
+    } else if (path === '/changelog') {
+      await renderChangelog(myEpoch);
     } else {
       viewEl.innerHTML = `<section class="page">
         ${emptyState({ title: '页面不存在', text: '链接可能已经失效，回到主题榜看看吧。', cta: '回到主题榜', href: '#/' })}
@@ -1092,14 +1094,28 @@ function libraryCard(item, index) {
 async function renderMe(myEpoch) {
   if (!session.user) {
     viewEl.innerHTML = `<section class="page">
-      <div class="sec-title"><span>我的</span><em>开发态</em></div>
-      ${loginCard('登录', '开发态登录：输入昵称即可进入。正式版本会替换为 OAuth。')}
+      <div class="sec-title"><span>我的</span><em>手机号登录</em></div>
+      ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
+      <div class="panel" style="margin-top:14px">
+        <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
+      </div>
       <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
     </section>`;
     bindLoginForm(() => route());
     fillHealth(myEpoch);
     return;
   }
+
+  // 读取账号绑定状态（手机号是否绑定）
+  let account = null;
+  try {
+    account = await api('/me/account');
+  } catch { /* 匿名/旧 token 时忽略，按未绑定处理 */ }
+
+  const bound = !!(account && account.bound);
+  const phoneShown = account && account.phone
+    ? account.phone.slice(0, 3) + '****' + account.phone.slice(7)
+    : '';
 
   viewEl.innerHTML = `<section class="page">
     <div class="sec-title"><span>我的</span><em>${esc(session.user.nickname)}</em></div>
@@ -1108,19 +1124,29 @@ async function renderMe(myEpoch) {
         <div class="avatar">${esc(initials(session.user.nickname))}</div>
         <div>
           <b>${esc(session.user.nickname)}</b>
-          <small>${esc(session.user.id)}</small>
+          <small>${bound ? esc(phoneShown) + ' · 已绑定' : '尚未绑定手机号'}</small>
         </div>
       </div>
     </section>
     <div class="panel" style="margin-top:14px">
+      ${bound ? `<div class="stat-line"><span>手机号</span><span>${esc(account.phone)}</span></div>`
+        : `<button class="btn" id="bind-entry" style="width:100%">绑定手机号，永久保存数据</button>
+           <div class="anchor-note">绑定后 user_id 不变，你之前建的树和手账全部保留。</div>`}
+    </div>
+    <div class="panel" style="margin-top:14px">
       <a class="stat-line" href="#/journal"><span>我的手账</span><span>所有树 →</span></a>
       <a class="stat-line" href="#/new"><span>起个节点</span><span>从一句诗开始 →</span></a>
       <a class="stat-line" href="#/"><span>今日主题榜</span><span>看看别人在聊什么 →</span></a>
+      <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
     </div>
+    <div class="panel" id="update-card" style="margin-top:14px">${loading('检查版本更新…')}</div>
     <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
     <button class="btn ghost" id="logout" style="margin-top:14px">退出登录</button>
-    <div class="anchor-note" style="text-align:center">开发态凭证只保存在本机浏览器，不写入仓库。</div>
+    <div class="anchor-note" style="text-align:center">账号数据只保存在服务端，凭证只存本机浏览器。</div>
   </section>`;
+
+  const bindRow = $('#bind-entry');
+  if (bindRow) bindRow.onclick = () => openBindSheet(myEpoch);
 
   $('#logout').onclick = () => {
     clearSession();
@@ -1128,7 +1154,78 @@ async function renderMe(myEpoch) {
     navigate('/');
   };
 
+  checkForUpdate(myEpoch);
   fillHealth(myEpoch);
+}
+
+function openBindSheet(myEpoch) {
+  const sheet = openSheet(`
+    <div class="sheet-head"><b>绑定手机号</b><button class="sheet-x" data-close>×</button></div>
+    <div class="anchor-note" style="margin-bottom:12px">绑定后 user_id 不变，你已建的树和手账都会保留，以后用手机号登录即可找回。</div>
+    <div class="field"><label>手机号</label><input type="tel" id="bind-phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号"></div>
+    <div class="field"><label>设置密码</label><input type="password" id="bind-password" maxlength="64" placeholder="6–64 位密码"></div>
+    <button class="btn" id="bind-submit">确认绑定</button>
+    <div class="anchor-note" id="bind-error"></div>
+  `);
+  const phoneEl = $('#bind-phone');
+  const pwdEl = $('#bind-password');
+  const submit = $('#bind-submit');
+  const errorBox = $('#bind-error');
+  if (!submit) return;
+  submit.onclick = async () => {
+    const phone = phoneEl.value.trim();
+    const password = pwdEl.value;
+    if (!phone || !password) { errorBox.textContent = '请填写手机号和密码'; return; }
+    submit.disabled = true;
+    errorBox.textContent = '';
+    try {
+      const data = await api('/auth/bind', { method: 'POST', body: { phone, password } });
+      saveSession(data);
+      sheet.close();
+      toast('绑定成功，账号已永久保存');
+      if (myEpoch === epoch) { route(); } else { navigate('/me'); }
+    } catch (error) {
+      errorBox.textContent = error.message;
+      submit.disabled = false;
+    }
+  };
+}
+
+async function checkForUpdate(myEpoch) {
+  const card = $('#update-card');
+  if (!card) return;
+  try {
+    const info = await api('/changelog', { token: '' });
+    if (myEpoch !== epoch) return;
+    const latest = info.latest_version || info.current_version;
+    const seen = localStorage.getItem('shici.seenVersion') || '';
+    const isNew = seen && seen !== latest;
+    const badge = isNew
+      ? `<span class="update-badge">新版本 ${esc(latest)}</span>`
+      : `<span class="stat-line"><span>当前版本</span><span>${esc(info.current_version)}</span></span>`;
+    card.innerHTML = `<div class="sec-title" style="margin-top:0"><span>检查更新</span><em>${isNew ? '有更新' : '已最新'}</em></div>
+      ${badge}
+      ${isNew ? `<div class="anchor-note">你上次使用的是 ${esc(seen)}，已发布 ${esc(latest)}，刷新后即可用上新版本。</div>` : ''}
+      <button class="btn ghost small" id="check-update-btn" style="margin-top:8px">${isNew ? '刷新到新版本' : '重新检查更新'}</button>
+      <a class="stat-line" href="#/changelog"><span>查看版本记录</span><span>${(info.releases || []).length} 个版本 →</span></a>`;
+    const btn = $('#check-update-btn');
+    if (btn) btn.onclick = async () => {
+      // 重新拉取一次确认，然后把最新版本记为已读并刷新页面
+      try {
+        const fresh = await api('/changelog', { token: '' });
+        localStorage.setItem('shici.seenVersion', fresh.latest_version || fresh.current_version);
+      } catch { /* 忽略，仍执行刷新 */ }
+      if (!localStorage.getItem('shici.seenVersion')) {
+        localStorage.setItem('shici.seenVersion', latest);
+      }
+      toast('已更新到最新版本');
+      location.reload();
+    };
+    // 首次进入：把当前版本记为已读，避免误报
+    if (!seen) localStorage.setItem('shici.seenVersion', latest);
+  } catch (error) {
+    if (card && myEpoch === epoch) card.innerHTML = `<div class="empty" style="padding:10px 0">${esc(error.message)}</div>`;
+  }
 }
 
 async function fillHealth(myEpoch) {
@@ -1147,63 +1244,143 @@ async function fillHealth(myEpoch) {
   }
 }
 
+/* ---------- 版本记录 ---------- */
+
+async function renderChangelog(myEpoch) {
+  viewEl.innerHTML = `<section class="page">
+    <div class="sec-title"><span>版本记录</span><em>每批改动</em></div>
+    <div id="changelog-list">${loading('读取版本记录…')}</div>
+    <button class="btn ghost" id="changelog-check" style="margin-top:14px">检查更新</button>
+    <div class="anchor-note" id="changelog-note" style="text-align:center"></div>
+  </section>`;
+
+  const note = $('#changelog-note');
+  if (note) note.textContent = '当前版本 ' + (session.appVersion || '…');
+
+  try {
+    const info = await api('/changelog', { token: '' });
+    if (epoch !== myEpoch) return;
+    session.appVersion = info.current_version;
+    const releases = info.releases || [];
+    const latest = info.latest_version || info.current_version;
+    const list = $('#changelog-list');
+    if (!list) return;
+
+    list.innerHTML = releases.map((rel, idx) => {
+      const isLatest = rel.version === latest;
+      const items = (rel.changes || []).map((c) => `<li>${esc(c)}</li>`).join('');
+      return `<section class="panel release${isLatest ? ' latest' : ''}" style="margin-bottom:12px">
+        <div class="release-head">
+          <div><b>v${esc(rel.version)}</b>${isLatest ? '<span class="release-tag">最新</span>' : ''}</div>
+          <time>${esc(rel.date)}</time>
+        </div>
+        <div class="release-title">${esc(rel.title || '')}</div>
+        <ul class="release-changes">${items}</ul>
+      </section>`;
+    }).join('');
+
+    const check = $('#changelog-check');
+    if (check) check.onclick = () => {
+      const seen = localStorage.getItem('shici.seenVersion') || '';
+      localStorage.setItem('shici.seenVersion', latest);
+      toast(seen && seen !== latest ? `已更新至 v${latest}` : `当前已是最新版本 v${latest}`);
+    };
+  } catch (error) {
+    const list = $('#changelog-list');
+    if (list && epoch === myEpoch) list.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+  }
+}
+
 /* ---------- 登录 ---------- */
 
 function loginCard(title, text) {
   return `<section class="panel">
-    <div class="sec-title" style="margin-top:0"><span>${esc(title)}</span><em>DEV</em></div>
+    <div class="sec-title" style="margin-top:0"><span>${esc(title)}</span><em>账号</em></div>
     <div class="anchor-note" style="margin-bottom:12px">${esc(text)}</div>
-    <div class="field">
-      <label>昵称</label>
-      <input type="text" id="login-nickname" maxlength="64" placeholder="给自己起个昵称">
+    <div class="auth-tabs" id="auth-tabs">
+      <button type="button" class="auth-tab on" data-mode="login">登录</button>
+      <button type="button" class="auth-tab" data-mode="register">注册</button>
     </div>
-    <button class="btn" id="login-submit">进入</button>
+    <div class="field">
+      <label>手机号</label>
+      <input type="tel" id="login-phone" maxlength="11" inputmode="numeric" placeholder="11 位手机号">
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input type="password" id="login-password" maxlength="64" placeholder="6–64 位密码">
+    </div>
+    <div class="field" id="login-nickname-field" style="display:none">
+      <label>昵称</label>
+      <input type="text" id="login-nickname" maxlength="32" placeholder="给自己起个昵称">
+    </div>
+    <button class="btn" id="login-submit">登录</button>
     <div class="anchor-note" id="login-error"></div>
-    <div class="anchor-note">开发态登录需服务端以 DEV_AUTH=1 启动。</div>
+    <div class="anchor-note">曾用昵称玩过？进入后在「我的」里绑定手机号，之前的树不会丢。</div>
   </section>`;
 }
 
+function saveSession(data) {
+  session.token = data.token;
+  session.user = data.user;
+  localStorage.setItem('shici.token', data.token);
+  localStorage.setItem('shici.user', JSON.stringify(data.user));
+  syncHeader();
+}
+
 function bindLoginForm(onSuccess) {
-  const input = $('#login-nickname');
+  const phoneInput = $('#login-phone');
+  const passwordInput = $('#login-password');
+  const nicknameInput = $('#login-nickname');
+  const nicknameField = $('#login-nickname-field');
   const submit = $('#login-submit');
   const errorBox = $('#login-error');
-  if (!input || !submit) return;
+  const tabs = $('#auth-tabs');
+  if (!phoneInput || !submit) return;
+
+  let mode = 'login';
+  tabs && $$('.auth-tab', tabs).forEach((btn) => {
+    btn.onclick = () => {
+      mode = btn.dataset.mode;
+      $$('.auth-tab', tabs).forEach((b) => b.classList.toggle('on', b === btn));
+      nicknameField.style.display = mode === 'register' ? '' : 'none';
+      submit.textContent = mode === 'register' ? '注册并进入' : '登录';
+      errorBox.textContent = '';
+    };
+  });
 
   const run = async () => {
-    const nickname = input.value.trim();
-    if (!nickname) {
-      errorBox.textContent = '请输入昵称';
+    const phone = phoneInput.value.trim();
+    const password = passwordInput.value;
+    if (!phone || !password) {
+      errorBox.textContent = '请填写手机号和密码';
       return;
     }
     submit.disabled = true;
-    submit.textContent = '进入中…';
     errorBox.textContent = '';
     try {
-      const data = await api('/auth/login', {
-        method: 'POST',
-        body: { nickname },
-        token: '',
-      });
-      session.token = data.token;
-      session.user = data.user;
-      localStorage.setItem('shici.token', data.token);
-      localStorage.setItem('shici.user', JSON.stringify(data.user));
-      syncHeader();
-      toast(`你好，${data.user.nickname}`);
+      const body = mode === 'register'
+        ? { phone, password, nickname: (nicknameInput && nicknameInput.value.trim()) || '诗友' }
+        : { phone, password };
+      const data = await api(
+        mode === 'register' ? '/auth/register' : '/auth/login/password',
+        { method: 'POST', body, token: '' }
+      );
+      saveSession(data);
+      toast(mode === 'register' ? `欢迎，${data.user.nickname}` : `欢迎回来，${data.user.nickname}`);
       if (onSuccess) onSuccess();
       else route();
     } catch (error) {
-      errorBox.textContent = error.status === 403
-        ? '开发态登录未开启。请用 DEV_AUTH=1 启动服务后重试。'
-        : error.message;
+      errorBox.textContent = error.message;
       submit.disabled = false;
-      submit.textContent = '进入';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = mode === 'register' ? '注册并进入' : '登录';
     }
   };
 
   submit.onclick = run;
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') run();
+  [phoneInput, passwordInput, nicknameInput].forEach((el) => {
+    if (el) el.addEventListener('keydown', (event) => { if (event.key === 'Enter') run(); });
   });
 }
 

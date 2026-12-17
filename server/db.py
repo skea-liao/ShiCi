@@ -11,9 +11,12 @@ DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS user (
-    id          TEXT PRIMARY KEY,
-    nickname    TEXT NOT NULL,
-    created_at  TEXT NOT NULL
+    id             TEXT PRIMARY KEY,
+    nickname       TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    phone          TEXT,
+    password_hash  TEXT,
+    password_salt  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tree (
@@ -101,6 +104,15 @@ def init_schema(conn: sqlite3.Connection) -> None:
     rank_columns = {row["name"] for row in conn.execute("PRAGMA table_info(daily_rank)")}
     if "settled_at" not in rank_columns:
         conn.execute("ALTER TABLE daily_rank ADD COLUMN settled_at TEXT")
+    # 账号体系：旧库 user 表补列（CREATE TABLE IF NOT EXISTS 不会改已有表）
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(user)")}
+    for column in ("phone", "password_hash", "password_salt"):
+        if column not in user_columns:
+            conn.execute(f"ALTER TABLE user ADD COLUMN {column} TEXT")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_phone "
+        "ON user(phone) WHERE phone IS NOT NULL"
+    )
     conn.commit()
 
 
@@ -116,11 +128,66 @@ def fetch_user(conn: sqlite3.Connection, user_id: str | None) -> dict | None:
     if not user_id:
         return None
     row = conn.execute(
-        "SELECT id, nickname FROM user WHERE id = ?", (user_id,)
+        "SELECT id, nickname, phone FROM user WHERE id = ?", (user_id,)
     ).fetchone()
     if row is None:
         return None
-    return {"id": row["id"], "nickname": row["nickname"]}
+    result = {"id": row["id"], "nickname": row["nickname"]}
+    if row["phone"]:
+        result["phone"] = row["phone"]
+    return result
+
+
+def fetch_user_by_phone(conn: sqlite3.Connection, phone: str) -> dict | None:
+    """按手机号查账号，返回含密码哈希的完整行（供登录校验）。"""
+    row = conn.execute(
+        "SELECT id, nickname, phone, password_hash, password_salt, created_at "
+        "FROM user WHERE phone = ?",
+        (phone,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "nickname": row["nickname"],
+        "phone": row["phone"],
+        "password_hash": row["password_hash"],
+        "password_salt": row["password_salt"],
+        "created_at": row["created_at"],
+    }
+
+
+def insert_account(
+    conn: sqlite3.Connection,
+    user_id: str,
+    nickname: str,
+    phone: str,
+    password_hash: str,
+    password_salt: str,
+    created_at: str,
+) -> None:
+    conn.execute(
+        "INSERT INTO user (id, nickname, created_at, phone, password_hash, password_salt) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (user_id, nickname, created_at, phone, password_hash, password_salt),
+    )
+    conn.commit()
+
+
+def bind_phone_to_user(
+    conn: sqlite3.Connection,
+    user_id: str,
+    phone: str,
+    password_hash: str,
+    password_salt: str,
+) -> None:
+    """给已有（开发态）账号绑定手机号与密码，user_id 不变。"""
+    conn.execute(
+        "UPDATE user SET phone = ?, password_hash = ?, password_salt = ? "
+        "WHERE id = ?",
+        (phone, password_hash, password_salt, user_id),
+    )
+    conn.commit()
 
 
 def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:

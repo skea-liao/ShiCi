@@ -22,8 +22,20 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from scripts.poetry_search import VerseIndex
+from server import accounts
 from server.auth import dev_auth_enabled, optional_user, require_user
-from server.db import connect, db_path, fetch_poem, fetch_verse, get_db, init_schema
+from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
+from server.db import (
+    bind_phone_to_user,
+    connect,
+    db_path,
+    fetch_poem,
+    fetch_user_by_phone,
+    fetch_verse,
+    get_db,
+    init_schema,
+    insert_account,
+)
 from server.errors import ApiError
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
@@ -120,6 +132,22 @@ class LoginBody(BaseModel):
     nickname: str
 
 
+class RegisterBody(BaseModel):
+    phone: str
+    password: str
+    nickname: str
+
+
+class PasswordLoginBody(BaseModel):
+    phone: str
+    password: str
+
+
+class BindPhoneBody(BaseModel):
+    phone: str
+    password: str
+
+
 class TreeCreateBody(BaseModel):
     root_verse_id: str
     visibility: Literal["public", "private"] = "public"
@@ -174,6 +202,96 @@ def login(body: LoginBody, conn=Depends(get_db)):
     )
     conn.commit()
     return {"token": f"dev_{user_id}", "user": {"id": user_id, "nickname": nickname}}
+
+
+def _token_for(user_id: str) -> str:
+    return f"dev_{user_id}"
+
+
+@app.post("/api/v1/auth/register")
+def register(body: RegisterBody, conn=Depends(get_db)):
+    """手机号 + 密码注册；手机号唯一，成功后即为持久账号。"""
+    try:
+        phone = accounts.normalize_phone(body.phone)
+        password = accounts.validate_password(body.password)
+    except ValueError as exc:
+        raise ApiError("VALIDATION_ERROR", 400, str(exc))
+    nickname = (body.nickname or "").strip()
+    if not nickname or len(nickname) > 32:
+        raise ApiError("VALIDATION_ERROR", 400, "昵称需为 1–32 字")
+    if fetch_user_by_phone(conn, phone) is not None:
+        raise ApiError("CONFLICT", 409, "该手机号已注册，请直接登录")
+
+    user_id = new_id("usr_")
+    salt, digest = accounts.hash_password(password)
+    insert_account(conn, user_id, nickname, phone, digest, salt, now_iso())
+    user = {"id": user_id, "nickname": nickname, "phone": phone}
+    return {"token": _token_for(user_id), "user": user}
+
+
+@app.post("/api/v1/auth/login/password")
+def login_password(body: PasswordLoginBody, conn=Depends(get_db)):
+    """手机号 + 密码登录；同一手机号始终返回同一 user_id，数据延续。"""
+    try:
+        phone = accounts.normalize_phone(body.phone)
+    except ValueError as exc:
+        raise ApiError("VALIDATION_ERROR", 400, str(exc))
+    row = fetch_user_by_phone(conn, phone)
+    if row is None or not row["password_hash"]:
+        raise ApiError("UNAUTHORIZED", 401, "手机号或密码错误")
+    if not accounts.verify_password(body.password or "", row["password_salt"], row["password_hash"]):
+        raise ApiError("UNAUTHORIZED", 401, "手机号或密码错误")
+    user = {"id": row["id"], "nickname": row["nickname"], "phone": phone}
+    return {"token": _token_for(row["id"]), "user": user}
+
+
+@app.post("/api/v1/auth/bind")
+def bind_phone(
+    body: BindPhoneBody,
+    user: dict = Depends(require_user),
+    conn=Depends(get_db),
+):
+    """给当前（开发态）账号绑定手机号+密码，user_id 不变，已建数据保留。"""
+    try:
+        phone = accounts.normalize_phone(body.phone)
+        password = accounts.validate_password(body.password)
+    except ValueError as exc:
+        raise ApiError("VALIDATION_ERROR", 400, str(exc))
+    existing = fetch_user_by_phone(conn, phone)
+    if existing is not None and existing["id"] != user["id"]:
+        raise ApiError("CONFLICT", 409, "该手机号已绑定到其它账号")
+    salt, digest = accounts.hash_password(password)
+    bind_phone_to_user(conn, user["id"], phone, digest, salt)
+    bound = fetch_user_by_phone(conn, phone)
+    nickname = bound["nickname"] if bound else user["nickname"]
+    return {"token": _token_for(user["id"]), "user": {"id": user["id"], "nickname": nickname, "phone": phone}}
+
+
+@app.get("/api/v1/me/account")
+def my_account(user: dict = Depends(require_user), conn=Depends(get_db)):
+    """返回当前账号信息，供前端判断是否需要绑定手机号。"""
+    row = conn.execute(
+        "SELECT id, nickname, phone, created_at FROM user WHERE id = ?", (user["id"],)
+    ).fetchone()
+    if row is None:
+        raise ApiError("UNAUTHORIZED", 401, "账号不存在")
+    return {
+        "id": row["id"],
+        "nickname": row["nickname"],
+        "phone": row["phone"],
+        "bound": bool(row["phone"]),
+        "created_at": row["created_at"],
+    }
+
+
+@app.get("/api/v1/changelog")
+def changelog():
+    """内置更新日志与最新版本，供版本记录页与检查更新使用。"""
+    return {
+        "current_version": app_version(),
+        "latest_version": latest_version(),
+        "releases": CHANGELOG_RELEASES,
+    }
 
 
 # ---------- 诗库 ----------

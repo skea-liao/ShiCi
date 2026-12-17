@@ -250,7 +250,12 @@
 
 | # | 方法 | 路径 | 说明 |
 | --- | --- | --- | --- |
-| 1 | POST | `/api/v1/auth/login` | 开发态登录（MVP） |
+| 1 | POST | `/api/v1/auth/login` | 开发态登录（MVP，兼容保留） |
+| 1a | POST | `/api/v1/auth/register` | 手机号+密码注册（持久账号） |
+| 1b | POST | `/api/v1/auth/login/password` | 手机号+密码登录 |
+| 1c | POST | `/api/v1/auth/bind` | 已登录账号绑定手机号+密码 |
+| 1d | GET | `/api/v1/me/account` | 当前账号绑定状态 |
+| 1e | GET | `/api/v1/changelog` | 内置版本记录与最新版本 |
 | 2 | GET | `/api/v1/me` | 当前用户 |
 | 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者检索 |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
@@ -291,6 +296,57 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
   "user": { "id": "usr_01J...", "nickname": "阿岚" }
 }
 ```
+
+#### POST `/api/v1/auth/register`
+
+手机号 + 密码注册持久账号。手机号 11 位、以 1 开头；密码 6–64 位；昵称 1–32 字。手机号唯一。
+
+请求：
+
+```json
+{ "phone": "13800000000", "password": "secret123", "nickname": "阿岚" }
+```
+
+响应 `200`： `{ "token": "dev_...", "user": { "id": "usr_...", "nickname": "阿岚", "phone": "13800000000" } }`
+- `400 VALIDATION_ERROR`：手机号/密码/昵称格式错误
+- `409 CONFLICT`：手机号已注册
+
+密码用 PBKDF2-HMAC-SHA256 加盐哈希存储（10 万轮），不落明文。
+
+#### POST `/api/v1/auth/login/password`
+
+手机号 + 密码登录。`user.id` 与注册时一致，令牌相同，用户数据跨登录延续。
+
+请求： `{ "phone": "13800000000", "password": "secret123" }`
+
+响应 `200`：同注册响应结构。`401 UNAUTHORIZED`：手机号或密码错误 / 未注册。
+
+#### POST `/api/v1/auth/bind`
+
+给当前（含开发态）账号绑定手机号+密码，`user_id` 不变，已建的树/手账保留。需登录。
+
+请求： `{ "phone": "13900000000", "password": "secret123" }`
+
+响应 `200`： `{ "token": "dev_...", "user": { "id": "usr_...", "nickname": "...", "phone": "..." } }`
+- `409 CONFLICT`：手机号已绑定到其它账号
+
+#### GET `/api/v1/me/account`
+
+需登录。`200` 返回 `{ "id", "nickname", "phone", "bound": bool, "created_at" }`，`bound` 表示是否已绑定手机号。
+
+#### GET `/api/v1/changelog`
+
+内置版本记录，无需登录（匿名可读）。`200` 返回：
+
+```json
+{
+  "current_version": "0.8.0",
+  "latest_version": "0.8.0",
+  "releases": [ { "version": "0.8.0", "date": "2026-12-17", "title": "...", "changes": ["..."] } ]
+}
+```
+
+数据源为 `server/changelog_data.py`，发版时追加一条并同步 `VERSION`。检查更新：客户端用本地记录的已读版本对比 `latest_version`。
 
 #### GET `/api/v1/me`
 

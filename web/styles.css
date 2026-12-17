@@ -344,6 +344,51 @@ input,textarea{font:inherit;color:inherit}
 }
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
+/* ── 账号：手机号/密码输入 ── */
+.field input[type=tel],.field input[type=password]{
+  width:100%;border:1px solid var(--line);background:var(--card);
+  border-radius:10px;padding:11px 12px;font-size:14px;outline:none;
+}
+.field input[type=tel]:focus,.field input[type=password]:focus{border-color:#d9bfb2}
+.auth-tabs{
+  display:flex;gap:6px;background:var(--accent-soft);
+  border-radius:12px;padding:4px;margin-bottom:14px;
+}
+.auth-tab{
+  flex:1;padding:9px 0;border-radius:9px;font-size:13px;
+  color:var(--ink-2);letter-spacing:1px;
+}
+.auth-tab.on{background:var(--card);color:var(--accent);box-shadow:var(--shadow);font-weight:600}
+
+/* ── 检查更新 ── */
+.update-badge{
+  display:inline-block;background:var(--accent);color:#fff;
+  font-size:12px;padding:5px 12px;border-radius:20px;margin:4px 0;
+}
+
+/* ── 版本记录 ── */
+.release-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.release-head b{font-size:15px;color:var(--ink)}
+.release-head time{font-size:11px;color:var(--ink-3)}
+.release-tag{
+  display:inline-block;background:var(--accent-soft);color:var(--accent);
+  font-size:10px;padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle;
+}
+.release.latest{border-color:#d9bfb2}
+.release-title{font-size:13px;color:var(--accent);margin:8px 0 6px;font-weight:600}
+.release-changes{list-style:none;padding:0}
+.release-changes li{
+  position:relative;padding-left:16px;margin:5px 0;
+  font-size:12px;color:var(--ink-2);line-height:1.6;
+}
+.release-changes li:before{
+  content:'';position:absolute;left:2px;top:8px;width:5px;height:5px;
+  border-radius:50%;background:var(--gold);
+}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sheet-head b{font-size:16px}
+.sheet-x{font-size:22px;color:var(--ink-3);line-height:1;padding:0 4px}
+
 @media(prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
