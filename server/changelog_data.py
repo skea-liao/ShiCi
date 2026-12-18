@@ -8,6 +8,18 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.10.0",
+        "date": "2026-12-18",
+        "title": "诗词库扩容与安全备份",
+        "changes": [
+            "诗词库从 7.9 万首扩至 10.7 万首：新增 Werneror 近现代数据，毛泽东诗词等近现代名篇可检索",
+            "新增统一导入引擎 scripts/import_poems.py，支持 CSV/JSON 自定义源与内置源，内容指纹去重、不覆盖已有数据",
+            "新增安全备份脚本 scripts/backup_db.py（在线一致性快照 + 自动保留最近 N 份）",
+            "新增 docs/POETRY_SOURCES.md 数据源清单与导入指南",
+            "无接口契约改动，已有树/账号数据不受影响"
+        ],
+    },
+    {
         "version": "0.9.0",
         "date": "2026-12-17",
         "title": "灵感手账融合与诗库起树合一",

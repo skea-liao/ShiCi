@@ -3,14 +3,25 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.9.0，主分支 main，测试 53 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.10.0，主分支 main，测试 53 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
 
 ## 当前阶段
 
-页面原型视觉重做完成（里程碑 v0.7.1）；v0.7.2 修复发布网关鉴权并新增简繁切换；v0.8.0 新增手机号密码账号体系与内置版本记录/检查更新；v0.9.0 纯前端信息架构调整（灵感手账融合、诗库起树合一、底栏去 FAB）。当前版本：`0.9.0`。
+页面原型视觉重做完成（里程碑 v0.7.1）；v0.7.2 修复发布网关鉴权并新增简繁切换；v0.8.0 新增手机号密码账号体系与内置版本记录/检查更新；v0.9.0 纯前端信息架构调整（灵感手账融合、诗库起树合一、底栏去 FAB）；v0.10.0 诗词库扩容与安全备份（Werneror 近现代源、统一导入引擎、自动备份）。当前版本：`0.10.0`。
+
+### v0.10.0（诗词库扩容 + 安全备份）
+
+- 诗词库由 7.9 万首（唐+宋词底座）扩至 **10.7 万首 / 74.7 万句**：新增 Werneror/Poetry 的「近现代」源（28,419 首），含毛泽东 90+ 首（《沁园春·长沙》等），解决"原库繁体、无近现代、搜不到毛泽东"的问题。库文件约 362MB。
+- 新增 `scripts/import_poems.py` 统一导入引擎：输入 CSV/JSON（题目/朝代/作者/内容）或 `--builtin werneror`，OpenCC 转简体、按中文句读切句；复用 `import_poetry` 的 `stable_id` 算法生成 verse_id，`INSERT OR IGNORE` 追加不覆盖——**双源并存不冲突、不重复，已建树的 anchor 引用不变**（实测原库前 100 个 verse_id 零缺失）。
+- 新增 `scripts/backup_db.py`：SQLite 在线一致性快照，带时间戳、自动保留最近 N 份（默认 10）、integrity_check 校验。用法与 cron 示例见 `docs/POETRY_SOURCES.md`。
+- 新增 `docs/POETRY_SOURCES.md`：数据源清单（Werneror / chinese-poetry / snowtraces）、统一导入格式、源选择建议（GitHub 现成数据集优先 > 手动录入 > 网站抓取最后手段）、去重与备份恢复说明。
+- "自定义导入的源从哪来"的结论：来源不限、**格式统一**（4 列 CSV/JSON）是唯一门槛；优先 GitHub 现成数据集（稳定可复现、许可清晰），零散诗词手动录入，网站抓取仅作兜底。
+- 数据策略：只导「近现代」补缺口，未全量导入（全量 85 万首会生成 950 万句 / 3.6GB，手机端发布不现实）；明清等朝代可按需再导。
+- 验证：`pytest` 53 例全过；检索回归（春眠不觉晓/床前明月光/独立寒秋/为女民兵题照）正常；备份完整性 ok、账号/树/节点数据一致。
+- VERSION / changelog / 两处版本断言 / docs/API.md 同步为 0.10.0。
 
 ### v0.9.0（信息架构调整，纯前端）
 
@@ -49,7 +60,7 @@
   git remote set-url origin "https://oauth2:${GITHUB_TOKEN}@github.com/skea-liao/ShiCi.git"
   ```
   若 `/workspace/.gh_token` 不存在（换环境），需要用户重新提供 PAT 写入该文件（权限 600），不要复用只读的连接器 OAuth token（它 push 会 403）。
-- 版本标签：`git tag` 已打到 `v0.9.0`；发版流程见 `RULES.md`。
+- 版本标签：`git tag` 已打到 `v0.9.0`（历史）；当前 `v0.10.0`；发版流程见 `RULES.md`。
 
 ## 已完成
 
@@ -126,7 +137,7 @@
 # 0. 取代码：clone 到你当前的工作目录（公开仓库，无需授权）
 git clone https://github.com/skea-liao/ShiCi.git && cd ShiCi
 # 若该目录已有 .git，改为：cd ShiCi && git pull
-git log --oneline -1   # 最新版本 v0.9.0（信息架构调整）
+git log --oneline -1   # 最新版本 v0.10.0（诗词库扩容 + 安全备份）
 
 # 1. 建虚拟环境 + 装依赖（系统 Python 有 externally-managed 保护，必须用 venv）
 python3 -m venv .venv
@@ -140,7 +151,8 @@ python3 -m venv .venv
 
 ```bash
 mkdir -p data
-.venv/bin/python scripts/import_poetry.py --out data/poetry.db --sets tang,ci
+.venv/bin/python scripts/import_poetry.py --out data/poetry.db --sets tang,ci   # 古典底座 7.9 万首
+.venv/bin/python scripts/import_poems.py --builtin werneror --only 近现代 --out data/poetry.db  # 补近现代/毛泽东
 .venv/bin/python scripts/settle_daily.py --db data/poetry.db   # 主题/日榜离线结算，幂等
 
 DEV_AUTH=1 SHICI_DB="$PWD/data/poetry.db" .venv/bin/python -m uvicorn server.main:app --host 0.0.0.0 --port 8000
@@ -148,7 +160,7 @@ curl http://127.0.0.1:8000/api/v1/health
 # 页面：http://127.0.0.1:8000/app/
 ```
 
-数据来源：导入脚本在 `~/.cache/shici/chinese-poetry` 缺失时会自动稀疏克隆，需联网；约 78,656 首 / 424,416 句。数据源缓存和 `data/poetry.db` 都不随仓库走。
+数据来源：两个导入脚本在缓存缺失时会自动稀疏克隆（chinese-poetry → `~/.cache/shici/chinese-poetry`；Werneror → `~/.cache/shici/werneror-poetry`），需联网。合并后约 10.7 万首 / 74.7 万句，库约 362MB。数据源缓存和 `data/poetry.db` 都不随仓库走。**不要在换环境后直接重建空库——先尝试从线上旧实例迁移账号数据（见下节），或用备份恢复。** 自定义加诗、更多数据源、备份恢复详见 `docs/POETRY_SOURCES.md`；定期备份用 `scripts/backup_db.py`。
 
 **线上应用**（已发布，手机可访问）：`https://aab6ddba912d968cf.app.workbuddy.host/?sharecode=2TWZZ23C4K`（2026-12-18 迁移后重新发布）。历史链接 `a6feea180d4ebfbfa.../EVLY7U5KY2` 是旧沙箱实例，仍在线但数据停留在 v0.8.0 时代，勿用。
 
