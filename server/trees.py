@@ -213,6 +213,9 @@ def build_nodes(
             "permissions": {
                 "can_delete": viewer_id is not None
                 and viewer_id == row["author_id"],
+                "can_edit": viewer_id is not None
+                and viewer_id == row["author_id"]
+                and row["status"] != "deleted",
                 "can_hide": is_tree_owner
                 and row["author_id"] != tree["owner_id"]
                 and row["status"] == "visible",

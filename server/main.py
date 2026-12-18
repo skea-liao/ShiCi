@@ -167,6 +167,12 @@ class NodeCreateBody(BaseModel):
     client_token: str | None = None
 
 
+class NodePatchBody(BaseModel):
+    """编辑接力：只改正文与文字内诗句关联；类型/锚点/父节点保持不变。"""
+    content: str = ""
+    verse_links: list[dict] = Field(default_factory=list)
+
+
 class DetectBody(BaseModel):
     text: str
     limit: int = Field(default=12, ge=1, le=30)
@@ -656,6 +662,41 @@ def create_node(
             "tree": tree_summary(conn, tree, user["id"]),
         },
     )
+
+
+@app.patch("/api/v1/nodes/{node_id}")
+def update_node(
+    node_id: str,
+    body: NodePatchBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """编辑自己的接力：仅可改正文与文字内诗句关联，类型/锚点/父节点不变。"""
+    node = node_or_404(conn, node_id)
+    if node["status"] == "deleted":
+        raise ApiError("CONFLICT", 409, "节点已删除")
+    if node["author_id"] != user["id"]:
+        raise ApiError("FORBIDDEN", 403, "只能编辑自己的节点")
+
+    content = body.content.strip()
+    if node["type"] == "note" and not 1 <= len(content) <= 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "笔记内容需为 1–2000 字")
+    if node["type"] == "reference" and len(content) > 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "内容不能超过 2000 字")
+
+    verse_links = sanitize_verse_links(conn, body.verse_links, content)
+    timestamp = now_iso()
+    conn.execute(
+        "UPDATE node SET content = ?, verse_links = ? WHERE id = ?",
+        (content, json.dumps(verse_links, ensure_ascii=False), node_id),
+    )
+    conn.execute("UPDATE tree SET updated_at = ? WHERE id = ?", (timestamp, node["tree_id"]))
+    conn.commit()
+    tree = tree_or_404(conn, node["tree_id"])
+    return {
+        "node": node_payload(conn, tree, user["id"], node_id),
+        "tree": tree_summary(conn, tree, user["id"]),
+    }
 
 
 @app.delete("/api/v1/nodes/{node_id}", status_code=204)

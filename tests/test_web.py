@@ -165,6 +165,31 @@ def test_web_redundant_hints_removed(client):
     assert ".vis-row" in styles
 
 
+def test_web_relay_edit_and_single_search_input(client):
+    """v0.22.0：接力可在「···」编辑（PATCH），全站只保留顶栏一处输入入口。"""
+    app = client.get("/app/app.js").text
+    html = client.get("/app/").text
+    styles = client.get("/app/styles.css").text
+    # 接力编辑：菜单钩子 + PATCH 提交 + 回填
+    assert 'data-act="edit"' in app
+    assert "编辑接力" in app
+    assert "method: 'PATCH'" in app
+    assert "/nodes/${encodeURIComponent(editNode.id)}" in app
+    assert "can_edit" in app
+    # 单一输入入口：顶栏全局搜索仍在，其余输入入口移除
+    assert 'id="global-q"' in html
+    assert "随便输入一句诗，从这里开始" in html
+    assert "起一棵新树" not in app
+    assert "写下此刻的想法" not in app
+    assert "据此推荐诗句" not in app
+    assert "data-hot-q" not in app
+    assert "new-tree-entry" not in app
+    assert "idea-panel" not in app
+    assert "seg-title" not in app
+    assert ".new-tree-entry" not in styles
+    assert ".idea-panel" not in styles
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

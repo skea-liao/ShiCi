@@ -163,6 +163,117 @@ def test_private_tree_rejects_external_reply(client):
     assert anonymous.status_code == 401
 
 
+def test_edit_own_node_content_and_verse_links(client):
+    """v0.22.0：作者可编辑接力正文与文字内诗句关联，类型/锚点不变。"""
+    _, headers = login(client, "阿岚")
+    tree = create_tree(client, headers)
+
+    created = post_node(
+        client, headers, tree["id"], type="note", content="原始内容"
+    ).json()["node"]
+    node_id = created["id"]
+
+    patch = client.patch(
+        f"/api/v1/nodes/{node_id}",
+        json={
+            "content": "改写后天生我材必有用",
+            "verse_links": [
+                {
+                    "start": 3,
+                    "end": 10,
+                    "text": "天生我材必有用",
+                    "verse_id": "v_test_1",
+                    "author": "李白",
+                    "title": "将进酒",
+                    "content": "天生我材必有用，",
+                }
+            ],
+        },
+        headers=headers,
+    )
+    assert patch.status_code == 200, patch.text
+    body = patch.json()
+    node = body["node"]
+    assert node["id"] == node_id
+    assert node["type"] == "note"
+    assert node["content"] == "改写后天生我材必有用"
+    assert node["anchor"]["verse_id"] == "v_test_1"  # 锚点不变
+    assert node["verse_links"][0]["verse_id"] == "v_test_1"
+    assert node["verse_links"][0]["start"] == 3
+    assert node["permissions"]["can_edit"] is True
+    assert body["tree"]["stats"]["public_nodes"] == 1
+
+    # 重新读取确认已落库
+    public = get_tree(client, tree["id"], headers=headers, view="owner").json()
+    assert node_map(public)[node_id]["content"] == "改写后天生我材必有用"
+
+
+def test_edit_rejects_non_author_and_invalid(client):
+    _, owner_headers = login(client, "阿岚")
+    _, other_headers = login(client, "小舟")
+    tree = create_tree(client, owner_headers)
+    node = post_node(
+        client, owner_headers, tree["id"], type="note", content="树主的接力"
+    ).json()["node"]
+    node_id = node["id"]
+
+    forbidden = client.patch(
+        f"/api/v1/nodes/{node_id}", json={"content": "他人改写"}, headers=other_headers
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "FORBIDDEN"
+
+    anonymous = client.patch(
+        f"/api/v1/nodes/{node_id}", json={"content": "匿名改写"}
+    )
+    assert anonymous.status_code == 401
+
+    empty = client.patch(
+        f"/api/v1/nodes/{node_id}", json={"content": "   "}, headers=owner_headers
+    )
+    assert empty.status_code == 400
+    assert empty.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    missing = client.patch(
+        "/api/v1/nodes/nod_missing", json={"content": "改写"}, headers=owner_headers
+    )
+    assert missing.status_code == 404
+
+    # 删除后不可再编辑
+    assert client.delete(f"/api/v1/nodes/{node_id}", headers=owner_headers).status_code == 204
+    deleted = client.patch(
+        f"/api/v1/nodes/{node_id}", json={"content": "改写已删"}, headers=owner_headers
+    )
+    assert deleted.status_code == 409
+    assert deleted.json()["error"]["code"] == "CONFLICT"
+
+
+def test_edit_filters_invalid_verse_links(client):
+    """编辑时 verse_links 同样走字段白名单与位置合法性校验。"""
+    _, headers = login(client, "阿岚")
+    tree = create_tree(client, headers)
+    node = post_node(
+        client, headers, tree["id"], type="note", content="abcdefghij"
+    ).json()["node"]
+
+    patch = client.patch(
+        f"/api/v1/nodes/{node['id']}",
+        json={
+            "content": "abcdefghij",
+            "verse_links": [
+                {"start": 0, "end": 5, "verse_id": "v_test_1"},  # 合法
+                {"start": 8, "end": 3, "verse_id": "v_test_1"},  # 位置非法
+                {"start": 0, "end": 3, "verse_id": "v_missing"},  # 句不存在
+            ],
+        },
+        headers=headers,
+    )
+    assert patch.status_code == 200
+    links = patch.json()["node"]["verse_links"]
+    assert len(links) == 1
+    assert links[0]["start"] == 0 and links[0]["end"] == 5
+
+
 def test_delete_own_node_lifts_children(client):
     owner, owner_headers = login(client, "阿岚")
     _, replier_headers = login(client, "小舟")

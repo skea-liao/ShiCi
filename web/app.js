@@ -322,9 +322,9 @@ async function route(options = {}) {
     } else if (path.startsWith('/tree/')) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
     } else if (path === '/new') {
-      // 兼容旧链接：起节点已并入诗库·起树页
+      // 兼容旧链接：起节点已并入诗库检索页
       globalQ.value = '';
-      await renderLibrary('', myEpoch, true);
+      await renderLibrary('', myEpoch);
     } else if (path === '/library') {
       const q = query.get('q') || '';
       globalQ.value = q;
@@ -703,6 +703,9 @@ function leafCard(node, tree, parentId) {
 
   // 操作收进「···」浮层，主内容区不再常驻按钮；data-act 钩子不变。
   const menu = [];
+  if (perms.can_edit) {
+    menu.push(`<button type="button" data-act="edit" data-id="${esc(node.id)}">编辑</button>`);
+  }
   if (tree.permissions && tree.permissions.can_reply) {
     menu.push(`<button type="button" data-act="reply" data-id="${esc(node.id)}">回复</button>`);
   }
@@ -766,6 +769,10 @@ function bindTreeActions(tree, viewMode) {
       openReplySheet({ tree, parent: node, onDone: refreshCurrent });
       return;
     }
+    if (act === 'edit' && node) {
+      openReplySheet({ tree, parent: node, editNode: node, onDone: refreshCurrent });
+      return;
+    }
     if (act === 'hide' && node) {
       try {
         await api(`/nodes/${encodeURIComponent(node.id)}/hide`, { method: 'POST' });
@@ -812,7 +819,6 @@ async function renderJournal(myEpoch) {
 
   host.innerHTML = `
     <div class="sec-title"><span>我的诗词手账</span></div>
-    <a class="new-tree-entry" href="#/library"><span>＋</span> 起一棵新树 · 从一句诗开始</a>
     <div class="filters">
       <div class="filter-group" data-sort>
         <button class="chip-btn on" data-sort-val="active">最近活跃</button>
@@ -940,127 +946,10 @@ function journalCard(tree, rootVerse) {
   </article>`;
 }
 
-/* ---------- 新起点 ---------- */
-
-async function renderNew(myEpoch) {
-  if (!session.token) {
-    viewEl.innerHTML = `<section class="page">
-      ${loginCard('登录后开始一棵新树', '从一句诗开始，把你的想法留在树下。')}
-    </section>`;
-    bindLoginForm(() => route());
-    return;
-  }
-
-  viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>起个新节点</span></div>
-    <section class="panel">
-      <div class="field">
-        <textarea id="seed-text" maxlength="200" placeholder="此刻想到什么，例如：今晚月亮很亮，想起家里"></textarea>
-      </div>
-      <button class="btn" id="ask-suggestions">推荐诗句</button>
-      <div id="suggest-area"></div>
-    </section>
-    <div id="create-area"></div>
-  </section>`;
-
-  const state = { selected: null, results: [] };
-
-  viewEl.onclick = async (event) => {
-    if (event.target.closest('#ask-suggestions')) {
-      const button = $('#ask-suggestions');
-      const text = $('#seed-text').value.trim();
-      if (!text) {
-        toast('先写点什么');
-        $('#seed-text').focus();
-        return;
-      }
-      button.disabled = true;
-      button.textContent = '召回中…';
-      try {
-        const data = await api('/trees/suggestions', {
-          method: 'POST',
-          body: { text, limit: 3 },
-        });
-        if (epoch !== myEpoch) return;
-        state.selected = null;
-        state.results = data.items || [];
-        renderSuggestions(data, state);
-      } catch (error) {
-        toast(error.message);
-      } finally {
-        if (epoch === myEpoch) {
-          button.disabled = false;
-          button.textContent = '推荐诗句';
-        }
-      }
-      return;
-    }
-
-    const resultBtn = event.target.closest('[data-result]');
-    if (resultBtn) {
-      const index = Number(resultBtn.dataset.result);
-      state.selected = state.results[index] || null;
-      $$('[data-result]', viewEl).forEach((el) => el.classList.toggle('on', el === resultBtn));
-      const createBtn = $('#create-tree');
-      if (createBtn) createBtn.disabled = !state.selected;
-      return;
-    }
-
-    if (event.target.closest('#create-tree')) {
-      if (!state.selected) {
-        toast('请先选定一句诗');
-        return;
-      }
-      const button = $('#create-tree');
-      button.disabled = true;
-      button.textContent = '种树中…';
-      try {
-        const tree = await api('/trees', {
-          method: 'POST',
-          body: { root_verse_id: state.selected.verse_id, visibility: 'public' },
-        });
-        toast('树已种下');
-        navigate(`/tree/${encodeURIComponent(tree.id)}?view=owner`);
-      } catch (error) {
-        toast(error.message);
-        button.disabled = false;
-        button.textContent = '以此起树';
-      }
-    }
-  };
-}
-
-function renderSuggestions(data, state) {
-  const area = $('#suggest-area');
-  const createArea = $('#create-area');
-  if (!area || !createArea) return;
-
-  const terms = data.terms || [];
-  area.innerHTML = `<div class="hits">
-    ${(state.results || []).map((item, index) => `<div class="hit" data-result="${index}">
-      <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
-      <div class="hit-line">${esc(MATCH_LABEL[item.match] || item.match || '推荐')}</div>
-    </div>`).join('')}
-  </div>
-  ${terms.length ? `<div class="hot-searches">${terms.map((term) => `<span class="tag">${esc(term)}</span>`).join('')}</div>` : ''}`;
-
-  createArea.innerHTML = `<section class="panel" style="margin-top:16px">
-    <button class="btn" id="create-tree" disabled>以此起树</button>
-  </section>`;
-}
-
 /* ---------- 诗词库 / 溯源 ---------- */
 
-async function renderLibrary(q, myEpoch, focusIdea = false) {
+async function renderLibrary(q, myEpoch) {
   viewEl.innerHTML = `<section class="page">
-    <div class="seg-title"><span>诗库 · 起树</span></div>
-    <section class="panel idea-panel">
-      <div class="field">
-        <textarea id="seed-text" maxlength="200" placeholder="写下此刻的想法，据此推荐诗句…"></textarea>
-      </div>
-      <button class="btn" id="ask-suggestions">据此推荐诗句</button>
-      <div id="terms-area"></div>
-    </section>
     <div class="sec-title"><span>检索结果</span><em id="lib-count">${q ? '检索中…' : ''}</em></div>
     <div id="lib-body"></div>
   </section>`;
@@ -1090,10 +979,7 @@ async function renderLibrary(q, myEpoch, focusIdea = false) {
     const query = String(keyword || '').trim();
     if (!query) {
       count.textContent = '';
-      body.innerHTML = `<div class="empty">输入诗句、诗名或作者开始检索，或在上方写下想法</div>
-        <div class="hot-searches">
-          ${['月', '春风', '故乡', '酒', '相思', '江南'].map((word) => `<button data-hot-q="${word}">${word}</button>`).join('')}
-        </div>`;
+      body.innerHTML = `<div class="empty">在上方输入诗句、诗名或作者，开始检索</div>`;
       return;
     }
 
@@ -1113,54 +999,8 @@ async function renderLibrary(q, myEpoch, focusIdea = false) {
     }
   }
 
-  async function doSuggest() {
-    const text = $('#seed-text') ? $('#seed-text').value.trim() : '';
-    if (!text) {
-      toast('先写点什么');
-      $('#seed-text') && $('#seed-text').focus();
-      return;
-    }
-    const button = $('#ask-suggestions');
-    button.disabled = true;
-    button.textContent = '召回中…';
-    count.textContent = '推荐中…';
-    body.innerHTML = loading('为你找诗句…');
-    try {
-      const data = await api('/trees/suggestions', {
-        method: 'POST',
-        body: { text, limit: 5 },
-      });
-      if (epoch !== myEpoch) return;
-      const terms = data.terms || [];
-      $('#terms-area').innerHTML = terms.length
-        ? `<div class="hot-searches">${terms.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>`
-        : '';
-      showResults(data.items || [], (n) => `推荐 ${n} 句`);
-    } catch (error) {
-      if (epoch !== myEpoch) return;
-      count.textContent = '推荐失败';
-      body.innerHTML = errorView(error.message);
-    } finally {
-      if (epoch === myEpoch) {
-        button.disabled = false;
-        button.textContent = '据此推荐诗句';
-      }
-    }
-  }
-
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
-    if (event.target.closest('#ask-suggestions')) {
-      doSuggest();
-      return;
-    }
-    const hot = event.target.closest('[data-hot-q]');
-    if (hot) {
-      globalQ.value = hot.dataset.hotQ;
-      navigate(`/library?q=${encodeURIComponent(hot.dataset.hotQ)}`);
-      return;
-    }
-
     const card = event.target.closest('[data-start-verse]');
     if (card) {
       const item = libraryResults[Number(card.dataset.startVerse)];
@@ -1168,7 +1008,6 @@ async function renderLibrary(q, myEpoch, focusIdea = false) {
     }
   };
 
-  if (focusIdea && $('#seed-text')) $('#seed-text').focus();
   await doSearch(q);
 }
 
@@ -1843,7 +1682,7 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
   setTimeout(() => inputEl.focus(), 60);
 }
 
-function openReplySheet({ tree, parent, onDone }) {
+function openReplySheet({ tree, parent, onDone, editNode = null }) {
   if (!session.token) {
     toast('登录后才能接力');
     navigate('/me');
@@ -1866,18 +1705,18 @@ function openReplySheet({ tree, parent, onDone }) {
 
   const st = {
     parentId: parent ? parent.id : null,
-    anchor: parent ? parent.anchor : rootAnchor,
+    anchor: editNode ? (editNode.anchor || rootAnchor) : (parent ? parent.anchor : rootAnchor),
     explicit: null,
     token: makeToken(),
     busy: false,
     results: [],
-    links: [],          // 文字内识别到的诗句关联（带 start/end）
+    links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
     detectSeq: 0,       // 识别请求序号，防竞态
   };
 
-  const { el, close } = openSheet(`<div class="sheet-head"><b>接一句</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
-    ${parent ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
-    <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…"></textarea></div>
+  const { el, close } = openSheet(`<div class="sheet-head"><b>${editNode ? '编辑接力' : '接一句'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    ${parent && !editNode ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
+    <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…">${editNode ? esc(editNode.content || '') : ''}</textarea></div>
     <div class="verse-detect" data-detect hidden>
       <div class="detect-preview" data-detect-preview></div>
       <div class="detect-bar" data-detect-bar></div>
@@ -1887,7 +1726,7 @@ function openReplySheet({ tree, parent, onDone }) {
       <div class="hits" data-hits hidden></div>
       <div class="anchor-note" data-anchor-note></div>
     </div>
-    <button class="btn" data-submit>接到树上</button>`);
+    <button class="btn" data-submit>${editNode ? '保存修改' : '接到树上'}</button>`);
 
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
@@ -1909,6 +1748,9 @@ function openReplySheet({ tree, parent, onDone }) {
   }
 
   renderAnchor();
+
+  // 编辑态：回填文字内已识别的诗句关联预览
+  if (editNode && st.links.length) renderDetect();
 
   if (replyToEl) {
     $('[data-clear-parent]', el).onclick = () => {
@@ -2089,7 +1931,7 @@ function openReplySheet({ tree, parent, onDone }) {
   $('[data-submit]', el).onclick = async () => {
     if (st.busy) return;
     const note = noteEl.value.trim();
-    if (!note && !st.explicit) {
+    if (!editNode && !note && !st.explicit) {
       toast('写点想法，或挑一句诗');
       noteEl.focus();
       return;
@@ -2099,28 +1941,35 @@ function openReplySheet({ tree, parent, onDone }) {
     const button = $('[data-submit]', el);
     st.busy = true;
     button.disabled = true;
-    button.textContent = '接到树上…';
+    button.textContent = editNode ? '保存中…' : '接到树上…';
 
     try {
-      await api(`/trees/${encodeURIComponent(tree.id)}/nodes`, {
-        method: 'POST',
-        body: {
-          parent_id: st.parentId,
-          type,
-          content: note,
-          anchor_verse_id: st.explicit ? st.explicit.verse_id : null,
-          verse_links: st.links,
-          client_token: st.token,
-        },
-      });
+      if (editNode) {
+        await api(`/nodes/${encodeURIComponent(editNode.id)}`, {
+          method: 'PATCH',
+          body: { content: note, verse_links: st.links },
+        });
+      } else {
+        await api(`/trees/${encodeURIComponent(tree.id)}/nodes`, {
+          method: 'POST',
+          body: {
+            parent_id: st.parentId,
+            type,
+            content: note,
+            anchor_verse_id: st.explicit ? st.explicit.verse_id : null,
+            verse_links: st.links,
+            client_token: st.token,
+          },
+        });
+      }
       close();
-      toast(type === 'reference' ? '已引诗接力' : '已接到树上');
+      toast(editNode ? '已保存修改' : (type === 'reference' ? '已引诗接力' : '已接到树上'));
       if (onDone) onDone();
     } catch (error) {
       toast(error.message);
       st.busy = false;
       button.disabled = false;
-      button.textContent = '接到树上';
+      button.textContent = editNode ? '保存修改' : '接到树上';
     }
   };
 }
