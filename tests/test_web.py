@@ -71,6 +71,22 @@ def test_web_poem_fulltext_entry(client):
     assert ".poem-sheet-lines" in styles.text   # 全文弹层样式
 
 
+def test_web_me_wechat_style_and_no_cache(client):
+    """我的页改为微信式简洁列表；GET 破缓存（时间戳 + no-store）避免版本记录停在旧版。"""
+    app = client.get("/app/app.js").text
+    assert "me-profile" in app              # 顶部头像行
+    assert "me-group" in app                # 分组列表
+    assert "me-item" in app                 # 微信式条目
+    assert "ME_ICONS" in app                # 线性 SVG 图标
+    assert "options.cache = 'no-store'" in app  # GET 禁用缓存
+    assert "__t=${Date.now()}" in app       # GET 时间戳破缓存
+    assert "openAccountSheet" in app        # 点头像看账号信息
+    styles = client.get("/app/styles.css").text
+    assert ".me-profile" in styles
+    assert ".me-group" in styles
+    assert ".me-item" in styles
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

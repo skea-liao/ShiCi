@@ -340,13 +340,13 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.12.0",
-  "latest_version": "0.12.0",
-  "releases": [ { "version": "0.12.0", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.13.0",
+  "latest_version": "0.13.0",
+  "releases": [ { "version": "0.13.0", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
 }
 ```
 
-数据源为 `server/changelog_data.py`，发版时追加一条并同步 `VERSION`。检查更新：客户端用本地记录的已读版本对比 `latest_version`。
+数据源为 `server/changelog_data.py`，发版时追加一条并同步 `VERSION`。检查更新：客户端用本地记录的已读版本对比 `latest_version`。该接口与 `/health` 均返回 `Cache-Control: no-store`，避免移动端浏览器缓存导致版本记录停留在旧版。
 
 #### GET `/api/v1/me`
 
@@ -665,6 +665,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ## 9. 变更记录
 
+- `0.13.0`：「我的」页改微信式简洁列表（顶部头像行 + 分组条目），并修复版本记录停在旧版的问题——前端 GET 加时间戳 + `cache: 'no-store'`，`/health` 与 `/changelog` 返回 `Cache-Control: no-store`；接口契约不变。
 - `0.12.0`：诗句看全文，接口契约不变——所有展示诗句的位置（引诗节点、树根、诗库卡片、主题/首页树卡片、手账）可点击查看全诗弹层，高亮当前引用句、简繁适配、可「以此句起树」；复用 `GET /verses/{verse_id}` 返回的全诗段落，无新接口。
 - `0.11.2`：完善安装引导与 PWA 完整性，接口契约不变——识别微信/QQ 等内置浏览器并改为「在浏览器中打开」分步引导；新增并注册 `web/sw.js`（网络透传、不缓存）。
 - `0.11.1`：安装提示可关闭，接口契约不变——「添加到桌面」卡片新增关闭按钮，点击后用 `localStorage`(`shici.installDismissed`) 永久记住；安装成功后自动隐藏卡片。

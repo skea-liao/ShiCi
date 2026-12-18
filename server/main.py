@@ -174,7 +174,9 @@ class SuggestionsBody(BaseModel):
 
 
 @app.get("/api/v1/health")
-def health(conn=Depends(get_db)):
+def health(response: Response, conn=Depends(get_db)):
+    # 版本/服务状态必须实时，禁止中间缓存（移动端浏览器会启发式缓存 GET）。
+    response.headers["Cache-Control"] = "no-store, max-age=0"
     poems = conn.execute("SELECT COUNT(*) FROM poem").fetchone()[0]
     verses = conn.execute("SELECT COUNT(*) FROM verse").fetchone()[0]
     return {
@@ -285,8 +287,10 @@ def my_account(user: dict = Depends(require_user), conn=Depends(get_db)):
 
 
 @app.get("/api/v1/changelog")
-def changelog():
+def changelog(response: Response):
     """内置更新日志与最新版本，供版本记录页与检查更新使用。"""
+    # 禁止缓存：否则移动端浏览器会展示旧版本列表（如停在 v0.10.1）。
+    response.headers["Cache-Control"] = "no-store, max-age=0"
     return {
         "current_version": app_version(),
         "latest_version": latest_version(),

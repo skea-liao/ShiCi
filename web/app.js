@@ -169,13 +169,21 @@ async function api(path, { method = 'GET', body, token = session.token } = {}) {
   let url = `${API}${path}`;
   if (token) url += `${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
 
+  // GET 请求加时间戳并禁用缓存：内置/移动浏览器会启发式缓存 GET 响应，
+  // 曾导致「版本记录」停留在旧版本（health 已是新版、changelog 仍是旧缓存）。
+  const options = {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+  if (method === 'GET') {
+    url += `${url.includes('?') ? '&' : '?'}__t=${Date.now()}`;
+    options.cache = 'no-store';
+  }
+
   let response;
   try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    response = await fetch(url, options);
   } catch {
     throw new Error('网络连接失败，请确认服务已启动');
   }
@@ -1210,16 +1218,31 @@ function libraryCard(item, index) {
 
 /* ---------- 我的 ---------- */
 
+// 微信式列表图标（线性 SVG，避免 emoji 豆腐块）。
+const ME_ICONS = {
+  journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4z"></path><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"></path></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z"></path><path d="M8 7h8M8 11h6"></path></svg>',
+  discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"></path></svg>',
+  version: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+  install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
+};
+const ICON_VERSION = ME_ICONS.version;
+
 async function renderMe(myEpoch) {
   if (!session.user) {
-    viewEl.innerHTML = `<section class="page">
-      <div class="sec-title"><span>我的</span><em>手机号登录</em></div>
+    viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
-      <div class="panel" style="margin-top:14px">
-        <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
+      <div class="me-group" style="margin-top:14px">
+        <a class="me-item" href="#/changelog">
+          <span class="me-ico">${ICON_VERSION}</span>
+          <span class="me-label">版本记录</span>
+          <span class="me-arrow">›</span>
+        </a>
       </div>
-      <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
-      ${installEntryCard()}
+      <div class="me-group" style="margin-top:14px">${installEntryCard()}</div>
+      <div class="me-group" style="margin-top:14px">
+        <div class="me-item" id="health-card">${loading('服务状态…')}</div>
+      </div>
     </section>`;
     bindLoginForm(() => route());
     fillHealth(myEpoch);
@@ -1238,37 +1261,50 @@ async function renderMe(myEpoch) {
     ? account.phone.slice(0, 3) + '****' + account.phone.slice(7)
     : '';
 
-  viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>我的</span><em>${esc(session.user.nickname)}</em></div>
-    <section class="panel">
-      <div class="profile">
-        <div class="avatar">${esc(initials(session.user.nickname))}</div>
-        <div>
-          <b>${esc(session.user.nickname)}</b>
-          <small>${bound ? esc(phoneShown) + ' · 已绑定' : '尚未绑定手机号'}</small>
-        </div>
-      </div>
-    </section>
-    <div class="panel" style="margin-top:14px">
-      ${bound ? `<div class="stat-line"><span>手机号</span><span>${esc(account.phone)}</span></div>`
-        : `<button class="btn" id="bind-entry" style="width:100%">绑定手机号，永久保存数据</button>
-           <div class="anchor-note">绑定后 user_id 不变，你之前建的树和手账全部保留。</div>`}
+  // 微信式「我」页面：顶部头像行 + 简洁分组列表，弱化说明文字与按钮堆叠。
+
+  // 分组列表行：图标 + 标题 + 右侧值 + 箭头，微信式。
+  const row = (icon, label, value, href, extra = '') =>
+    `<a class="me-item" href="${href}"${extra}>
+       <span class="me-ico">${icon}</span>
+       <span class="me-label">${label}</span>
+       <span class="me-value">${value}</span>
+       <span class="me-arrow">›</span>
+     </a>`;
+
+  viewEl.innerHTML = `<section class="page me-page">
+    <a class="me-profile" href="#" id="me-profile">
+      <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
+      <span class="me-profile-main">
+        <b>${esc(session.user.nickname)}</b>
+        <small>${bound ? esc(phoneShown) + ' · 已绑定' : '尚未绑定手机号，点此绑定'}</small>
+      </span>
+      <span class="me-arrow">›</span>
+    </a>
+
+    <div class="me-group">
+      ${row(ME_ICONS.journal, '我的手账', '所有树', '#/?tab=journal')}
+      ${row(ME_ICONS.library, '诗库 · 起树', '', '#/library')}
+      ${row(ME_ICONS.discover, '今日发现', '', '#/')}
+      ${row(ME_ICONS.version, '版本记录', '更新历史', '#/changelog')}
     </div>
-    <div class="panel" style="margin-top:14px">
-      <a class="stat-line" href="#/?tab=journal"><span>我的手账</span><span>所有树 →</span></a>
-      <a class="stat-line" href="#/library"><span>诗库 · 起树</span><span>从一句诗开始 →</span></a>
-      <a class="stat-line" href="#/"><span>今日发现</span><span>看看别人在聊什么 →</span></a>
-      <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
+
+    <div class="me-group">${installEntryCard()}</div>
+
+    <div class="me-group">
+      <div class="me-item" id="update-card">${loading('检查更新…')}</div>
+      <div class="me-item" id="health-card">${loading('服务状态…')}</div>
     </div>
-    ${installEntryCard()}
-    <div class="panel" id="update-card" style="margin-top:14px">${loading('检查版本更新…')}</div>
-    <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
-    <button class="btn ghost" id="logout" style="margin-top:14px">退出登录</button>
-    <div class="anchor-note" style="text-align:center">账号数据只保存在服务端，凭证只存本机浏览器。</div>
+
+    <button class="me-logout" id="logout">退出登录</button>
   </section>`;
 
-  const bindRow = $('#bind-entry');
-  if (bindRow) bindRow.onclick = () => openBindSheet(myEpoch);
+  const profile = $('#me-profile');
+  if (profile) profile.onclick = (event) => {
+    event.preventDefault();
+    if (!bound) openBindSheet(myEpoch);
+    else openAccountSheet(account, myEpoch);
+  };
 
   $('#logout').onclick = () => {
     clearSession();
@@ -1279,6 +1315,26 @@ async function renderMe(myEpoch) {
   checkForUpdate(myEpoch);
   fillHealth(myEpoch);
   bindInstallCard();
+}
+
+// 已绑定账号详情：查看手机号 / 退出，风格与浮层一致。
+function openAccountSheet(account, myEpoch) {
+  const sheet = openSheet(`
+    <div class="sheet-head"><b>账号信息</b><button class="sheet-x" data-close>×</button></div>
+    <div class="me-account">
+      <div class="me-avatar lg">${esc(initials(session.user.nickname))}</div>
+      <b>${esc(session.user.nickname)}</b>
+      <span>${account && account.phone ? esc(account.phone) : ''}</span>
+    </div>
+    <button class="btn ghost" id="acct-logout" style="margin-top:14px">退出登录</button>
+  `);
+  const logout = $('#acct-logout');
+  if (logout) logout.onclick = () => {
+    sheet.close();
+    clearSession();
+    toast('已退出');
+    navigate('/');
+  };
 }
 
 function openBindSheet(myEpoch) {
@@ -1325,13 +1381,11 @@ function installEntryCard() {
     ? '微信/QQ 内无法安装，请先点右上角「···」在浏览器打开'
     : '全屏使用，像 App 一样，图标更漂亮';
   const btnText = inApp ? '方法' : '添加';
-  return `<div class="panel install-card" style="margin-top:14px">
+  return `<div class="me-item install-card" id="install-card">
+    <span class="me-ico">${ME_ICONS.install}</span>
+    <span class="me-label">添加到桌面<small class="me-sub">${esc(tip)}</small></span>
+    <button class="me-mini-btn" id="install-btn" type="button">${btnText}</button>
     <button class="install-close" id="install-close" type="button" title="不再提示" aria-label="不再提示">×</button>
-    <div class="install-row">
-      <div class="install-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg></div>
-      <div class="install-copy"><b>添加到桌面</b><span>${esc(tip)}</span></div>
-      <button class="btn small" id="install-btn" type="button">${btnText}</button>
-    </div>
   </div>`;
 }
 
@@ -1341,7 +1395,9 @@ function bindInstallCard() {
   if (closeBtn) closeBtn.onclick = () => {
     localStorage.setItem('shici.installDismissed', '1');
     const card = closeBtn.closest('.install-card');
+    const group = card && card.closest('.me-group');
     if (card) card.remove();
+    if (group && !group.querySelector('.me-item')) group.remove();
     toast('已关闭，可在浏览器菜单添加到桌面');
   };
 
@@ -1412,31 +1468,26 @@ async function checkForUpdate(myEpoch) {
     const latest = info.latest_version || info.current_version;
     const seen = localStorage.getItem('shici.seenVersion') || '';
     const isNew = seen && seen !== latest;
-    const badge = isNew
-      ? `<span class="update-badge">新版本 ${esc(latest)}</span>`
-      : `<span class="stat-line"><span>当前版本</span><span>${esc(info.current_version)}</span></span>`;
-    card.innerHTML = `<div class="sec-title" style="margin-top:0"><span>检查更新</span><em>${isNew ? '有更新' : '已最新'}</em></div>
-      ${badge}
-      ${isNew ? `<div class="anchor-note">你上次使用的是 ${esc(seen)}，已发布 ${esc(latest)}，刷新后即可用上新版本。</div>` : ''}
-      <button class="btn ghost small" id="check-update-btn" style="margin-top:8px">${isNew ? '刷新到新版本' : '重新检查更新'}</button>
-      <a class="stat-line" href="#/changelog"><span>查看版本记录</span><span>${(info.releases || []).length} 个版本 →</span></a>`;
-    const btn = $('#check-update-btn');
-    if (btn) btn.onclick = async () => {
-      // 重新拉取一次确认，然后把最新版本记为已读并刷新页面
+    const value = isNew ? `新版本 ${esc(latest)}` : `v${esc(info.current_version)} · 已最新`;
+    card.innerHTML = `
+      <span class="me-ico">${ME_ICONS.version}</span>
+      <span class="me-label">检查更新${isNew ? '<small class="me-sub">你上次使用的是 ' + esc(seen) + '</small>' : ''}</span>
+      <span class="me-value${isNew ? ' has-new' : ''}">${value}</span>
+      <span class="me-arrow">›</span>`;
+    card.classList.add('me-item-link');
+    card.onclick = async () => {
+      // 重新拉取确认，标记已读并刷新；始终落到最新版本记录页。
       try {
         const fresh = await api('/changelog', { token: '' });
         localStorage.setItem('shici.seenVersion', fresh.latest_version || fresh.current_version);
-      } catch { /* 忽略，仍执行刷新 */ }
-      if (!localStorage.getItem('shici.seenVersion')) {
-        localStorage.setItem('shici.seenVersion', latest);
-      }
-      toast('已更新到最新版本');
-      location.reload();
+      } catch { /* 忽略，仍跳转 */ }
+      if (!localStorage.getItem('shici.seenVersion')) localStorage.setItem('shici.seenVersion', latest);
+      navigate('/changelog');
     };
     // 首次进入：把当前版本记为已读，避免误报
     if (!seen) localStorage.setItem('shici.seenVersion', latest);
   } catch (error) {
-    if (card && myEpoch === epoch) card.innerHTML = `<div class="empty" style="padding:10px 0">${esc(error.message)}</div>`;
+    if (card && myEpoch === epoch) card.innerHTML = `<span class="me-label">检查更新</span><span class="me-value">${esc(error.message)}</span>`;
   }
 }
 
@@ -1446,13 +1497,14 @@ async function fillHealth(myEpoch) {
     if (epoch !== myEpoch) return;
     const card = $('#health-card');
     if (!card) return;
+    const size = health.db ? `${fmtNumber(health.db.poems)} 首 · ${fmtNumber(health.db.verses)} 句` : '—';
     card.innerHTML = `
-      <div class="stat-line"><span>版本</span><span>${esc(health.version)}</span></div>
-      <div class="stat-line"><span>诗库</span><span>${fmtNumber(health.db && health.db.poems)} 首 · ${fmtNumber(health.db && health.db.verses)} 句</span></div>
-      <div class="stat-line"><span>最近结算</span><span>${health.settled_date ? esc(health.settled_date) : '未结算'}</span></div>`;
+      <span class="me-ico">${ME_ICONS.library}</span>
+      <span class="me-label">诗词库</span>
+      <span class="me-value">${size}</span>`;
   } catch (error) {
     const card = $('#health-card');
-    if (card && epoch === myEpoch) card.innerHTML = `<div class="empty" style="padding:10px 0">${esc(error.message)}</div>`;
+    if (card && epoch === myEpoch) card.innerHTML = `<span class="me-label">诗词库</span><span class="me-value">${esc(error.message)}</span>`;
   }
 }
 

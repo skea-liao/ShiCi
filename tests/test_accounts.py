@@ -121,6 +121,7 @@ def test_me_account_reflects_bind_state(client):
 def test_changelog_endpoint(client):
     resp = client.get("/api/v1/changelog")
     assert resp.status_code == 200
+    assert "no-store" in resp.headers.get("cache-control", "")  # 版本记录禁缓存
     data = resp.json()
     assert data["latest_version"]
     assert isinstance(data["releases"], list)

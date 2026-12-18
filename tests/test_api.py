@@ -12,9 +12,10 @@ def node_map(tree_payload):
 def test_health(client):
     response = client.get("/api/v1/health")
     assert response.status_code == 200
+    assert "no-store" in response.headers.get("cache-control", "")  # 版本状态禁缓存
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.12.0"
+    assert body["version"] == "0.13.0"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 
