@@ -1782,9 +1782,11 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
     `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${disp(line)}</div>`).join('');
   const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
   content.innerHTML = `
-    <h3>${disp(verse.title || '未题')}</h3>
-    <div class="poem-sheet-meta">${disp(meta)}</div>
-    <div class="poem-sheet-lines">${lines}</div>
+    <div class="ps-head">
+      <h3>${disp(verse.title || '未题')}</h3>
+      <div class="poem-sheet-meta">${disp(meta)}</div>
+    </div>
+    <div class="poem-sheet-lines">${lines}<span class="ps-seal">詩</span></div>
     <div class="poem-sheet-acts">
       <button class="btn" data-poem-start>以此句起树</button>
       <button class="btn ghost" data-close>关闭</button>
