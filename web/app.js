@@ -1240,18 +1240,12 @@ const ME_ICONS = {
   visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="2.6"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
 };
-const ICON_VERSION = ME_ICONS.version;
-
 async function renderMe(myEpoch) {
   if (!session.user) {
     viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
       <div class="me-group" style="margin-top:14px">
-        <a class="me-item" href="#/changelog">
-          <span class="me-ico">${ICON_VERSION}</span>
-          <span class="me-label">版本记录</span>
-          <span class="me-arrow">›</span>
-        </a>
+        <div class="me-item" id="update-card">${loading('检查更新…')}</div>
       </div>
       <div class="me-group" style="margin-top:14px">${installEntryCard()}</div>
       <div class="me-group" style="margin-top:14px">
@@ -1259,6 +1253,7 @@ async function renderMe(myEpoch) {
       </div>
     </section>`;
     bindLoginForm(() => route());
+    checkForUpdate(myEpoch);
     fillHealth(myEpoch);
     bindInstallCard();
     return;
@@ -1300,7 +1295,6 @@ async function renderMe(myEpoch) {
       ${row(ME_ICONS.journal, '我的手账', '所有树', '#/?tab=journal')}
       ${row(ME_ICONS.library, '诗库 · 起树', '', '#/library')}
       ${row(ME_ICONS.discover, '今日发现', '', '#/')}
-      ${row(ME_ICONS.version, '版本记录', '更新历史', '#/changelog')}
     </div>
 
     <div class="me-group">
