@@ -101,6 +101,17 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert ".cmt-quote" in styles
 
 
+def test_web_header_only_title_and_compact_comments(client):
+    """顶栏只显示标题（无副标语）；接力评论样式收紧。"""
+    html = client.get("/app/").text
+    assert "<h1>诗词互联</h1>" in html
+    assert "顺着一句诗，长出一片林</span>" not in html  # 副标语已移除
+    styles = client.get("/app/styles.css").text
+    assert ".cmt-head" in styles
+    assert "flex-wrap:nowrap" in styles                # 昵称/标签/时间同排
+    assert "margin-left:14px;padding-left:8px" in styles  # 缩进收紧
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404
