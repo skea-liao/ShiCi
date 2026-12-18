@@ -948,67 +948,252 @@ function journalCard(tree, rootVerse) {
 
 /* ---------- 诗词库 / 溯源 ---------- */
 
-async function renderLibrary(q, myEpoch) {
+const POET_PRESETS = ['李白', '苏轼', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游'];
+const IMAGERY_PRESETS = ['月', '思乡', '送别', '相思', '酒', '春', '秋', '边塞', '山水', '怀古'];
+
+function feedLayout() {
   viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>检索结果</span><em id="lib-count">${q ? '检索中…' : ''}</em></div>
-    <div id="lib-body"></div>
+    <div class="sub-bar">
+      <div class="sub-chips" id="sub-chips">${loading('读取订阅…')}</div>
+      <button class="chip-btn add" data-open-subs>＋ 订阅</button>
+    </div>
+    <div class="sec-title"><span>今日为你而选</span><em id="feed-source"></em></div>
+    <div id="feed-body">${loading('为你挑几句好诗…')}</div>
+    <p class="lib-hint">在上方输入一句诗，或直接写下此刻的心情——<br>即使没有诗句，也能为你联想到相通的诗。</p>
   </section>`;
+}
 
-  const body = $('#lib-body');
-  const count = $('#lib-count');
+function searchLayout() {
+  viewEl.innerHTML = `<section class="page">
+    <div class="sec-title"><span>检索结果</span><em id="lib-count">检索中…</em></div>
+    <div id="lib-body"></div>
+    <div class="sec-title"><span>意念相合 · 由你的想法联想到</span></div>
+    <div id="assoc-body">${loading('正在联想…')}</div>
+  </section>`;
+}
 
-  function showResults(items, label) {
-    const seen = new Set();
-    const uniq = [];
-    for (const item of items || []) {
-      const key = item.poem_id || item.verse_id || item.content;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      uniq.push(item);
-    }
-    libraryResults = uniq;
-    count.textContent = label(uniq.length);
-    if (!uniq.length) {
-      body.innerHTML = emptyState({ title: '没找到', text: '换个词试试，或者用想法推荐。' });
+async function renderLibrary(q, myEpoch) {
+  let mode = String(q || '').trim() ? 'search' : 'feed';
+  let cardItems = [];
+
+  function setCards(items) {
+    cardItems = items || [];
+    libraryResults = cardItems;
+  }
+
+  // 诗笺卡片：大字诗句 + 出处 + 三个动作（看全诗 / 以此起树 / 大家在聊）。
+  // data-verse-id 放在句与「看全诗」上，由全局委托弹全诗；
+  // data-start-verse 放在卡片上，点空白/「以此起树」起树。
+  function verseCard(item, index) {
+    const reason = item.reason
+      ? (item.reason_kind === 'imagery'
+        ? `<div class="vc-reason">由「${esc(item.reason)}」联想到</div>`
+        : item.subscribed
+          ? `<div class="vc-reason">因为你订阅了「${esc(item.reason)}」</div>`
+          : `<div class="vc-reason">为你精选 · ${esc(item.reason)}</div>`)
+      : '';
+    const verseId = esc(item.verse_id || '');
+    const focus = esc(item.content || '');
+    const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
+    return `<div class="verse-card" data-start-verse="${index}">
+      ${reason}
+      <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(item.content || '')}</div>
+      <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》</div>
+      <div class="vc-acts">
+        <span data-verse-id="${verseId}" data-focus="${focus}">看全文</span>
+        <span data-start-verse="${index}">以此起树</span>
+        <a href="#/">大家在聊</a>
+      </div>
+    </div>`;
+  }
+
+  async function loadSubs() {
+    const box = $('#sub-chips');
+    if (!box) return;
+    if (!session.token) {
+      box.innerHTML = `<span class="sub-empty">登录后可订阅诗人与意象</span>`;
       return;
     }
-    body.innerHTML = uniq.map((item, index) => libraryCard(item, index)).join('');
+    try {
+      const data = await api('/subscriptions');
+      if (epoch !== myEpoch || !box.isConnected) return;
+      const items = data.items || [];
+      box.innerHTML = items.length
+        ? items.map((s) => `<span class="sub-chip" data-sub-chip="${esc(s.kind)}|${esc(s.value)}">${esc(s.value)}<button data-sub-remove="${esc(s.kind)}|${esc(s.value)}" aria-label="取消订阅">×</button></span>`).join('')
+        : `<span class="sub-empty">还没有订阅，点右侧添加</span>`;
+    } catch {
+      if (box.isConnected) box.innerHTML = `<span class="sub-empty">订阅读取失败</span>`;
+    }
+  }
+
+  async function loadFeed() {
+    const body = $('#feed-body');
+    const source = $('#feed-source');
+    if (!body) return;
+    try {
+      const data = await api('/discover');
+      if (epoch !== myEpoch || !body.isConnected) return;
+      if (source) source.textContent = (data.sources || []).join(' · ');
+      const items = (data.items || []).slice(0, 8);
+      setCards(items);
+      body.innerHTML = items.length
+        ? items.map((item, i) => verseCard(item, i)).join('')
+        : emptyState({ title: '还没有精选诗句', text: '点上方「＋订阅」挑几位诗人' });
+    } catch (error) {
+      if (epoch !== myEpoch) return;
+      if (body.isConnected) body.innerHTML = errorView(error.message);
+    }
   }
 
   async function doSearch(keyword) {
     const query = String(keyword || '').trim();
     if (!query) {
-      count.textContent = '';
-      body.innerHTML = `<div class="empty">在上方输入诗句、诗名或作者，开始检索</div>`;
+      mode = 'feed';
+      feedLayout();
+      await loadSubs();
+      await loadFeed();
       return;
     }
-
+    if (mode !== 'search') {
+      mode = 'search';
+      searchLayout();
+    }
+    const body = $('#lib-body');
+    const count = $('#lib-count');
+    const assocBody = $('#assoc-body');
+    if (!body || !count) return;
+    // 长句/带标点的输入更像「一段想法」而非「一句诗」：
+    // 关掉昂贵的异文模糊扫描（fuzzy=false）并降低命中上限，避免长句检索卡住；
+    // 同时意念联想才是这类输入的主菜。
+    const isThought = query.length > 12 || /[，。！？、；]/.test(query);
     count.textContent = '检索中…';
     body.innerHTML = loading('检索诗词库…');
+    if (assocBody) assocBody.innerHTML = loading('正在联想…');
     try {
       const data = await api('/verses/search', {
         method: 'POST',
-        body: { q: query, limit: 20, include: 'poem' },
+        body: { q: query, limit: isThought ? 6 : 20, include: 'poem', fuzzy: !isThought },
       });
-      if (epoch !== myEpoch) return;
-      showResults(data.items || [], (n) => `命中 ${n} 首`);
+      if (epoch !== myEpoch || !body.isConnected) return;
+      const seen = new Set();
+      const uniq = [];
+      for (const item of data.items || []) {
+        const key = item.poem_id || item.verse_id || item.content;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        uniq.push(item);
+      }
+      count.textContent = `命中 ${uniq.length} 首`;
+      setCards(uniq);
+      body.innerHTML = uniq.length
+        ? uniq.map((item, i) => libraryCard(item, i)).join('')
+        : emptyState({ title: '没找到这首诗', text: '别急，下面也许有相通的诗。' });
+      // 意念相合：把同一段输入当作想法去联想（无需第二个输入框）
+      if (assocBody) {
+        try {
+          const a = await api('/verses/associate', { method: 'POST', body: { text: query, limit: 6 } });
+          if (epoch !== myEpoch || !assocBody.isConnected) return;
+          const list = (a.items || []).filter((it) => !seen.has(it.poem_id)).slice(0, 6);
+          if (!list.length) {
+            assocBody.innerHTML = `<div class="empty">暂时没想到相关的诗，换个说法试试</div>`;
+          } else {
+            const start = cardItems.length;
+            list.forEach((it) => cardItems.push(it));
+            libraryResults = cardItems;
+            assocBody.innerHTML = list.map((it, i) => verseCard(it, start + i)).join('');
+          }
+        } catch {
+          if (assocBody.isConnected) assocBody.innerHTML = '';
+        }
+      }
     } catch (error) {
       if (epoch !== myEpoch) return;
       count.textContent = '检索失败';
-      body.innerHTML = errorView(error.message);
+      if (body.isConnected) body.innerHTML = errorView(error.message);
     }
   }
 
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
+    if (event.target.closest('[data-open-subs]')) {
+      openSubscriptionSheet(() => { loadSubs(); if (mode === 'feed') loadFeed(); });
+      return;
+    }
+    const rm = event.target.closest('[data-sub-remove]');
+    if (rm) {
+      event.stopPropagation();
+      const [kind, value] = rm.dataset.subRemove.split('|');
+      api('/subscriptions', { method: 'DELETE', body: { kind, value } })
+        .then(() => { loadSubs(); if (mode === 'feed') loadFeed(); })
+        .catch((e) => toast(e.message));
+      return;
+    }
+    // 「以此起树」与卡片空白共用同一 index；看全文由全局捕获委托处理。
     const card = event.target.closest('[data-start-verse]');
-    if (card) {
+    if (card && !event.target.closest('[data-verse-id]')) {
       const item = libraryResults[Number(card.dataset.startVerse)];
       if (item) openStartTreeSheet(item);
     }
   };
 
   await doSearch(q);
+}
+
+function openSubscriptionSheet(onDone) {
+  if (!session.token) {
+    toast('登录后才能订阅');
+    navigate('/me');
+    return;
+  }
+  const { el, close } = openSheet(`<div class="sheet-head"><b>我的订阅</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="sub-sheet" data-sub-sheet>${loading('读取订阅…')}</div>`);
+  const box = $('[data-sub-sheet]', el);
+  let current = [];
+
+  function render() {
+    const chosen = (kind) => new Set(current.filter((s) => s.kind === kind).map((s) => s.value));
+    const poets = chosen('poet');
+    const imgs = chosen('imagery');
+    const chips = (list, kind, chosenSet) => list.map((v) =>
+      `<button class="sub-opt${chosenSet.has(v) ? ' on' : ''}" data-toggle="${esc(kind)}|${esc(v)}">${esc(v)}</button>`).join('');
+    box.innerHTML = `
+      <div class="sub-group-t">诗人</div>
+      <div class="sub-opts">${chips(POET_PRESETS, 'poet', poets)}</div>
+      <div class="sub-group-t">意象</div>
+      <div class="sub-opts">${chips(IMAGERY_PRESETS, 'imagery', imgs)}</div>
+      <div class="sub-custom"><input type="text" data-custom maxlength="20" placeholder="订阅其他诗人，回车添加"></div>`;
+  }
+
+  box.onclick = (event) => {
+    const opt = event.target.closest('[data-toggle]');
+    if (!opt) return;
+    const [kind, value] = opt.dataset.toggle.split('|');
+    const exists = current.some((s) => s.kind === kind && s.value === value);
+    api('/subscriptions', { method: exists ? 'DELETE' : 'POST', body: { kind, value } })
+      .then(() => { load(); })
+      .catch((e) => toast(e.message));
+  };
+  const custom = $('[data-custom]', box);
+  if (custom) custom.onkeydown = (event) => {
+    if (event.key !== 'Enter') return;
+    const value = custom.value.trim();
+    if (!value) return;
+    api('/subscriptions', { method: 'POST', body: { kind: 'poet', value } })
+      .then(() => { load(); })
+      .catch((e) => toast(e.message));
+  };
+
+  async function load() {
+    try {
+      const data = await api('/subscriptions');
+      current = data.items || [];
+      render();
+      if (onDone) onDone();
+    } catch (e) {
+      box.innerHTML = errorView(e.message);
+    }
+  }
+  load();
 }
 
 function libraryCard(item, index) {

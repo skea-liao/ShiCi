@@ -27,6 +27,7 @@ from server import accounts
 from server.auth import dev_auth_enabled, optional_user, require_user
 from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
 from server.db import (
+    add_subscription,
     bind_phone_to_user,
     connect,
     db_path,
@@ -36,7 +37,10 @@ from server.db import (
     get_db,
     init_schema,
     insert_account,
+    list_subscriptions,
+    remove_subscription,
 )
+from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
@@ -181,6 +185,16 @@ class DetectBody(BaseModel):
 class SuggestionsBody(BaseModel):
     text: str
     limit: int = Field(default=3, ge=1, le=10)
+
+
+class SubscriptionBody(BaseModel):
+    kind: Literal["poet", "imagery"]
+    value: str = Field(min_length=1, max_length=20)
+
+
+class AssociateBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=6, ge=1, le=12)
 
 
 # ---------- 系统 ----------
@@ -460,6 +474,54 @@ def detect_verses(body: DetectBody):
     finally:
         index.close()
     return {"items": links}
+
+
+# ---------- 订阅 / 发现 / 意念匹配 ----------
+
+
+@app.get("/api/v1/subscriptions")
+def get_subscriptions(user=Depends(require_user), conn=Depends(get_db)):
+    return {"items": list_subscriptions(conn, user["id"])}
+
+
+@app.post("/api/v1/subscriptions", status_code=201)
+def post_subscription(
+    body: SubscriptionBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    value = body.value.strip()
+    if not value:
+        raise ApiError("VALIDATION_ERROR", 400, "订阅内容不能为空")
+    add_subscription(conn, user["id"], body.kind, value, now_iso())
+    return {"items": list_subscriptions(conn, user["id"])}
+
+
+@app.delete("/api/v1/subscriptions")
+def delete_subscription(
+    body: SubscriptionBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    remove_subscription(conn, user["id"], body.kind, body.value.strip())
+    return {"items": list_subscriptions(conn, user["id"])}
+
+
+@app.get("/api/v1/discover")
+def discover(
+    limit: int = Query(default=6, ge=1, le=12),
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """诗库首页流：订阅推荐 + 冷启动精选（匿名可用）。"""
+    subs = list_subscriptions(conn, user["id"]) if user else []
+    return recommendations(db_path(), subs, limit=limit)
+
+
+@app.post("/api/v1/verses/associate")
+def associate_verses(body: AssociateBody):
+    """意念匹配：想法里没有诗句也能联想到相关诗（词典规则，带 reason）。"""
+    return associate_text(db_path(), body.text.strip(), limit=body.limit)
 
 
 @app.post("/api/v1/trees", status_code=201)

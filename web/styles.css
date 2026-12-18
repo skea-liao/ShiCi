@@ -139,6 +139,51 @@ input,textarea{font:inherit;color:inherit}
 }
 .poem .from em{font-style:normal;color:var(--accent)}
 
+/* ── 诗库入口大厅：订阅 + 诗笺流 ── */
+.sub-bar{display:flex;align-items:center;gap:6px;margin:2px 0 12px}
+.sub-chips{display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:0}
+.sub-chip{
+  display:inline-flex;align-items:center;gap:3px;font-size:11px;color:var(--accent);
+  background:var(--accent-soft);border-radius:15px;padding:4px 8px;
+}
+.sub-chip button{border:none;background:none;color:var(--accent);font-size:13px;line-height:1;padding:0 1px;opacity:.7}
+.sub-empty{font-size:11px;color:var(--ink-3)}
+.chip-btn.add{
+  font-size:11px;color:var(--accent);border:1px dashed var(--accent);
+  border-radius:15px;padding:4px 9px;white-space:nowrap;flex-shrink:0;
+}
+.lib-hint{font-size:11px;color:var(--ink-3);line-height:1.7;text-align:center;margin:14px 4px 2px}
+
+.verse-card{
+  display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 16px 11px;margin-bottom:9px;box-shadow:var(--shadow);position:relative;
+}
+.vc-reason{font-size:10.5px;color:var(--gold);letter-spacing:.5px;margin-bottom:6px}
+.vc-line{
+  font-size:17px;line-height:1.8;color:var(--ink);letter-spacing:1px;font-weight:600;
+  white-space:pre-line;
+}
+.vc-line::before{content:"「";color:var(--accent-soft)}
+.vc-line::after{content:"」";color:var(--accent-soft)}
+.vc-meta{font-size:11px;color:var(--ink-3);margin:6px 0 9px}
+.vc-acts{display:flex;gap:16px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--ink-2)}
+.vc-acts span,.vc-acts a{cursor:pointer}
+.vc-acts span:active,.vc-acts a:active{color:var(--accent)}
+
+.sub-sheet .sub-group-t{font-size:11px;color:var(--ink-3);letter-spacing:1px;margin:12px 0 7px}
+.sub-sheet .sub-group-t:first-child{margin-top:2px}
+.sub-opts{display:flex;gap:7px;flex-wrap:wrap}
+.sub-opt{
+  font-size:12px;color:var(--ink-2);background:var(--card);
+  border:1px solid var(--line);border-radius:16px;padding:6px 13px;
+}
+.sub-opt.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.sub-custom{margin-top:14px}
+.sub-custom input{
+  width:100%;border:1px solid var(--line);border-radius:10px;background:var(--paper);
+  padding:9px 12px;font-size:13px;outline:none;
+}
+
 /* ── 主题页头 ── */
 .theme-head{margin:2px 2px 14px}
 .kicker{font-size:10px;letter-spacing:2px;color:var(--ink-3);text-transform:uppercase}

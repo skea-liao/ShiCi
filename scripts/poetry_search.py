@@ -537,6 +537,123 @@ class VerseIndex:
                     return out
         return out
 
+    def by_authors(self, authors: list[str], per_author: int = 2) -> list[dict]:
+        """按订阅的诗人取代表作（走 idx_verse_author + idx_verse_poem）。
+
+        fame 全为 0 时无法排序，改用「标题干净 + 句子短」的启发式挑首句，
+        保证返回的是名家名下常见名篇，而不是长序言或奇怪的变体。
+        """
+        out: list[dict] = []
+        for author in authors:
+            name = (author or "").strip()
+            if not name:
+                continue
+            rows = self.conn.execute(
+                """
+                SELECT v.id, v.poem_id, v.dynasty, v.author, v.title,
+                       v.line_no, v.content, v.content_simple, v.fame
+                FROM verse v
+                WHERE v.author LIKE ? ESCAPE '\\'
+                ORDER BY v.poem_id, v.line_no
+                LIMIT 4000
+                """,
+                (name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%",),
+            ).fetchall()
+            # 每首诗取首句，按「标题短、句子短、标题无噪声」排序，挑前若干首
+            first_by_poem: dict[str, sqlite3.Row] = {}
+            for row in rows:
+                first_by_poem.setdefault(row["poem_id"], row)
+            candidates = sorted(
+                first_by_poem.values(),
+                key=lambda r: (
+                    len(self._TITLE_NOISE.findall(r["title"] or "")),
+                    len(r["title"] or ""),
+                    len(r["content_simple"] or r["content"] or ""),
+                    r["poem_id"],
+                ),
+            )
+            for row in candidates[:per_author]:
+                out.append({
+                    "verse_id": row["id"],
+                    "poem_id": row["poem_id"],
+                    "dynasty": row["dynasty"],
+                    "author": row["author"],
+                    "title": row["title"],
+                    "line_no": row["line_no"],
+                    "content": row["content"],
+                    "content_simple": row["content_simple"],
+                    "fame": row["fame"] or 0.0,
+                    "match": "author",
+                    "reason": author,
+                })
+        return out
+
+    def associate(self, text: str, tags: list[str], limit: int = 6) -> list[dict]:
+        """意念匹配：一段白话（未含诗句）按意象标签联想到诗。
+
+        只用规范化后的意象标签（来自词典）作查询，走 exact/prefix/contains
+        三条索引路径，**不跑 FTS5 全文与异文模糊**——后者在近千万句库上对
+        常见短词需 0.5–1s/次，叠加会到数十秒。意象标签通常是常见字
+        （月/酒/春/思乡），contains 命中早、LIMIT 短路，整体保持毫秒级。
+        返回项带 `reason`（命中的意象），供前端解释「为什么想到这首」。
+        """
+        if not tags:
+            return []
+        limit = max(1, min(limit, 12))
+        words = [tag for tag in dict.fromkeys(tags) if tag][:4]
+
+        scored: dict[str, dict] = {}
+        # 单字意象（月/酒/春）exact 会命中「月，」一类残句，跳过 exact，
+        # 只用 prefix + contains，并在排序时优先常见名句长度（8–20 字）。
+        use_exact = all(len(tag) >= 2 for tag in words)
+        for priority, word in enumerate(words):
+            q = self._prepare(word)
+            if not q:
+                continue
+            esc = like_escape(q)
+            paths = []
+            if use_exact:
+                paths.append(("normalized_simple = ?", (q,), 1000))
+            paths += [
+                ("normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 900),
+                ("normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), 800),
+            ]
+            for condition, params, base in paths:
+                for row in self._rows(condition, params, limit * 5):
+                    vid = row["id"]
+                    length = len(row["normalized_simple"] or "")
+                    if length < 6 or length > 24:  # 过滤残句与超长乱句
+                        continue
+                    if vid in scored:
+                        continue
+                    # 意象越靠前、句子越接近五/七言、作者越名家，得分越高
+                    author_rank = self._AUTHOR_RANK.get(row["author"], 50)
+                    score = base - priority * 10 - abs(length - 12) + author_rank
+                    scored[vid] = {
+                        "verse_id": row["id"],
+                        "poem_id": row["poem_id"],
+                        "dynasty": row["dynasty"],
+                        "author": row["author"],
+                        "title": row["title"],
+                        "line_no": row["line_no"],
+                        "content": row["content"],
+                        "content_simple": row["content_simple"],
+                        "fame": row["fame"] or 0.0,
+                        "score": score,
+                        "match": "imagery",
+                        "reason": word,
+                    }
+                if len(scored) >= limit * 4:
+                    break
+            if len(scored) >= limit * 4:
+                break
+
+        items = sorted(
+            scored.values(),
+            key=lambda r: (-r["score"], -(r["fame"] or 0.0), r["verse_id"]),
+        )
+        return items[:limit]
+
     def get_poem(self, poem_id: str) -> dict | None:
         row = self.conn.execute("SELECT * FROM poem WHERE id = ?", (poem_id,)).fetchone()
         if not row:

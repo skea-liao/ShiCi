@@ -1,0 +1,267 @@
+"""发现层：订阅推荐 + 意念匹配。
+
+词典规则驱动、无模型，复用 scripts.poetry_search.VerseIndex 的索引路径，
+因此即使生产库近千万句也保持毫秒级响应。
+"""
+
+from __future__ import annotations
+
+import sqlite3
+
+from scripts.poetry_search import VerseIndex
+
+# 意象词典：把白话里的常见词映射到诗句意象标签（与 server.themes 的 THEME_RULES 呼应）。
+# 命中后用标签作为检索词，命中结果带 reason，供前端解释「为什么想到这首」。
+IMAGERY_LEXICON: dict[str, str] = {
+    "月亮": "月", "月色": "月", "月光": "月", "明月": "月", "月": "月",
+    "想家": "思乡", "故乡": "思乡", "思乡": "思乡", "家乡": "思乡",
+    "离别": "送别", "送别": "送别", "告别": "送别", "分别": "送别", "离": "送别",
+    "相思": "相思", "想念": "相思", "思念": "相思", "想你": "相思",
+    "喝酒": "酒", "饮酒": "酒", "酒": "酒", "醉": "酒",
+    "春天": "春", "春": "春", "花开": "春", "春风": "春",
+    "秋天": "秋", "秋": "秋", "落叶": "秋",
+    "山水": "山水", "旅行": "山水", "远行": "山水",
+    "边塞": "边塞", "从军": "边塞",
+    "怀古": "怀古", "历史": "怀古",
+}
+
+# 未订阅 / 匿名时的默认推荐（教材级名家，保证冷启动也有好内容）。
+DEFAULT_POETS = ["李白", "苏轼", "杜甫", "白居易"]
+
+# 名家 → 代表作锚点（已验证：author 精确 + normalized_simple 前缀命中）。
+# 用于订阅推荐，保证「订阅苏轼」拿到的是《水调歌头》《念奴娇》而非生僻句。
+AUTHOR_ANCHORS: dict[str, list[str]] = {
+    "苏轼": ["明月几时有", "但愿人长久", "大江东去", "竹杖芒鞋轻胜马", "不识庐山真面目", "欲把西湖比西子"],
+    "李白": ["举杯邀明月", "金樽清酒", "天生我材必有用", "飞流直下三千尺", "长风破浪会有时", "床前看月光"],
+    "杜甫": ["好雨知时节", "会当凌绝顶", "两个黄鹂鸣翠柳", "无边落木萧萧下", "安得广厦千万间"],
+    "白居易": ["同是天涯沦落人", "野火烧不尽", "日出江花红胜火"],
+    "王维": ["大漠孤烟直", "西出阳关无故人", "空山新雨后"],
+    "辛弃疾": ["醉里挑灯看剑", "众里寻他千百度"],
+    "李清照": ["寻寻觅觅", "知否知否", "生当作人杰"],
+    "陆游": ["死去元知万事空", "王师北定中原日"],
+}
+
+# 意象 → 经典名句锚点（normalized_simple 前缀，已验证存在于全量库）。
+# 意念匹配优先用这些锚点取回教材级名篇，避免函数库里大量生僻句的干扰。
+IMAGERY_ANCHORS: dict[str, list[str]] = {
+    "思乡": ["举头望山月", "低头思故乡", "明月何时照我还", "少小离家老大回", "烽火连三月"],
+    "月": ["明月几时有", "举杯邀明月", "海上生明月", "秦时明月汉时关", "二十四桥明月夜"],
+    "酒": ["对酒当歌", "金樽清酒", "会须一饮三百杯", "抽刀断水水更流"],
+    "春": ["春眠不觉晓", "好雨知时节", "春色满园关不住", "竹外桃花三两枝"],
+    "送别": ["西出阳关无故人", "海内存知己", "劝君更尽一杯酒", "桃花潭水"],
+    "相思": ["相思相见知何日", "此物最相思", "枝上柳绵吹又少", "天涯何处无芳草"],
+    "秋": ["停车坐爱枫林晚", "自古逢秋", "空山新雨后"],
+    "边塞": ["大漠孤烟直", "长河落日圆", "醉卧沙场君莫笑", "黄沙百战穿金甲"],
+    "山水": ["白日依山尽", "黄河入海流", "欲穷千里目", "飞流直下"],
+    "怀古": ["大江东去", "千古江山", "念奴娇"],
+}
+
+
+def detect_imagery(text: str) -> list[str]:
+    """从一段白话里抽出意象标签（去重、保序）。"""
+    found: list[str] = []
+    for word, tag in IMAGERY_LEXICON.items():
+        if word in text and tag not in found:
+            found.append(tag)
+    return found
+
+
+def _author_verse(index: VerseIndex, author: str) -> list[dict]:
+    """名家代表作：author 精确 + 锚点前缀，取回教材级名篇。"""
+    from scripts.poetry_search import like_escape
+
+    out: list[dict] = []
+    seen_content: set[str] = set()
+    for anchor in AUTHOR_ANCHORS.get(author, []):
+        esc = like_escape(anchor)
+        rows = index.conn.execute(
+            "SELECT id, poem_id, dynasty, author, title, line_no, content, "
+            "content_simple, normalized_simple, fame FROM verse WHERE author = ? "
+            "AND normalized_simple LIKE ? ESCAPE '\\' LIMIT 3",
+            (author, f"{esc}%"),
+        ).fetchall()
+        for row in rows:
+            key = (row["content_simple"] or row["content"] or "")[:14]
+            if key in seen_content:
+                continue
+            seen_content.add(key)
+            out.append({
+                "verse_id": row["id"],
+                "poem_id": row["poem_id"],
+                "dynasty": row["dynasty"],
+                "author": row["author"],
+                "title": row["title"],
+                "line_no": row["line_no"],
+                "content": row["content"],
+                "content_simple": row["content_simple"],
+                "normalized_simple": row["normalized_simple"],
+                "fame": row["fame"] or 0.0,
+                "match": "author",
+                "reason": author,
+            })
+            if len(out) >= 3:
+                return out
+    return out
+
+
+def recommendations(
+    db_path: str,
+    subscriptions: list[dict],
+    limit: int = 6,
+) -> dict:
+    """根据订阅生成「今日为你而选」。
+
+    - 诗人订阅：取该诗人名下干净名篇的首句；
+    - 意象订阅：用意象标签做意念匹配；
+    - 没有任何订阅：用默认名家兜底，避免空页。
+    返回 `items`（带 reason）与 `sources`（订阅来源，供前端展示）。
+    """
+    limit = max(1, min(limit, 12))
+    poets: list[str] = []
+    imageries: list[str] = []
+    for sub in subscriptions:
+        kind = sub.get("kind")
+        value = (sub.get("value") or "").strip()
+        if not value:
+            continue
+        if kind == "poet" and value not in poets:
+            poets.append(value)
+        elif kind == "imagery" and value not in imageries:
+            imageries.append(value)
+
+    index = VerseIndex(db_path)
+    try:
+        items: list[dict] = []
+        seen: set[str] = set()
+        seen_poems: set[str] = set()
+        seen_open: set[str] = set()
+
+        def absorb(rows: list[dict], subscribed: bool = False) -> None:
+            for row in rows:
+                vid = row.get("verse_id")
+                pid = row.get("poem_id", "")
+                opening = (row.get("normalized_simple") or "")[:5]
+                # 同一首诗/同一开头（异文、重复刻本）只取一句。
+                # 若新句开头是已选句开头的子串（截断刻本），也视为重复跳过。
+                overlap = bool(opening) and any(
+                    opening in prior or prior in opening for prior in seen_open
+                )
+                if not vid or vid in seen or (pid and pid in seen_poems) or overlap:
+                    continue
+                seen.add(vid)
+                if pid:
+                    seen_poems.add(pid)
+                if opening:
+                    seen_open.add(opening)
+                # 附上全诗段落，前端诗笺可直接展示，不必二次请求
+                poem = index.get_poem(pid)
+                item = dict(row)
+                item["poem"] = poem
+                item["subscribed"] = subscribed
+                items.append(item)
+
+        # 诗人订阅优先：名家走锚点代表作，其余走通用启发式
+        if poets:
+            curated = []
+            for poet in poets:
+                curated.extend(_author_verse(index, poet))
+            if curated:
+                absorb(curated[:limit], subscribed=True)
+            remaining = [p for p in poets if p not in AUTHOR_ANCHORS]
+            if remaining and len(items) < limit:
+                absorb(index.by_authors(remaining, per_author=2)[:limit - len(items)], subscribed=True)
+
+        # 意象订阅：经典锚点（泛匹配易出生僻句，故发现流不用它）
+        if imageries:
+            room = limit - len(items)
+            if room > 0:
+                absorb(_anchored_verses(index, imageries, room, set(seen_poems)), subscribed=True)
+
+        # 无任何订阅 / 仍有空位：默认名家名篇 + 经典意象兜底
+        if not poets and not imageries:
+            for poet in DEFAULT_POETS[:3]:
+                absorb(_author_verse(index, poet)[:1])
+        room = limit - len(items)
+        if room > 0:
+            extra_tags = ["月", "思乡", "酒", "春", "送别", "边塞", "山水", "怀古", "相思", "秋"]
+            absorb(_anchored_verses(index, extra_tags, room, set(seen_poems)))
+
+        # 兜底：锚点全落空（如小样本库 / 冷门订阅）时退回按作者/热门取句
+        if not items:
+            pool = poets or DEFAULT_POETS[:2]
+            absorb(index.by_authors(pool, per_author=2)[:limit])
+        if not items:
+            for top in index.top_verses(limit):
+                absorb([top])
+
+        return {
+            "items": items[:limit],
+            "sources": ([f"订阅·{p}" for p in poets] + [f"意象·{t}" for t in imageries])
+            or ["为你精选"],
+        }
+    finally:
+        index.close()
+
+
+def _anchored_verses(
+    index: VerseIndex,
+    tags: list[str],
+    limit: int,
+    seen_poems: set[str] | None = None,
+) -> list[dict]:
+    """按意象的经典锚点（索引前缀）取回名篇，保证联想质量。"""
+    from scripts.poetry_search import like_escape
+
+    out: list[dict] = []
+    used = seen_poems if seen_poems is not None else set()
+    for tag in tags:
+        for anchor in IMAGERY_ANCHORS.get(tag, []):
+            esc = like_escape(anchor)
+            rows = index._rows(
+                "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 6
+            )
+            # 每个锚点只取一句（优先句子较完整者），让不同锚点各贡献一句名篇
+            for row in sorted(rows, key=lambda r: -len(r["normalized_simple"] or ""))[:1]:
+                pid = row["poem_id"]
+                if pid in used:
+                    continue
+                used.add(pid)
+                out.append({
+                    "verse_id": row["id"],
+                    "poem_id": row["poem_id"],
+                    "dynasty": row["dynasty"],
+                    "author": row["author"],
+                    "title": row["title"],
+                    "line_no": row["line_no"],
+                    "content": row["content"],
+                    "content_simple": row["content_simple"],
+                    "fame": row["fame"] or 0.0,
+                    "score": 950,
+                    "match": "imagery",
+                    "reason": tag,
+                })
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
+    """一段想法（未含诗句）→ 联想到的诗句。经典锚点优先，再补意象泛匹配。"""
+    index = VerseIndex(db_path)
+    try:
+        tags = detect_imagery(text)
+        items = _anchored_verses(index, tags, limit)
+        if len(items) < limit:
+            more = index.associate(text, tags, limit=limit - len(items))
+            seen = {item["verse_id"] for item in items}
+            for item in more:
+                if item["verse_id"] not in seen:
+                    items.append(item)
+                    seen.add(item["verse_id"])
+                if len(items) >= limit:
+                    break
+        for item in items:
+            item["reason_kind"] = "imagery"
+        return {"items": items[:limit], "imagery": tags}
+    finally:
+        index.close()

@@ -75,6 +75,16 @@ CREATE TABLE IF NOT EXISTS daily_rank (
 CREATE INDEX IF NOT EXISTS idx_theme_date ON theme(date);
 CREATE INDEX IF NOT EXISTS idx_theme_tree_tree ON theme_tree(tree_id);
 CREATE INDEX IF NOT EXISTS idx_daily_rank_date_rank ON daily_rank(date, rank);
+
+-- 订阅：诗人（poet）/ 意象（imagery），用于诗库页「为你而选」。
+CREATE TABLE IF NOT EXISTS subscription (
+    user_id     TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    value       TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (user_id, kind, value)
+);
+CREATE INDEX IF NOT EXISTS idx_subscription_user ON subscription(user_id, kind);
 """
 
 
@@ -191,6 +201,37 @@ def bind_phone_to_user(
         (phone, password_hash, password_salt, user_id),
     )
     conn.commit()
+
+
+def list_subscriptions(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    rows = conn.execute(
+        "SELECT kind, value, created_at FROM subscription "
+        "WHERE user_id = ? ORDER BY created_at, kind, value",
+        (user_id,),
+    ).fetchall()
+    return [{"kind": r["kind"], "value": r["value"]} for r in rows]
+
+
+def add_subscription(
+    conn: sqlite3.Connection, user_id: str, kind: str, value: str, created_at: str
+) -> bool:
+    """新增订阅；已存在返回 False（幂等）。"""
+    cur = conn.execute(
+        "INSERT OR IGNORE INTO subscription (user_id, kind, value, created_at) "
+        "VALUES (?, ?, ?, ?)",
+        (user_id, kind, value, created_at),
+    )
+    conn.commit()
+    return cur.rowcount > 0
+
+
+def remove_subscription(conn: sqlite3.Connection, user_id: str, kind: str, value: str) -> bool:
+    cur = conn.execute(
+        "DELETE FROM subscription WHERE user_id = ? AND kind = ? AND value = ?",
+        (user_id, kind, value),
+    )
+    conn.commit()
+    return cur.rowcount > 0
 
 
 def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
