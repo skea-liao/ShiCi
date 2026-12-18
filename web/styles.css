@@ -516,63 +516,38 @@ a.me-item:active{background:var(--accent-soft)}
   border:1px dashed var(--line);border-radius:16px;padding:3px 9px;cursor:pointer;
 }
 
-/* ── 诗文全文弹层 · 雅致诗笺 ── */
+/* ── 诗文全文弹层 · 清爽读本 ── */
 .poem-sheet{position:relative;padding:2px 2px 0}
 .poem-sheet-x{position:absolute;top:8px;right:8px;font-size:24px;color:var(--ink-3)}
 
-/* 题头：居中宋体大字，作者朝代以细线相衬 */
-.ps-head{text-align:center;padding:10px 0 16px}
+/* 题头：左对齐、无衬线、收敛 */
+.ps-head{padding:6px 2px 12px}
 .poem-sheet h3{
-  font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
-  font-size:23px;font-weight:600;letter-spacing:4px;text-indent:4px;
-  color:var(--ink);line-height:1.35;margin:0 0 9px;
+  font-size:18px;font-weight:600;letter-spacing:1px;
+  color:var(--ink);line-height:1.3;margin:0 0 3px;
 }
-.poem-sheet-meta{
-  display:inline-flex;align-items:center;gap:9px;
-  font-family:"Songti SC","STSong","Noto Serif SC","SimSun",serif;
-  font-size:12px;color:var(--gold);letter-spacing:2px;
-}
-.poem-sheet-meta::before,.poem-sheet-meta::after{
-  content:"";width:20px;height:1px;
-}
-.poem-sheet-meta::before{background:linear-gradient(to right,transparent,var(--line))}
-.poem-sheet-meta::after{background:linear-gradient(to left,transparent,var(--line))}
+.poem-sheet-meta{font-size:11px;color:var(--ink-3);letter-spacing:.5px}
 
-/* 笺纸：宣纸质感 + 四角描金细框 */
+/* 正文：清爽卡片，小字左对齐 */
 .poem-sheet-lines{
-  position:relative;
-  background:linear-gradient(180deg,var(--card),#fbf7ee);
-  border:1px solid var(--line);border-radius:3px;
-  padding:24px 16px 20px;max-height:54vh;overflow:auto;
-  box-shadow:inset 0 0 0 4px rgba(176,141,79,.045);
+  background:#fffdf9;border:1px solid #ece5da;border-radius:8px;
+  padding:13px 13px;max-height:54vh;overflow:auto;
 }
-.poem-sheet-lines::before,.poem-sheet-lines::after{
-  content:"";position:absolute;width:11px;height:11px;
-  border:1px solid var(--gold);opacity:.35;pointer-events:none;
-}
-.poem-sheet-lines::before{top:7px;left:7px;border-right:0;border-bottom:0}
-.poem-sheet-lines::after{bottom:7px;right:7px;border-left:0;border-top:0}
 .poem-sheet-lines .l{
-  font-family:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC","SimSun",serif;
-  font-size:17px;line-height:1.9;color:var(--ink);letter-spacing:1.5px;
-  text-align:center;
+  font-size:13.5px;line-height:1.9;color:#4a433d;letter-spacing:.3px;
+  text-align:left;
 }
-/* 当前句：朱砂色 + 淡色衬底，去掉生硬方括号 */
-.poem-sheet-lines .l.hi{position:relative;z-index:0;color:var(--accent);font-weight:600}
-.poem-sheet-lines .l.hi::before{
-  content:"";position:absolute;inset:1px -10px;z-index:-1;
-  background:var(--accent-soft);opacity:.5;border-radius:3px;
+/* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */
+.poem-sheet-lines .l .seg{
+  display:inline-block;white-space:nowrap;
 }
-/* 页末闲章：末行右下方，如题款钤印 */
-.ps-seal{
-  width:28px;height:28px;display:flex;align-items:center;justify-content:center;
-  margin:10px 4px 0 auto;
-  border:2px solid var(--accent);border-radius:4px;
-  color:var(--accent);font-family:"Songti SC","STSong",serif;
-  font-size:14px;font-weight:600;opacity:.42;transform:rotate(-8deg);
-  pointer-events:none;
+/* 当前句：朱砂竖线 + 淡底，去掉生硬括号 */
+.poem-sheet-lines .l.hi{
+  color:var(--accent);font-weight:600;
+  background:#f7ebe6;border-left:2px solid var(--accent);
+  padding-left:9px;margin:3px -9px 3px 0;border-radius:0 3px 3px 0;
 }
-.poem-sheet-acts{display:flex;gap:9px;margin-top:16px}
+.poem-sheet-acts{display:flex;gap:9px;margin-top:14px}
 .poem-sheet-acts .btn{flex:1;margin-top:0}
 
 /* ── 提示 ── */

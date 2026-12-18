@@ -148,6 +148,15 @@ function sameLine(a, b) {
   return Boolean(left && right && (left === right || left.includes(right) || right.includes(left)));
 }
 
+// 把一行诗按中文标点切成若干「分句」，每句包成独立 inline-block。
+// 这样窄屏放不下时整句挪到下一行，不会把「高处不胜寒」这类分句拆散。
+// 先 disp 整行再做简繁/异文转换，避免拆开后破坏短语级异文归一化。
+function clauseSpans(line) {
+  const html = disp(line);
+  const parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
+  return parts.map((part) => `<span class="seg">${part}</span>`).join('');
+}
+
 const MATCH_LABEL = {
   exact: '精确',
   prefix: '前缀',
@@ -1779,14 +1788,14 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
 
   const focusLine = focus || verse.content || '';
   const lines = (verse.paragraphs || []).map((line) =>
-    `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${disp(line)}</div>`).join('');
+    `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
   const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
   content.innerHTML = `
     <div class="ps-head">
       <h3>${disp(verse.title || '未题')}</h3>
       <div class="poem-sheet-meta">${disp(meta)}</div>
     </div>
-    <div class="poem-sheet-lines">${lines}<span class="ps-seal">詩</span></div>
+    <div class="poem-sheet-lines">${lines}</div>
     <div class="poem-sheet-acts">
       <button class="btn" data-poem-start>以此句起树</button>
       <button class="btn ghost" data-close>关闭</button>
