@@ -153,7 +153,11 @@ const MATCH_LABEL = {
   prefix: '前缀',
   contains: '包含',
   variant: '异文',
-  poem: '诗名/作者',
+  poem: '诗名',
+  title: '诗名',
+  author: '作者',
+  dynasty: '朝代',
+  fulltext: '全诗',
   fallback: '热门推荐',
 };
 

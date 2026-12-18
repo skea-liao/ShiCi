@@ -61,6 +61,16 @@ class VerseIndex:
         # 检索字段只有汉字/数字，无大小写语义，开启后前缀走索引（<1ms）。
         self.conn.execute("PRAGMA case_sensitive_like = ON")
         self.t2s = OpenCC("t2s") if OpenCC else None
+        # 整诗全文 FTS5 索引（跨句/标点不敏感/多字段检索）。缺失时优雅降级。
+        # 兼容两种运行方式：作为包导入（server/pytest）与脚本直接运行（CLI）。
+        try:
+            try:
+                from scripts.poem_fts import FTS_TABLE, fts_exists
+            except ModuleNotFoundError:
+                from poem_fts import FTS_TABLE, fts_exists
+            self._fts_table = FTS_TABLE if fts_exists(self.conn) else None
+        except Exception:
+            self._fts_table = None
 
     def close(self) -> None:
         self.conn.close()
@@ -93,6 +103,90 @@ class VerseIndex:
             "".join(chars[:i]) + "_" + "".join(chars[i + 1:])
             for i in range(len(chars))
         ]
+
+    # ---------- 整诗全文 / 多字段检索（FTS5 trigram） ----------
+
+    def _fts_rows(self, q: str, limit: int) -> list[tuple[str, str, int]]:
+        """在整诗 FTS5 索引中查 q，返回 [(poem_id, match_type, rank), ...]。
+
+        分别检索标题/作者/朝代/全诗四个字段，命中优先级：
+        标题 > 作者 > 朝代 > 全诗正文。trigram 支持任意子串，且索引已去标点，
+        因此查询串（已 normalize）带不带标点、是否跨句都能命中。
+        """
+        if not self._fts_table:
+            return []
+        esc = like_escape(q)
+        pat = f"%{esc}%"
+        found: dict[str, tuple[str, int]] = {}
+        fields = [
+            ("title", "title", 3),
+            ("author", "author", 2),
+            ("dynasty", "dynasty", 1),
+            ("content", "fulltext", 0),
+        ]
+        for column, match_type, rank in fields:
+            rows = self.conn.execute(
+                f"SELECT poem_id FROM {self._fts_table} "
+                f"WHERE {column} LIKE ? ESCAPE '\\' LIMIT ?",
+                (pat, limit * 4),
+            ).fetchall()
+            for row in rows:
+                pid = row[0]
+                old = found.get(pid)
+                if old is None or rank > old[1]:
+                    found[pid] = (match_type, rank)
+        # 先按字段优先级，再控制总量
+        ordered = sorted(found.items(), key=lambda kv: -kv[1][1])
+        return [(pid, info[0], info[1]) for pid, info in ordered[:limit]]
+
+    def _poem_carrier(self, poem_id: str, q: str) -> sqlite3.Row | None:
+        """为命中的诗挑一句作为展示载体：优先包含 q 的句子，否则首句。"""
+        rows = self.conn.execute(
+            "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
+            "content, content_simple, normalized_simple, fame "
+            "FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 60",
+            (poem_id,),
+        ).fetchall()
+        if not rows:
+            return None
+        for row in rows:
+            if q and q in (row["normalized_simple"] or ""):
+                return row
+        return rows[0]
+
+    def _add_fulltext(self, scored: dict[str, dict], q: str, limit: int,
+                      add) -> int:
+        """把整诗全文命中并入 scored，返回新增条数。"""
+        matches = self._fts_rows(q, limit)
+        added = 0
+        for poem_id, match_type, rank in matches:
+            carrier = self._poem_carrier(poem_id, q)
+            if not carrier:
+                continue
+            text = carrier["normalized_simple"] or ""
+            # 字段命中分：标题 870 / 作者 860 / 朝代 855 / 全诗 840，
+            # 低于单句前缀(900)、高于普通包含(800)。
+            score = {3: 870, 2: 860, 1: 855, 0: 840}[rank]
+            item = {
+                "verse_id": carrier["id"],
+                "poem_id": carrier["poem_id"],
+                "dynasty": carrier["dynasty"],
+                "kind": carrier["kind"],
+                "author": carrier["author"],
+                "title": carrier["title"],
+                "line_no": carrier["line_no"],
+                "content": carrier["content"],
+                "content_simple": carrier["content_simple"],
+                "normalized_simple": text,
+                "fame": carrier["fame"] or 0.0,
+                "score": score,
+                "match": match_type,
+            }
+            old = scored.get(item["verse_id"])
+            if old is None or item["score"] > old["score"]:
+                scored[item["verse_id"]] = item
+                added += 1
+        return added
 
     # ---------- 检索 ----------
 
@@ -181,10 +275,14 @@ class VerseIndex:
                 poem_score = 880
             add([first], "poem", poem_score)
 
-        # 强结果（精确/前缀/诗名）哪怕只有 1 条也是可靠答案，直接返回，
-        # 避免 contains/fuzzy 的全表扫描（近千万句上一次约 1s）。
+        # 4. 整诗全文 / 多字段（FTS5 trigram）：跨句组合（「兴百姓苦」）、
+        #    标点不敏感、按朝代检索的核心。FTS5 子串匹配极快，正常都执行。
+        self._add_fulltext(scored, q, limit, add)
+
+        # 强结果（精确/前缀/诗名/整诗字段）任一命中即短路昂贵的 contains/fuzzy。
         has_strong = any(
-            r["match"] in ("exact", "prefix", "poem") for r in scored.values()
+            r["match"] in ("exact", "prefix", "poem", "title", "author", "dynasty", "fulltext")
+            for r in scored.values()
         )
         if has_strong:
             results = sorted(
@@ -193,12 +291,13 @@ class VerseIndex:
             )
             return results[:limit]
 
-        # 4. 包含：无任何强结果时才做（全表扫描，约 1s/次）
-        if not scored:
+        # 5. 包含：无 FTS5 索引且无任何结果时才做（全表扫描，约 1s/次）。
+        #    有 FTS5 时整诗全文已覆盖任意子串，无需再全表扫描 verse。
+        if not self._fts_table and not scored:
             add(self._rows(
                 "normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), limit * 8), "contains")
 
-        # 5. 近似（异文）：仅在前置结果仍不足时跑，且最多 3 轮，避免长查询几十秒
+        # 6. 近似（异文）：仅在前置结果仍不足时跑，且最多 3 轮，避免长查询几十秒
         if fuzzy and len(scored) < limit:
             for pattern in self._variant_patterns(q)[:3]:
                 add(self._rows(
@@ -334,7 +433,8 @@ def main() -> int:
             return 1
 
         labels = {"exact": "精确", "prefix": "前缀", "contains": "包含",
-                  "variant": "近似", "poem": "诗名"}
+                  "variant": "近似", "poem": "诗名", "title": "诗名",
+                  "author": "作者", "dynasty": "朝代", "fulltext": "全诗"}
         for i, item in enumerate(results, 1):
             print(f"{i}. [{labels[item['match']]}] {item['author']}《{item['title']}》· {item['dynasty']}")
             print(f"   {item['content']}")
