@@ -93,12 +93,17 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert "poem-title" in app            # 树根诗名（《书名号》）
     assert "cmt-avatar" in app            # 评论头像
     assert "cmt-body" in app              # 评论正文容器
-    assert "cmt-quote" in app             # 引诗引用块（保留看全文）
-    assert "cmt-acts" in app              # 图标操作栏
+    assert "cmt-quote" in app             # 引诗引用块（整块可点看全文）
+    assert "cmt-more" in app              # 「···」更多操作入口
+    assert "cmt-menu" in app              # 收起的操作浮层
+    assert "看全文 ↗" not in app           # 去掉冗余的看全文文字提示
+    assert "cmt-kind" not in app          # 去掉笔记/引诗类型标签
     styles = client.get("/app/styles.css").text
     assert ".poem-title" in styles
     assert ".cmt-avatar" in styles
     assert ".cmt-quote" in styles
+    assert ".cmt-menu" in styles
+    assert ".cmt-more" in styles
 
 
 def test_web_header_only_title_and_compact_comments(client):

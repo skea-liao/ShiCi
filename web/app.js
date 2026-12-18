@@ -683,29 +683,26 @@ function leafCard(node, tree, parentId) {
   }
   const showAnchor = Boolean(anchor.content) && (isRef || anchor.verse_id !== parentAnchorId);
 
-  // 操作项沿用 data-act 钩子，文案改成视频号评论式的「回复 / 删除 / 折叠」。
-  const actions = [];
+  // 操作收进「···」浮层，主内容区不再常驻按钮；data-act 钩子不变。
+  const menu = [];
   if (tree.permissions && tree.permissions.can_reply) {
-    actions.push(`<span data-act="reply" data-id="${esc(node.id)}"><i class="ai-reply"></i>回复</span>`);
-  }
-  if (folded) {
-    actions.push('<span class="via">已折叠</span>');
+    menu.push(`<button type="button" data-act="reply" data-id="${esc(node.id)}">回复</button>`);
   }
   if (node.status === 'hidden_by_owner') {
-    actions.push(`<span data-act="unhide" data-id="${esc(node.id)}">展开</span>`);
+    menu.push(`<button type="button" data-act="unhide" data-id="${esc(node.id)}">展开</button>`);
   } else if (perms.can_hide) {
-    actions.push(`<span data-act="hide" data-id="${esc(node.id)}">折叠</span>`);
+    menu.push(`<button type="button" data-act="hide" data-id="${esc(node.id)}">${folded ? '取消折叠' : '折叠'}</button>`);
   }
   if (perms.can_delete) {
-    actions.push(`<span class="danger" data-act="delete" data-id="${esc(node.id)}"><i class="ai-del"></i>删除</span>`);
+    menu.push(`<button type="button" class="danger" data-act="delete" data-id="${esc(node.id)}">删除</button>`);
   }
+  const hasMenu = menu.length > 0;
 
   const name = esc(node.author ? node.author.nickname : '匿名');
-  const kindTag = isRef ? '引诗' : '笔记';
-  // 引诗的「诗名 + 诗句」做成可点开的引用块，保留看全文能力。
+  // 引诗引用块整块可点开全诗（全局 poem-look 委托），不再显示「看全文」文字提示。
   const quoteBlock = showAnchor
     ? `<div class="cmt-quote poem-look" title="查看全诗" data-verse-id="${esc(anchor.verse_id || '')}" data-focus="${esc(anchor.content || '')}">
-        <div class="q-head">${disp(anchor.title || '')}${anchor.author ? ` · ${disp(anchor.author)}` : ''}<span class="full-hint">看全文 ↗</span></div>
+        <div class="q-head">${disp(anchor.title || '')}${anchor.author ? ` · ${disp(anchor.author)}` : ''}</div>
         <div class="q-line">「${disp(anchor.content)}」</div>
        </div>`
     : '';
@@ -715,13 +712,13 @@ function leafCard(node, tree, parentId) {
     <div class="cmt-body">
       <div class="cmt-head">
         <b>${name}</b>
-        <span class="cmt-kind">${kindTag}</span>
         <time>${fmtTime(node.created_at)}</time>
+        ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
       </div>
       ${node.content ? `<div class="cmt-text">${esc(node.content)}</div>` : ''}
       ${quoteBlock}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
-      ${actions.length ? `<div class="cmt-acts">${actions.join('')}</div>` : ''}
+      ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
     </div>
   </article>`;
 }
@@ -749,6 +746,14 @@ function bindTreeActions(tree, viewMode) {
     const act = btn.dataset.act;
     const nodeId = btn.dataset.id;
     const node = nodeId ? (tree.nodes || []).find((item) => item.id === nodeId) : null;
+
+    if (act === 'more') {
+      const article = btn.closest('.cmt');
+      const willOpen = !article.classList.contains('menu-open');
+      viewEl.querySelectorAll('.cmt.menu-open').forEach((el) => el.classList.remove('menu-open'));
+      if (willOpen) article.classList.add('menu-open');
+      return;
+    }
 
     if (act === 'reply-root') {
       openReplySheet({ tree, parent: null, onDone: refreshCurrent });

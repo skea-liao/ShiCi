@@ -198,42 +198,43 @@ input,textarea{font:inherit;color:inherit}
 .branch .branch .cmt-avatar{width:24px;height:24px;font-size:11px}
 .cmt-body{flex:1;min-width:0}
 .cmt-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
-.cmt-head b{font-size:12px;color:var(--ink-2);font-weight:600;white-space:nowrap}
-.cmt-kind{
-  font-size:10px;color:var(--gold);background:rgba(176,141,79,.1);
-  border-radius:4px;padding:1px 5px;flex-shrink:0;
-}
-.cmt-head time{font-size:10px;color:var(--ink-3);margin-left:auto;white-space:nowrap}
+.cmt-head b{font-size:12px;color:var(--ink-2);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cmt-head time{font-size:10px;color:var(--ink-3);margin-left:auto;white-space:nowrap;flex-shrink:0}
 .cmt-text{font-size:13px;line-height:1.55;margin-top:3px;color:var(--ink);word-break:break-word}
 .cmt-quote{
   margin-top:6px;background:var(--paper);border:1px solid var(--line);
-  border-radius:8px;padding:7px 9px;cursor:pointer;
+  border-left:2px solid var(--accent);
+  border-radius:6px;padding:7px 10px;cursor:pointer;
 }
 .cmt-quote:active{background:var(--accent-soft)}
-.q-head{font-size:11px;color:var(--ink);font-weight:600;line-height:1.5}
-.q-head .full-hint{float:right;margin-top:1px}
-.q-line{font-size:11px;color:var(--accent);line-height:1.55;margin-top:2px}
+.q-head{font-size:11px;color:var(--ink-2);font-weight:600;line-height:1.5}
+.q-line{font-size:12px;color:var(--accent);line-height:1.55;margin-top:2px}
+/* 引用块整块可点开全诗，去掉「看全文」文字后用一个淡淡的角标暗示 */
+.cmt-quote::after{
+  content:"↗";float:right;font-size:11px;color:var(--ink-3);opacity:.5;margin-left:6px;
+}
 .cmt-hidden{font-size:10px;color:var(--ink-3);margin-top:4px}
-.cmt-acts{
-  display:flex;gap:14px;margin-top:6px;font-size:11px;color:var(--ink-3);
-  flex-wrap:wrap;
+/* 更多操作：默认只露一个很轻的「···」，点开才出浮层，不占主内容 */
+.cmt-more{
+  flex-shrink:0;margin-left:2px;width:22px;height:20px;line-height:16px;
+  text-align:center;font-size:15px;letter-spacing:1px;color:var(--ink-3);
+  border-radius:6px;
 }
-.cmt-acts span{display:flex;align-items:center;gap:4px;padding:1px 0}
-.cmt-acts span:active{color:var(--accent)}
-.cmt-acts .danger{color:var(--accent)}
-.cmt-acts .via{color:var(--gold)}
-/* 操作项小图标（纯 CSS 绘制，避免 emoji 豆腐块） */
-.ai-reply,.ai-del{display:inline-block;width:14px;height:14px;flex-shrink:0;opacity:.7}
-.ai-reply{
-  border:1.5px solid currentColor;border-radius:3px 3px 3px 0;
-  transform:scale(.82);position:relative;
+.cmt-more:active{background:var(--accent-soft);color:var(--accent)}
+.cmt-menu{
+  display:none;position:absolute;right:2px;top:26px;z-index:6;
+  flex-direction:column;min-width:104px;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 6px 22px rgba(80,60,40,.18);padding:4px;
 }
-.ai-del{position:relative}
-.ai-del:before,.ai-del:after{
-  content:"";position:absolute;left:2px;top:6px;width:10px;height:1.5px;background:currentColor;
+.cmt.menu-open{z-index:7}
+.cmt.menu-open .cmt-menu{display:flex}
+.cmt-menu button{
+  text-align:left;font-size:12px;color:var(--ink-2);
+  padding:8px 12px;border-radius:7px;white-space:nowrap;
 }
-.ai-del:before{transform:rotate(45deg)}
-.ai-del:after{transform:rotate(-45deg)}
+.cmt-menu button:active{background:var(--accent-soft);color:var(--accent)}
+.cmt-menu button.danger{color:var(--accent)}
 
 /* ── 筛选 / 手账 ── */
 .filters{display:flex;justify-content:space-between;gap:8px;margin:0 0 10px;flex-wrap:wrap}
