@@ -159,7 +159,6 @@ input,textarea{font:inherit;color:inherit}
   font-size:13px;color:var(--accent);letter-spacing:1px;font-weight:600;
   margin-bottom:8px;opacity:.9;
 }
-.root-card .qt{font-size:20px;letter-spacing:3px;font-weight:600;line-height:1.6}
 .root-card .meta{font-size:11px;color:var(--ink-3);margin-top:8px;line-height:1.6}
 .root-poem{margin-top:12px;text-align:left;border-top:1px dashed var(--line);padding-top:10px}
 .root-poem .l{font-size:13px;line-height:1.9;color:var(--ink-2)}

@@ -596,9 +596,12 @@ function drawTree(tree, viewMode) {
     || root.title
     || '未题';
 
-  // 诗名单独一行展示（引用句已在大字与全诗中标红，这里补上书名号标题）。
+  // 标题区只留诗名：有独立诗名显示《诗名》，否则以首句作标题；点击可看全诗。
+  // 不再重复展示大字引用句——该句已作为全诗首句在下方标红。
   const poemTitle = (rootVerse && rootVerse.title) || root.title || '';
-  const showTitle = poemTitle && poemTitle !== quote;
+  const titleText = poemTitle && poemTitle !== quote
+    ? `《${disp(poemTitle)}》`
+    : disp(quote);
 
   const poemLines = paragraphs.length
     ? paragraphs.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${disp(line)}</div>`).join('')
@@ -618,8 +621,7 @@ function drawTree(tree, viewMode) {
     </div>
 
     <section class="root-card">
-      ${showTitle ? `<div class="poem-title">《${disp(poemTitle)}》</div>` : ''}
-      <div class="qt poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${disp(quote)}</div>
+      <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${titleText}</div>
       <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
       <div class="root-poem">${poemLines}</div>
       <div class="root-meta">${fmtNumber(stats.public_nodes)} 条接力 · ${fmtNumber(stats.participants)} 人参与</div>

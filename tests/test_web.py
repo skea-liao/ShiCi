@@ -91,6 +91,8 @@ def test_web_tree_poem_title_and_comment_style(client):
     """树根显示诗名；接力改为微信视频号评论式扁平列表。"""
     app = client.get("/app/app.js").text
     assert "poem-title" in app            # 树根诗名（《书名号》）
+    assert 'class="poem-title poem-look"' in app  # 标题承载「查看全诗」入口
+    assert 'class="qt poem-look"' not in app      # 标题区不再重复大字引用句
     assert "cmt-avatar" in app            # 评论头像
     assert "cmt-body" in app              # 评论正文容器
     assert "cmt-quote" in app             # 引诗引用块（整块可点看全文）
@@ -100,6 +102,7 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert "cmt-kind" not in app          # 去掉笔记/引诗类型标签
     styles = client.get("/app/styles.css").text
     assert ".poem-title" in styles
+    assert ".root-card .qt" not in styles  # 已清理大字引用句死样式
     assert ".cmt-avatar" in styles
     assert ".cmt-quote" in styles
     assert ".cmt-menu" in styles
