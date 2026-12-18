@@ -365,6 +365,36 @@ input,textarea{font:inherit;color:inherit}
 .sheet .hint{font-size:11px;color:var(--ink-3);margin-bottom:12px;line-height:1.6}
 .sheet .btn{margin-top:8px}
 
+/* ── 诗句「看全文」可点提示 ── */
+.poem-look{cursor:pointer;position:relative}
+.poem-look::after{
+  content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;
+  background-image:linear-gradient(to right,var(--accent) 45%,transparent 0);
+  background-size:6px 1px;opacity:.35;
+}
+.full-hint{
+  display:inline-block;margin-top:5px;font-size:10px;color:var(--accent);
+  letter-spacing:.5px;opacity:.85;
+}
+.lines-group{cursor:pointer}
+.sheet .poem-look::after{display:none}
+
+/* ── 诗文全文弹层 ── */
+.poem-sheet{position:relative}
+.poem-sheet-x{position:absolute;top:14px;right:14px}
+.poem-sheet h3{font-size:19px;letter-spacing:2px;margin-bottom:2px;line-height:1.4;padding-right:28px}
+.poem-sheet .poem-sheet-meta{font-size:11px;color:var(--ink-3);margin-bottom:14px;letter-spacing:1px}
+.poem-sheet-lines{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:14px 14px;max-height:52vh;overflow:auto;
+}
+.poem-sheet-lines .l{font-size:15px;line-height:2;color:var(--ink-2);letter-spacing:.5px}
+.poem-sheet-lines .l.hi{color:var(--accent);font-weight:700}
+.poem-sheet-lines .l.hi::before{content:"「";}
+.poem-sheet-lines .l.hi::after{content:"」";}
+.poem-sheet-acts{display:flex;gap:8px;margin-top:14px}
+.poem-sheet-acts .btn{flex:1;margin-top:0}
+
 /* ── 提示 ── */
 .toast{
   position:fixed;left:50%;top:22%;transform:translate(-50%,-10px);

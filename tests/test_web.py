@@ -59,6 +59,18 @@ def test_web_pwa_assets_served(client):
     assert "apple-mobile-web-app-capable" in shell.text
 
 
+def test_web_poem_fulltext_entry(client):
+    """诗文全文：前端应有全文弹层与全局「看全文」委托，引诗等处接入 data-verse-id。"""
+    app = client.get("/app/app.js")
+    assert app.status_code == 200
+    assert "openPoemSheet" in app.text          # 全文弹层函数
+    assert "data-verse-id" in app.text          # 精确句 id 入口
+    assert "data-verse-q" in app.text           # 文本搜索兜底入口
+    assert "poem-sheet-lines" in app.text       # 全诗排版容器
+    styles = client.get("/app/styles.css")
+    assert ".poem-sheet-lines" in styles.text   # 全文弹层样式
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

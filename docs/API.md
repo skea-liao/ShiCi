@@ -340,9 +340,9 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.11.2",
-  "latest_version": "0.11.2",
-  "releases": [ { "version": "0.11.2", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.12.0",
+  "latest_version": "0.12.0",
+  "releases": [ { "version": "0.12.0", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
 }
 ```
 
@@ -665,6 +665,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ## 9. 变更记录
 
+- `0.12.0`：诗句看全文，接口契约不变——所有展示诗句的位置（引诗节点、树根、诗库卡片、主题/首页树卡片、手账）可点击查看全诗弹层，高亮当前引用句、简繁适配、可「以此句起树」；复用 `GET /verses/{verse_id}` 返回的全诗段落，无新接口。
 - `0.11.2`：完善安装引导与 PWA 完整性，接口契约不变——识别微信/QQ 等内置浏览器并改为「在浏览器中打开」分步引导；新增并注册 `web/sw.js`（网络透传、不缓存）。
 - `0.11.1`：安装提示可关闭，接口契约不变——「添加到桌面」卡片新增关闭按钮，点击后用 `localStorage`(`shici.installDismissed`) 永久记住；安装成功后自动隐藏卡片。
 - `0.11.0`：添加到桌面（PWA），接口契约不变——新增 `web/manifest.webmanifest`（`display: standalone`）、`web/pwa.js` 安装引导、自绘印章式「诗」字图标（多尺寸含 maskable）；Android/Chrome 一键安装，iOS 引导「分享 → 添加到主屏幕」；`index.html` 补 iOS 全屏元信息。

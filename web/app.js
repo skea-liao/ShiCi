@@ -480,7 +480,7 @@ async function loadPublicTrees(rankItems, myEpoch) {
     box.innerHTML = trees.slice(0, 6).map((tree) => {
       const root = tree.root || {};
       return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-        <div class="seed">${disp(root.content || root.title || '未题')}</div>
+        <div class="seed poem-look" title="查看全诗" data-verse-q="${esc(root.content || root.title || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || root.title || '未题')}</div>
         <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
         <div class="prev">来自主题「${esc(tree.themeName || '')}」</div>
       </a>`;
@@ -527,9 +527,9 @@ function themeTreeCard(tree) {
   const root = tree.root || {};
   const weight = Math.round(Math.max(0, Math.min(1, Number(tree.weight) || 0)) * 100);
   return `<a class="poem" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-    <div class="t">${disp(root.title || '未题')}</div>
+    <div class="t poem-look" title="查看全诗" data-verse-q="${esc(root.title || root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.title || '未题')}</div>
     <div class="a">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
-    <div class="l hi">${disp(root.content || '')}</div>
+    <div class="l hi poem-look" title="查看全诗" data-verse-q="${esc(root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || '')}</div>
     <div class="from">
       <span>${fmtNumber(tree.public_nodes)} 条公开回复 · 最近 ${fmtTime(tree.last_active_at)}</span>
       <em>关联度 ${weight}% →</em>
@@ -613,7 +613,7 @@ function drawTree(tree, viewMode) {
     </div>
 
     <section class="root-card">
-      <div class="qt">${disp(quote)}</div>
+      <div class="qt poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${disp(quote)}</div>
       <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}${owner.nickname ? `｜由 ${esc(owner.nickname)} 起` : ''}</div>
       <div class="root-poem">${poemLines}</div>
       <div class="root-meta">${fmtNumber(stats.public_nodes)} 条公开回复 · ${fmtNumber(stats.participants)} 人参与 · 最近 ${shortTime(stats.last_active_at)}</div>
@@ -693,7 +693,7 @@ function leafCard(node, tree, parentId) {
     </div>
     ${node.content ? `<div class="note">${esc(node.content)}</div>` : ''}
     ${showAnchor
-      ? `<div class="qp"><b>${disp(anchor.title || '')}</b>${anchor.author ? ` · ${disp(anchor.author)}` : ''}<br>「${disp(anchor.content)}」</div>`
+      ? `<div class="qp poem-look" title="查看全诗" data-verse-id="${esc(anchor.verse_id || '')}" data-focus="${esc(anchor.content || '')}"><b>${disp(anchor.title || '')}</b>${anchor.author ? ` · ${disp(anchor.author)}` : ''}<br>「${disp(anchor.content)}」<span class="full-hint">看全文 ↗</span></div>`
       : ''}
     ${node.via_hidden ? '<div class="anchor-note">上浮自一条已折叠的回复</div>' : ''}
     ${actions.length ? `<div class="acts">${actions.join('')}</div>` : ''}
@@ -920,7 +920,7 @@ function journalCard(tree, rootVerse) {
     || (stats.public_nodes ? `${fmtNumber(stats.public_nodes)} 条公开回复` : '（只挂了诗，没有额外笔记）');
 
   return `<article class="node">
-    <div class="seed" data-open-tree="${esc(tree.id)}">${disp(seed)}</div>
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(seed)}" data-focus="${esc(seed)}" data-open-tree="${esc(tree.id)}">${disp(seed)}</div>
     <div class="cnt" data-open-tree="${esc(tree.id)}">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力</div>
     <div class="prev" data-open-tree="${esc(tree.id)}">${disp(preview)}</div>
     <div class="journal-foot">
@@ -1199,10 +1199,11 @@ function libraryCard(item, index) {
     paragraphs.length > start + 6 ? '<div class="l" style="color:var(--ink-3)">…</div>' : '',
   ].join('');
 
+  const verseId = esc(item.verse_id || '');
   return `<div class="poem" data-start-verse="${index}">
-    <div class="t">${disp(item.title || '未题')}</div>
+    <div class="t poem-look" title="查看全诗" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}">${disp(item.title || '未题')}</div>
     <div class="a">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}</div>
-    ${clipped}
+    <div class="lines-group" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}" title="查看全诗">${clipped}</div>
     <div class="from"><span>${esc(item.match ? (MATCH_LABEL[item.match] || item.match) : '')}</span><em>以此起树 →</em></div>
   </div>`;
 }
@@ -1623,6 +1624,69 @@ function openSheet(html, { onClose } = {}) {
   return { el: overlay, close, isClosed: () => closed };
 }
 
+/* ---------- 诗文全文查看 ---------- */
+// 任何显示诗句的元素加 data-verse-id（有句 id）或 data-verse-q（仅文本，搜索兜底），
+// 由 document 捕获阶段的全局委托打开全文弹层。focus 用于高亮当前引用的那句。
+async function openPoemSheet({ verseId, q, focus = '' } = {}) {
+  // 关闭按钮在建层时就存在，由 openSheet 内置绑定；内容注入独立容器。
+  const { el, close } = openSheet(`<div class="poem-sheet">
+    <button class="sheet-x poem-sheet-x" data-close title="关闭" aria-label="关闭">×</button>
+    <div class="poem-sheet-content">${loading('读取全诗…')}</div>
+  </div>`);
+  const content = $('.poem-sheet-content', el);
+
+  let verse = null;
+  try {
+    if (verseId) {
+      verse = await api(`/verses/${encodeURIComponent(verseId)}`, { token: '' });
+      verse.paragraphs = (verse.poem && verse.poem.paragraphs) || [verse.content];
+    } else if (q) {
+      const data = await api('/verses/search', {
+        method: 'POST',
+        body: { q, limit: 20, include: 'poem' },
+      });
+      const items = data.items || [];
+      const hit = items.find((it) => it.poem && it.poem.paragraphs && it.poem.paragraphs.length) || items[0];
+      if (!hit) {
+        content.innerHTML = `<div class="empty">没找到这首诗的全文</div>`;
+        return;
+      }
+      verse = { ...hit, paragraphs: (hit.poem && hit.poem.paragraphs) || [hit.content] };
+    }
+  } catch (error) {
+    content.innerHTML = errorView(error.message);
+    return;
+  }
+  if (!verse) {
+    content.innerHTML = `<div class="empty">暂无全文</div>`;
+    return;
+  }
+
+  const focusLine = focus || verse.content || '';
+  const lines = (verse.paragraphs || []).map((line) =>
+    `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${disp(line)}</div>`).join('');
+  const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
+  content.innerHTML = `
+    <h3>${disp(verse.title || '未题')}</h3>
+    <div class="poem-sheet-meta">${disp(meta)}</div>
+    <div class="poem-sheet-lines">${lines}</div>
+    <div class="poem-sheet-acts">
+      <button class="btn" data-poem-start>以此句起树</button>
+      <button class="btn ghost" data-close>关闭</button>
+    </div>`;
+
+  const startBtn = $('[data-poem-start]', el);
+  if (startBtn) {
+    startBtn.onclick = () => {
+      close();
+      openStartTreeSheet(verse);
+    };
+  }
+  // 底部「关闭」是异步注入的，手动补绑（顶部 × 已由 openSheet 绑定）。
+  const closeBtn = $('[data-poem-start] ~ [data-close]', el);
+  if (closeBtn) closeBtn.onclick = close;
+}
+
 function confirmSheet(message, okText = '确定') {
   return new Promise((resolve) => {
     let settled = false;
@@ -1894,6 +1958,18 @@ globalQ.addEventListener('keydown', (event) => {
   if (location.hash.startsWith('#/library') && librarySearch) librarySearch(q);
   else navigate(`/library${q ? `?q=${encodeURIComponent(q)}` : ''}`);
 });
+
+// 捕获阶段拦截「看全文」：优先于卡片自身的起树/进树页点击。
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('[data-verse-id], [data-verse-q]');
+  if (!link) return;
+  const verseId = link.dataset.verseId || '';
+  const q = link.dataset.verseQ || '';
+  if (!verseId && !q) return; // 属性为空时不拦截，保证卡片原有点击正常
+  event.preventDefault();
+  event.stopPropagation();
+  openPoemSheet({ verseId, q, focus: link.dataset.focus || '' });
+}, true);
 
 document.addEventListener('click', (event) => {
   if (event.target.closest('[data-back]')) {
