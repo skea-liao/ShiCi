@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.11.2",
+        "date": "2026-12-18",
+        "title": "完善安装引导与 PWA 完整性",
+        "changes": [
+            "识别微信/QQ/微博/抖音等内置浏览器：安装卡片改为「在浏览器中打开」引导，点开弹出分步说明，不再只给一句无效提示",
+            "新增并注册 Service Worker（web/sw.js），补齐 PWA 完整性信号；采用网络透传不缓存，避免分享码与数据过期问题",
+            "无接口契约改动"
+        ],
+    },
+    {
         "version": "0.11.1",
         "date": "2026-12-18",
         "title": "安装提示可关闭",

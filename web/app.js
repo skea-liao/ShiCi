@@ -2,7 +2,7 @@
 
 import { T2S } from './t2s.js';
 import { normalizeText } from './variants.js';
-import { initPWA, isInstalled, promptInstall } from './pwa.js';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js';
 
 const API = '/api/v1';
 
@@ -1319,12 +1319,17 @@ function openBindSheet(myEpoch) {
 function installEntryCard() {
   if (isInstalled()) return '';
   if (localStorage.getItem('shici.installDismissed') === '1') return '';
+  const inApp = inAppBrowser();
+  const tip = inApp
+    ? '微信/QQ 内无法安装，请先点右上角「···」在浏览器打开'
+    : '全屏使用，像 App 一样，图标更漂亮';
+  const btnText = inApp ? '方法' : '添加';
   return `<div class="panel install-card" style="margin-top:14px">
     <button class="install-close" id="install-close" type="button" title="不再提示" aria-label="不再提示">×</button>
     <div class="install-row">
       <div class="install-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg></div>
-      <div class="install-copy"><b>添加到桌面</b><span>全屏使用，像 App 一样，图标更漂亮</span></div>
-      <button class="btn small" id="install-btn" type="button">添加</button>
+      <div class="install-copy"><b>添加到桌面</b><span>${esc(tip)}</span></div>
+      <button class="btn small" id="install-btn" type="button">${btnText}</button>
     </div>
   </div>`;
 }
@@ -1350,12 +1355,35 @@ function bindInstallCard() {
       toast('已添加到桌面');
     } else if (result === 'ios') {
       showIOSInstallGuide();
+    } else if (result === 'inapp') {
+      showInAppGuide();
     } else if (result === 'dismissed') {
       toast('已取消添加');
     } else {
       toast('请用浏览器菜单中的「添加到主屏幕」');
     }
   };
+}
+
+// 微信 / QQ 等内置浏览器：说明限制，引导先跳到系统浏览器再安装。
+function showInAppGuide() {
+  const kind = inAppBrowser();
+  const name = kind === 'wechat' ? '微信' : kind === 'qq' ? 'QQ' : kind === 'weibo' ? '微博'
+    : kind === 'douyin' ? '抖音' : '当前 App';
+  const sheet = openSheet(`
+    <div class="sheet-head"><b>请先在浏览器中打开</b><button class="sheet-x" data-close>×</button></div>
+    <div class="ios-guide">
+      <p><b>${esc(name)}内置浏览器不支持安装应用</b>，在这里「添加到桌面」只会存成一个网页快捷方式，仍会带浏览器标识。</p>
+      <ol>
+        <li>点右上角 <span class="guide-ico">···</span>（或「分享」）<span class="guide-emoji">⋯</span></li>
+        <li>选择 <b>「在浏览器中打开」</b>（iPhone 选「在 Safari 中打开」）</li>
+        <li>在浏览器里再点「添加到桌面 / 安装应用」即可全屏使用</li>
+      </ol>
+      <p class="guide-tip">装好后桌面图标就是这本「诗」字印章，不带任何浏览器标识。</p>
+      <button class="btn" data-close style="width:100%;margin-top:6px">知道了</button>
+    </div>
+  `);
+  return sheet;
 }
 
 function showIOSInstallGuide() {

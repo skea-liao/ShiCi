@@ -42,6 +42,12 @@ def test_web_pwa_assets_served(client):
     assert pwa.status_code == 200
     assert "afterinstallprompt" not in pwa.text  # 防呆：事件名拼写应正确
     assert "beforeinstallprompt" in pwa.text
+    assert "inAppBrowser" in pwa.text
+
+    sw = client.get("/app/sw.js")
+    assert sw.status_code == 200
+    assert "serviceWorker" not in sw.text or "fetch" in sw.text
+    assert "addEventListener('fetch'" in sw.text
 
     for icon in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
         img = client.get(f"/app/icons/{icon}")
