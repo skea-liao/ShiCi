@@ -169,7 +169,7 @@ curl http://127.0.0.1:8000/api/v1/health
 
 数据来源：两个导入脚本在缓存缺失时会自动稀疏克隆（chinese-poetry → `~/.cache/shici/chinese-poetry`；Werneror → `~/.cache/shici/werneror-poetry`），需联网。合并后约 10.7 万首 / 74.7 万句，库约 362MB。数据源缓存和 `data/poetry.db` 都不随仓库走。**不要在换环境后直接重建空库——先尝试从线上旧实例迁移账号数据（见下节），或用备份恢复。** 自定义加诗、更多数据源、备份恢复详见 `docs/POETRY_SOURCES.md`；定期备份用 `scripts/backup_db.py`。
 
-**线上应用**（已发布，手机可访问）：`https://aab6ddba912d968cf.app.workbuddy.host/?sharecode=2TWZZ23C4K`（2026-12-18 迁移后重新发布）。历史链接 `a6feea180d4ebfbfa.../EVLY7U5KY2` 是旧沙箱实例，仍在线但数据停留在 v0.8.0 时代，勿用。
+**线上应用**（已发布，手机可访问）：`https://a2f64ff3343264f1a.app.workbuddy.host/?sharecode=JV4CB4CAZP`（2026-12-18 v0.10.1 修复上线后重新发布，含用字规范化 + 账号/两棵树完整迁移）。历史链接 `aab6ddba912d968cf.../2TWZZ23C4K` 是上一沙箱实例，仍在线但停留在 v0.10.0（异体字未修复），勿用；更早的 `a6feea180d4ebfbfa.../EVLY7U5KY2` 停留在 v0.8.0 时代，亦勿用。
 
 发布走 `sites` skill 的 `publish.js`，用 `--start-cmd` 显式读 `$PORT`、绑定 `0.0.0.0`、`DEV_AUTH=1`、`SHICI_DB` 指向含数据的库；发布前务必停掉同端口的手动 uvicorn，否则发布实例端口冲突。
 
@@ -188,7 +188,9 @@ curl http://127.0.0.1:8000/api/v1/health
 5. 写回新库：**保留原 user_id / tree_id / node_id / created_at**；账号密码用 `server.accounts.hash_password(明文)` 重新生成 salt+hash（API 拿不到原哈希，只能靠用户提供的明文重建，验证逻辑一致）。表结构：`user(id,nickname,created_at,phone,password_hash,password_salt)`、`tree(id,owner_id,root_verse_id,visibility,created_at,updated_at)`、`node(id,tree_id,parent_id,author_id,anchor_verse_id,type,content,status,client_token,created_at)`。按 depth 升序插入保证父节点先落库。
 6. 本地起服务用账号密码登录 + `me/trees` + 树详情验证，再重新 `publish.js` 发布（含新库），最后用线上链接再验一遍。
 
-本次已迁移账号「鲁镇老廖」（`usr_01MA1RDTQ6JDW7JAQ9PJP02DG6`，手机号 18682292462），1 棵公共树 `tre_01MA1RE9BSRCJ57J6MS0M1D5SB`（岑参《白雪歌送武判官归京》起头，3 个接力节点），线上验证通过。迁移用的临时脚本和导出 JSON 用完即删，不入库。注意：排查时在**旧实例**注册过一个探针账号 `13900001234`，与新库无关。
+历史迁移记录：账号「鲁镇老廖」（`usr_01MA1RDTQ6JDW7JAQ9PJP02DG6`，手机号 18682292462），1 棵公共树 `tre_01MA1RE9BSRCJ57J6MS0M1D5SB`（岑参《白雪歌送武判官归京》起头）。
+
+2026-12-18 v0.10.1 上线时的第二次迁移：从上一实例导出同一账号，现有 **2 棵公共树、5 个节点**——新增 `tre_01MA3H2JNFD88TDWKKT9FSZHV2`（杜甫《石壕吏》起头，1 个节点；即用户反馈异体字问题的那棵），原白雪歌树 4 个节点（含锚点 `00f4e45f4492e317`《沁园春·雪》，需先补导 werneror 近现代源才存在）。迁移流程同上，密码明文由用户提供、经 `hash_password()` 重建，落库后线上登录/树详情验证通过。迁移用的临时脚本（内联）和导出 JSON 用完即删，不入库。注意：排查时在**旧实例**注册过一个探针账号 `13900001234`，与新库无关。
 
 ## 已知问题 / 待改进
 
