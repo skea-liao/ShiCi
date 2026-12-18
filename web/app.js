@@ -1,6 +1,7 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
 import { T2S } from './t2s.js';
+import { normalizeText } from './variants.js';
 
 const API = '/api/v1';
 
@@ -25,9 +26,9 @@ function toSimple(text) {
   return out;
 }
 
-// 按用户偏好输出展示文本：简体模式下转简，繁体模式原样。
+// 按用户偏好输出展示文本：先规范化异体字/异文，简体模式再转简，繁体模式原样。
 function dispText(value) {
-  const s = String(value == null ? '' : value);
+  const s = normalizeText(value);
   return session.script === 'simplified' ? toSimple(s) : s;
 }
 

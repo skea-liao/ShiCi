@@ -340,9 +340,9 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.10.0",
-  "latest_version": "0.10.0",
-  "releases": [ { "version": "0.10.0", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.10.1",
+  "latest_version": "0.10.1",
+  "releases": [ { "version": "0.10.1", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
 }
 ```
 
@@ -665,6 +665,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ## 9. 变更记录
 
+- `0.10.1`：诗词用字规范化，接口契约不变——新增 `web/variants.js`，在展示层（简繁转换之前）按异体字与通行本异文规范化文本（如「邨→村」「帬→裙」「附书致→附书至」），不改数据库文本与检索。
 - `0.2.0`：首版接口契约，覆盖检索、建树、接力、手账、主题、日榜。
 - `0.5.0`：只读补齐——`GET /verses/{id}`、`GET /poems/{id}`、`POST /trees/suggestions`、`GET /me/trees`（游标分页）。
 - `0.6.0`：主题与日榜——新增 `theme` / `theme_tree` / `daily_rank` 表（启动自动建表）、离线结算脚本 `scripts/settle_daily.py`、`GET /themes`、`GET /themes/{id}`、`GET /rank/daily`；`health.settled_date` 返回最近结算日。

@@ -20,6 +20,12 @@ def test_web_shell_and_assets_served(client):
     assert "javascript" in script.headers["content-type"]
     assert "/api/v1" in script.text
 
+    variants = client.get("/app/variants.js")
+    assert variants.status_code == 200
+    assert "normalizeText" in variants.text
+    assert "邨" in variants.text
+    assert "帬" in variants.text
+
     styles = client.get("/app/styles.css")
     assert styles.status_code == 200
     assert "text/css" in styles.headers["content-type"]
