@@ -45,11 +45,11 @@ input,textarea{font:inherit;color:inherit}
 .script-chip:active{background:var(--accent-soft)}
 .script-chip.traditional{color:var(--accent);border-color:var(--accent)}
 .user-chip{
-  flex-shrink:0;font-size:11px;color:var(--accent);
-  background:var(--accent-soft);border-radius:20px;padding:5px 11px;
-  max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  flex-shrink:0;width:30px;height:30px;color:var(--accent);
+  background:var(--accent-soft);border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
 }
-.user-chip:empty{display:none}
+.user-chip svg{width:17px;height:17px}
 .search{
   margin-top:10px;display:flex;align-items:center;gap:8px;
   background:var(--card);border:1px solid var(--line);border-radius:20px;
@@ -244,14 +244,6 @@ input,textarea{font:inherit;color:inherit}
 }
 .chip-btn{font-size:11px;color:var(--ink-3);padding:5px 9px;border-radius:16px;white-space:nowrap}
 .chip-btn.on{background:var(--accent-soft);color:var(--accent);font-weight:500}
-.journal-foot{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);
-}
-.vis-toggle{display:flex;gap:2px}
-.vis-toggle .chip-btn{padding:3px 8px}
-.open-link{font-size:11px;color:var(--accent);white-space:nowrap}
-
 /* ── 表单 ── */
 .panel{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -370,6 +362,17 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .me-logout:active{background:var(--accent-soft)}
 .me-account{text-align:center;padding:8px 0 2px;color:var(--ink-2);font-size:13px}
+
+/* 树的公开/私密管理浮层 */
+.vis-list{margin-top:10px}
+.vis-row{
+  display:flex;align-items:center;gap:10px;justify-content:space-between;
+  padding:10px 2px;border-bottom:1px solid var(--line);
+}
+.vis-row:last-child{border-bottom:none}
+.vis-name{flex:1;min-width:0;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vis-toggle{display:flex;gap:2px;background:var(--paper);border-radius:16px;padding:2px;flex-shrink:0}
+.vis-toggle .chip-btn{padding:4px 10px;font-size:11px}
 .me-account b{display:block;font-size:16px;color:var(--ink)}
 
 /* ── 空态 / 载入 ── */
@@ -392,11 +395,6 @@ a.me-item:active{background:var(--accent-soft)}
   letter-spacing:1px;transition:.2s;
 }
 .seg.on{background:var(--card);color:var(--accent);font-weight:600;box-shadow:var(--shadow)}
-.demo-hint{
-  font-size:10.5px;color:var(--ink-3);letter-spacing:.5px;
-  padding:6px 2px 2px;
-}
-
 /* ── 手账快捷起树入口 ── */
 .new-tree-entry{
   display:flex;align-items:center;gap:8px;margin:2px 0 6px;padding:12px 14px;

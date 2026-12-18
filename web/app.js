@@ -238,8 +238,10 @@ function toast(message) {
 }
 
 function syncHeader() {
-  const name = session.user ? session.user.nickname : '登录';
-  userChip.textContent = name;
+  // 顶栏账号入口用图标，不显示昵称文案（昵称只在「我的」页展示）。
+  const label = session.user ? `账号：${session.user.nickname}` : '登录';
+  userChip.setAttribute('aria-label', label);
+  userChip.setAttribute('title', label);
   userChip.href = '#/me';
 }
 
@@ -381,9 +383,9 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="sec-title"><span>今日热门脉络</span><em>按互动热度刷新</em></div>
+    <div class="sec-title"><span>今日热门脉络</span></div>
     <div id="theme-list">${loading('读取榜单…')}</div>
-    <div class="sec-title"><span>正在生长的公共树</span><em>多人接力</em></div>
+    <div class="sec-title"><span>正在生长的公共树</span></div>
     <div id="public-list">${loading('读取公共树…')}</div>`;
 
   try {
@@ -416,8 +418,7 @@ async function renderDiscover(myEpoch) {
 }
 
 function demoThemeRows() {
-  return `<div class="demo-hint">示例内容 · 结算后自动替换为今日榜单</div>`
-    + DEMO_HOME.rank.map((item, index) => `<a class="theme${index < 3 ? ' top' : ''}" href="#/library">
+  return DEMO_HOME.rank.map((item, index) => `<a class="theme${index < 3 ? ' top' : ''}" href="#/library">
       <div class="rk">${item.rank}</div>
       <div class="info">
         <b>${esc(item.theme.name)}</b>
@@ -430,8 +431,7 @@ function demoThemeRows() {
 function renderDemoPublicTrees() {
   const box = $('#public-list');
   if (!box) return;
-  box.innerHTML = `<div class="demo-hint">示例内容 · 起一棵树后显示真实公共树</div>`
-    + DEMO_HOME.trees.map((tree) => `<a class="node" href="#/library">
+  box.innerHTML = DEMO_HOME.trees.map((tree) => `<a class="node" href="#/library">
       <div class="seed">${disp(tree.content)}</div>
       <div class="cnt">${disp(tree.title)} · ${disp(tree.author)}｜${fmtNumber(tree.public_nodes)} 条接力</div>
       <div class="prev">来自主题「${esc(tree.themeName)}」</div>
@@ -510,8 +510,7 @@ async function renderTheme(themeId, myEpoch) {
     const trees = theme.trees || [];
     viewEl.innerHTML = `<section class="page">
       <div class="back-row">
-        <button class="back" data-back>← 返回灵感</button>
-        <span class="kicker">THEME</span>
+        <button class="back" data-back>← 返回</button>
       </div>
       <div class="theme-head">
         <div class="kicker">${esc(theme.date || '')}</div>
@@ -520,7 +519,7 @@ async function renderTheme(themeId, myEpoch) {
           ${(theme.imagery_tags || []).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}
         </div>
       </div>
-      <div class="sec-title"><span>参与主题的树</span><em>${trees.length} 棵 · 按关联度</em></div>
+      <div class="sec-title"><span>参与主题的树</span></div>
       ${trees.length
         ? trees.map(themeTreeCard).join('')
         : emptyState({ title: '还没有树', text: '这个主题下暂时没有公开回复。', cta: '去起一棵', href: '#/library' })}
@@ -533,14 +532,12 @@ async function renderTheme(themeId, myEpoch) {
 
 function themeTreeCard(tree) {
   const root = tree.root || {};
-  const weight = Math.round(Math.max(0, Math.min(1, Number(tree.weight) || 0)) * 100);
   return `<a class="poem" href="#/tree/${encodeURIComponent(tree.tree_id)}">
     <div class="t poem-look" title="查看全诗" data-verse-q="${esc(root.title || root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.title || '未题')}</div>
     <div class="a">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
     <div class="l hi poem-look" title="查看全诗" data-verse-q="${esc(root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || '')}</div>
     <div class="from">
-      <span>${fmtNumber(tree.public_nodes)} 条公开回复 · 最近 ${fmtTime(tree.last_active_at)}</span>
-      <em>关联度 ${weight}% →</em>
+      <span>${fmtNumber(tree.public_nodes)} 条接力 · 最近 ${fmtTime(tree.last_active_at)}</span>
     </div>
   </a>`;
 }
@@ -612,24 +609,20 @@ function drawTree(tree, viewMode) {
     ? `<a class="mini" href="#/tree/${encodeURIComponent(tree.id)}${otherView}">${viewMode === 'owner' ? '公共视图' : '树主视图'}</a>`
     : '';
 
-  const visibilityBtn = isOwner
-    ? `<button class="mini${tree.visibility === 'private' ? ' on' : ''}" data-toggle-vis>${tree.visibility === 'private' ? '私密' : '公开'}</button>`
-    : '';
-
   const branches = buildBranches(nodes, tree);
 
   viewEl.innerHTML = `<section class="page tree-page">
     <div class="tree-head">
       <button class="back" data-back>← 返回</button>
-      <div class="tree-actions">${viewLink}${visibilityBtn}</div>
+      <div class="tree-actions">${viewLink}</div>
     </div>
 
     <section class="root-card">
       ${showTitle ? `<div class="poem-title">《${disp(poemTitle)}》</div>` : ''}
       <div class="qt poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${disp(quote)}</div>
-      <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}${owner.nickname ? `｜由 ${esc(owner.nickname)} 起` : ''}</div>
+      <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
       <div class="root-poem">${poemLines}</div>
-      <div class="root-meta">${fmtNumber(stats.public_nodes)} 条公开回复 · ${fmtNumber(stats.participants)} 人参与 · 最近 ${shortTime(stats.last_active_at)}</div>
+      <div class="root-meta">${fmtNumber(stats.public_nodes)} 条接力 · ${fmtNumber(stats.participants)} 人参与</div>
       ${canReply
         ? '<button class="expand" data-act="reply-root">＋ 在这个节点下接着写</button>'
         : session.token
@@ -725,21 +718,6 @@ function leafCard(node, tree, parentId) {
 
 function bindTreeActions(tree, viewMode) {
   viewEl.onclick = async (event) => {
-    if (event.target.closest('[data-toggle-vis]')) {
-      const target = tree.visibility === 'private' ? 'public' : 'private';
-      try {
-        await api(`/trees/${encodeURIComponent(tree.id)}`, {
-          method: 'PATCH',
-          body: { visibility: target },
-        });
-        toast(target === 'private' ? '已转为私密' : '已转为公开');
-        refreshCurrent();
-      } catch (error) {
-        toast(error.message);
-      }
-      return;
-    }
-
     const btn = event.target.closest('[data-act]');
     if (!btn) return;
 
@@ -808,7 +786,7 @@ async function renderJournal(myEpoch) {
   }
 
   host.innerHTML = `
-    <div class="sec-title"><span>我的诗词手账</span><em>${esc(session.user ? session.user.nickname : '')}</em></div>
+    <div class="sec-title"><span>我的诗词手账</span></div>
     <a class="new-tree-entry" href="#/library"><span>＋</span> 起一棵新树 · 从一句诗开始</a>
     <div class="filters">
       <div class="filter-group" data-sort>
@@ -911,24 +889,6 @@ async function renderJournal(myEpoch) {
       return;
     }
 
-    const visWrap = event.target.closest('[data-journal-vis]');
-    if (visWrap) {
-      const visBtn = event.target.closest('[data-vis-val]');
-      if (!visBtn) return;
-      const target = visBtn.dataset.visVal;
-      try {
-        await api(`/trees/${encodeURIComponent(visWrap.dataset.journalVis)}`, {
-          method: 'PATCH',
-          body: { visibility: target },
-        });
-        toast(target === 'private' ? '已转为私密' : '已转为公开');
-        load(true);
-      } catch (error) {
-        toast(error.message);
-      }
-      return;
-    }
-
     const openBtn = event.target.closest('[data-open-tree]');
     if (openBtn) {
       navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=owner`);
@@ -942,25 +902,16 @@ function journalCard(tree, rootVerse) {
   const root = tree.root || {};
   const stats = tree.stats || {};
   const lines = Array.isArray(root.paragraphs) ? root.paragraphs : [];
-  const canSwitch = Boolean(tree.permissions && tree.permissions.can_set_visibility);
-  const privateTree = tree.visibility === 'private';
-  const disabled = canSwitch ? '' : 'disabled';
   const seed = (rootVerse && rootVerse.content) || lines[0] || root.title || '未题';
   const rest = lines.filter((line) => !sameLine(line, seed));
   const preview = rest.slice(0, 2).join('　')
-    || (stats.public_nodes ? `${fmtNumber(stats.public_nodes)} 条公开回复` : '（只挂了诗，没有额外笔记）');
+    || (stats.public_nodes ? `${fmtNumber(stats.public_nodes)} 条接力` : '');
+  const privateTree = tree.visibility === 'private';
 
-  return `<article class="node">
-    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(seed)}" data-focus="${esc(seed)}" data-open-tree="${esc(tree.id)}">${disp(seed)}</div>
-    <div class="cnt" data-open-tree="${esc(tree.id)}">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力</div>
-    <div class="prev" data-open-tree="${esc(tree.id)}">${disp(preview)}</div>
-    <div class="journal-foot">
-      <div class="vis-toggle" data-journal-vis="${esc(tree.id)}">
-        <button class="chip-btn ${privateTree ? '' : 'on'}" data-vis-val="public" ${disabled}>公开</button>
-        <button class="chip-btn ${privateTree ? 'on' : ''}" data-vis-val="private" ${disabled}>私密</button>
-      </div>
-      <span class="open-link" data-open-tree="${esc(tree.id)}">进入树页 →</span>
-    </div>
+  return `<article class="node" data-open-tree="${esc(tree.id)}">
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(seed)}" data-focus="${esc(seed)}">${disp(seed)}</div>
+    <div class="cnt">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力${privateTree ? ' · 私密' : ''}</div>
+    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
   </article>`;
 }
 
@@ -976,11 +927,10 @@ async function renderNew(myEpoch) {
   }
 
   viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>起个新节点</span><em>必须挂一句诗</em></div>
+    <div class="sec-title"><span>起个新节点</span></div>
     <section class="panel">
       <div class="field">
-        <label>此刻想到什么？</label>
-        <textarea id="seed-text" maxlength="200" placeholder="例如：今晚月亮很亮，想起家里"></textarea>
+        <textarea id="seed-text" maxlength="200" placeholder="此刻想到什么，例如：今晚月亮很亮，想起家里"></textarea>
       </div>
       <button class="btn" id="ask-suggestions">推荐诗句</button>
       <div id="suggest-area"></div>
@@ -988,7 +938,7 @@ async function renderNew(myEpoch) {
     <div id="create-area"></div>
   </section>`;
 
-  const state = { selected: null, results: [], visibility: 'public' };
+  const state = { selected: null, results: [] };
 
   viewEl.onclick = async (event) => {
     if (event.target.closest('#ask-suggestions')) {
@@ -1031,15 +981,6 @@ async function renderNew(myEpoch) {
       return;
     }
 
-    const visBtn = event.target.closest('[data-new-vis] [data-vis-val]');
-    if (visBtn) {
-      state.visibility = visBtn.dataset.visVal;
-      $$('[data-new-vis] [data-vis-val]', viewEl).forEach((el) => {
-        el.classList.toggle('on', el === visBtn);
-      });
-      return;
-    }
-
     if (event.target.closest('#create-tree')) {
       if (!state.selected) {
         toast('请先选定一句诗');
@@ -1051,7 +992,7 @@ async function renderNew(myEpoch) {
       try {
         const tree = await api('/trees', {
           method: 'POST',
-          body: { root_verse_id: state.selected.verse_id, visibility: state.visibility },
+          body: { root_verse_id: state.selected.verse_id, visibility: 'public' },
         });
         toast('树已种下');
         navigate(`/tree/${encodeURIComponent(tree.id)}?view=owner`);
@@ -1079,15 +1020,7 @@ function renderSuggestions(data, state) {
   ${terms.length ? `<div class="hot-searches">${terms.map((term) => `<span class="tag">${esc(term)}</span>`).join('')}</div>` : ''}`;
 
   createArea.innerHTML = `<section class="panel" style="margin-top:16px">
-    <div class="field">
-      <label>初始可见性</label>
-      <div class="filter-group" data-new-vis>
-        <button class="chip-btn ${state.visibility === 'public' ? 'on' : ''}" data-vis-val="public">公开</button>
-        <button class="chip-btn ${state.visibility === 'private' ? 'on' : ''}" data-vis-val="private">私密</button>
-      </div>
-    </div>
     <button class="btn" id="create-tree" disabled>以此起树</button>
-    <div class="anchor-note">选定上方任意一句后即可建树。私密树只隐藏你自己的节点，他人接力仍公开。</div>
   </section>`;
 }
 
@@ -1095,16 +1028,15 @@ function renderSuggestions(data, state) {
 
 async function renderLibrary(q, myEpoch, focusIdea = false) {
   viewEl.innerHTML = `<section class="page">
-    <div class="seg-title"><span>诗库 · 起树</span><em>找一句诗，长一棵树</em></div>
+    <div class="seg-title"><span>诗库 · 起树</span></div>
     <section class="panel idea-panel">
       <div class="field">
-        <label>或者，写下此刻的想法</label>
-        <textarea id="seed-text" maxlength="200" placeholder="例如：今晚月亮很亮，想起家里"></textarea>
+        <textarea id="seed-text" maxlength="200" placeholder="写下此刻的想法，据此推荐诗句…"></textarea>
       </div>
       <button class="btn" id="ask-suggestions">据此推荐诗句</button>
       <div id="terms-area"></div>
     </section>
-    <div class="sec-title"><span>检索结果</span><em id="lib-count">${q ? '检索中…' : '输入关键词'}</em></div>
+    <div class="sec-title"><span>检索结果</span><em id="lib-count">${q ? '检索中…' : ''}</em></div>
     <div id="lib-body"></div>
   </section>`;
 
@@ -1132,7 +1064,7 @@ async function renderLibrary(q, myEpoch, focusIdea = false) {
   async function doSearch(keyword) {
     const query = String(keyword || '').trim();
     if (!query) {
-      count.textContent = '输入关键词';
+      count.textContent = '';
       body.innerHTML = `<div class="empty">输入诗句、诗名或作者开始检索，或在上方写下想法</div>
         <div class="hot-searches">
           ${['月', '春风', '故乡', '酒', '相思', '江南'].map((word) => `<button data-hot-q="${word}">${word}</button>`).join('')}
@@ -1235,7 +1167,7 @@ function libraryCard(item, index) {
     <div class="t poem-look" title="查看全诗" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}">${disp(item.title || '未题')}</div>
     <div class="a">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}</div>
     <div class="lines-group" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}" title="查看全诗">${clipped}</div>
-    <div class="from"><span>${esc(item.match ? (MATCH_LABEL[item.match] || item.match) : '')}</span><em>以此起树 →</em></div>
+    <div class="from"><span>${esc(item.match ? (MATCH_LABEL[item.match] || item.match) : '')}</span></div>
   </div>`;
 }
 
@@ -1247,6 +1179,7 @@ const ME_ICONS = {
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z"></path><path d="M8 7h8M8 11h6"></path></svg>',
   discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"></path></svg>',
   version: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
+  visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="2.6"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
 };
 const ICON_VERSION = ME_ICONS.version;
@@ -1312,6 +1245,14 @@ async function renderMe(myEpoch) {
       ${row(ME_ICONS.version, '版本记录', '更新历史', '#/changelog')}
     </div>
 
+    <div class="me-group">
+      <div class="me-item me-item-link" id="vis-manage-entry">
+        <span class="me-ico">${ME_ICONS.visibility}</span>
+        <span class="me-label">树的公开 / 私密</span>
+        <span class="me-arrow">›</span>
+      </div>
+    </div>
+
     <div class="me-group">${installEntryCard()}</div>
 
     <div class="me-group">
@@ -1328,6 +1269,9 @@ async function renderMe(myEpoch) {
     if (!bound) openBindSheet(myEpoch);
     else openAccountSheet(account, myEpoch);
   };
+
+  const visEntry = $('#vis-manage-entry');
+  if (visEntry) visEntry.onclick = () => openVisibilitySheet(myEpoch);
 
   $('#logout').onclick = () => {
     clearSession();
@@ -1357,6 +1301,53 @@ function openAccountSheet(account, myEpoch) {
     clearSession();
     toast('已退出');
     navigate('/');
+  };
+}
+
+// 树的公开/私密集中管理：从「我的」进入，列出自己的树逐棵切换。
+async function openVisibilitySheet(myEpoch) {
+  const { el } = openSheet(`<div class="sheet-head"><b>树的公开 / 私密</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="vis-list">${loading('读取我的树…')}</div>`);
+  const list = $('.vis-list', el);
+  try {
+    const data = await api('/me/trees?limit=100&sort=active');
+    if (epoch !== myEpoch || !list) return;
+    const items = data.items || [];
+    if (!items.length) {
+      list.innerHTML = emptyState({ title: '还没有树', text: '去诗库，从一句诗开始。', cta: '去诗库起树', href: '#/library' });
+      return;
+    }
+    list.innerHTML = items.map((tree) => {
+      const root = tree.root || {};
+      const title = root.title || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '未题';
+      const can = Boolean(tree.permissions && tree.permissions.can_set_visibility);
+      const isPrivate = tree.visibility === 'private';
+      return `<div class="vis-row" data-vis-tree="${esc(tree.id)}">
+        <div class="vis-name">${disp(title)}</div>
+        <div class="vis-toggle" data-vis-wrap="${esc(tree.id)}">
+          <button class="chip-btn ${isPrivate ? '' : 'on'}" data-vis-val="public" ${can ? '' : 'disabled'}>公开</button>
+          <button class="chip-btn ${isPrivate ? 'on' : ''}" data-vis-val="private" ${can ? '' : 'disabled'}>私密</button>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (error) {
+    if (list && epoch === myEpoch) list.innerHTML = errorView(error.message);
+  }
+
+  list.onclick = async (event) => {
+    const wrap = event.target.closest('[data-vis-wrap]');
+    const btn = event.target.closest('[data-vis-val]');
+    if (!wrap || !btn || btn.disabled) return;
+    const target = btn.dataset.visVal;
+    try {
+      await api(`/trees/${encodeURIComponent(wrap.dataset.visWrap)}`, {
+        method: 'PATCH', body: { visibility: target },
+      });
+      $$('[data-vis-val]', wrap).forEach((b) => b.classList.toggle('on', b === btn));
+      toast(target === 'private' ? '已转为私密' : '已转为公开');
+    } catch (error) {
+      toast(error.message);
+    }
   };
 }
 
@@ -1535,7 +1526,7 @@ async function fillHealth(myEpoch) {
 
 async function renderChangelog(myEpoch) {
   viewEl.innerHTML = `<section class="page">
-    <div class="sec-title"><span>版本记录</span><em>每批改动</em></div>
+    <div class="sec-title"><span>版本记录</span></div>
     <div id="changelog-list">${loading('读取版本记录…')}</div>
     <button class="btn ghost" id="changelog-check" style="margin-top:14px">检查更新</button>
     <div class="anchor-note" id="changelog-note" style="text-align:center"></div>
@@ -1952,30 +1943,13 @@ function openStartTreeSheet(item) {
     return;
   }
 
-  const st = { visibility: 'public', busy: false };
+  const st = { busy: false };
 
-  const { el, close } = openSheet(`<h3>以这句起一棵树？</h3>
+  const { el, close } = openSheet(`<div class="sheet-head"><b>以此句起树</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="picked-poem">「${disp(item.content)}」
       <div class="by">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}《${disp(item.title)}》</div>
     </div>
-    <div class="field">
-      <label>初始可见性</label>
-      <div class="filter-group" data-start-vis>
-        <button class="chip-btn on" data-vis-val="public">公开</button>
-        <button class="chip-btn" data-vis-val="private">私密</button>
-      </div>
-    </div>
-    <button class="btn" data-create>以此起树</button>
-    <button class="btn ghost" data-close>再想想</button>`);
-
-  $$('[data-start-vis] [data-vis-val]', el).forEach((btn) => {
-    btn.onclick = () => {
-      st.visibility = btn.dataset.visVal;
-      $$('[data-start-vis] [data-vis-val]', el).forEach((item) => {
-        item.classList.toggle('on', item === btn);
-      });
-    };
-  });
+    <button class="btn" data-create>以此起树</button>`);
 
   $('[data-create]', el).onclick = async () => {
     if (st.busy) return;
@@ -1986,7 +1960,7 @@ function openStartTreeSheet(item) {
     try {
       const tree = await api('/trees', {
         method: 'POST',
-        body: { root_verse_id: item.verse_id, visibility: st.visibility },
+        body: { root_verse_id: item.verse_id, visibility: 'public' },
       });
       close();
       toast('树已种下');

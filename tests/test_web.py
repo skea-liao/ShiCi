@@ -131,6 +131,25 @@ def test_web_header_only_title_and_compact_comments(client):
     assert "margin-left:14px;padding-left:8px" in styles  # 缩进收紧
 
 
+def test_web_redundant_hints_removed(client):
+    """全站去冗余：顶栏昵称改图标、公开私密集中到我的、手账/各页提示清理。"""
+    app = client.get("/app/app.js").text
+    html = client.get("/app/").text
+    styles = client.get("/app/styles.css").text
+    # 顶栏只留账号图标，不再把昵称写进文字节点
+    assert 'id="user-chip"' in html and "登录</a>" not in html
+    assert "userChip.setAttribute('title', label)" in app
+    # 公开/私密集中管理入口 + 浮层
+    assert "vis-manage-entry" in app
+    assert "openVisibilitySheet" in app
+    # 手账卡片不再有逐卡的公开/私密切换与进入树页提示
+    assert "data-journal-vis" not in app
+    assert "进入树页" not in app
+    # 起树弹层默认公开，不再逐次选择可见性
+    assert "data-start-vis" not in app and "data-new-vis" not in app
+    assert ".vis-row" in styles
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404
