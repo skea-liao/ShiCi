@@ -419,6 +419,38 @@ input,textarea{font:inherit;color:inherit}
 .sheet-head b{font-size:16px}
 .sheet-x{font-size:22px;color:var(--ink-3);line-height:1;padding:0 4px}
 
+/* ── 添加到桌面（PWA） ── */
+.install-card{
+  background:linear-gradient(135deg,#fffdf8,#f6ebe2);
+  border-color:#e8d2c4;
+}
+.install-row{display:flex;align-items:center;gap:12px}
+.install-ico{
+  width:44px;height:44px;flex-shrink:0;border-radius:12px;
+  background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 10px rgba(168,80,58,.25);
+}
+.install-ico svg{width:24px;height:24px}
+.install-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.install-copy b{font-size:14px;letter-spacing:.5px}
+.install-copy span{font-size:11px;color:var(--ink-3);line-height:1.4}
+.install-row .btn{width:auto;flex-shrink:0;padding:8px 16px;min-width:56px}
+
+.ios-guide{padding:4px 2px 2px;color:var(--ink-2)}
+.ios-guide p{font-size:13px;line-height:1.7;margin:6px 0}
+.ios-guide ol{margin:10px 0 12px;padding-left:22px}
+.ios-guide li{font-size:13px;line-height:1.9;margin:4px 0}
+.ios-guide b{color:var(--accent)}
+.guide-ico{
+  display:inline-block;background:var(--accent-soft);color:var(--accent);
+  border-radius:6px;padding:0 6px;font-size:12px;
+}
+.guide-emoji{font-size:14px}
+.guide-tip{
+  background:var(--accent-soft);border-radius:10px;padding:9px 12px;
+  font-size:12px !important;color:var(--accent) !important;
+}
+
 @media(prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }

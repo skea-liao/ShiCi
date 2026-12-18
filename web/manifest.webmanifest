@@ -1,0 +1,33 @@
+{
+  "name": "诗词互联",
+  "short_name": "诗词互联",
+  "description": "顺着一句诗，长出一片林",
+  "lang": "zh-CN",
+  "start_url": "/app/?sharecode=JV4CB4CAZP",
+  "scope": "/app/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#f7f3ec",
+  "theme_color": "#a8503a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

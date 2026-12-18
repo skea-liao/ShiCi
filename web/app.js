@@ -2,6 +2,7 @@
 
 import { T2S } from './t2s.js';
 import { normalizeText } from './variants.js';
+import { initPWA, isInstalled, canPromptInstall, promptInstall, isIOS } from './pwa.js';
 
 const API = '/api/v1';
 
@@ -1217,9 +1218,11 @@ async function renderMe(myEpoch) {
         <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
       </div>
       <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
+      ${installEntryCard()}
     </section>`;
     bindLoginForm(() => route());
     fillHealth(myEpoch);
+    bindInstallCard();
     return;
   }
 
@@ -1256,6 +1259,7 @@ async function renderMe(myEpoch) {
       <a class="stat-line" href="#/"><span>今日发现</span><span>看看别人在聊什么 →</span></a>
       <a class="stat-line" href="#/changelog"><span>版本记录</span><span>查看更新历史 →</span></a>
     </div>
+    ${installEntryCard()}
     <div class="panel" id="update-card" style="margin-top:14px">${loading('检查版本更新…')}</div>
     <div class="panel" id="health-card" style="margin-top:14px">${loading('读取服务状态…')}</div>
     <button class="btn ghost" id="logout" style="margin-top:14px">退出登录</button>
@@ -1273,6 +1277,7 @@ async function renderMe(myEpoch) {
 
   checkForUpdate(myEpoch);
   fillHealth(myEpoch);
+  bindInstallCard();
 }
 
 function openBindSheet(myEpoch) {
@@ -1306,6 +1311,56 @@ function openBindSheet(myEpoch) {
       submit.disabled = false;
     }
   };
+}
+
+/* ---------- 添加到桌面（PWA） ---------- */
+
+// 判断是否展示「添加到桌面」入口：已在桌面 App 运行时不展示。
+function installEntryCard() {
+  if (isInstalled()) return '';
+  return `<div class="panel install-card" style="margin-top:14px">
+    <div class="install-row">
+      <div class="install-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg></div>
+      <div class="install-copy"><b>添加到桌面</b><span>全屏使用，像 App 一样，图标更漂亮</span></div>
+      <button class="btn small" id="install-btn" type="button">添加</button>
+    </div>
+  </div>`;
+}
+
+// 绑定安装按钮：Android/Chrome 走原生安装，iOS 弹出「分享 → 添加到主屏幕」引导。
+function bindInstallCard() {
+  const btn = $('#install-btn');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const result = await promptInstall();
+    if (result === 'native' || result === 'installed') {
+      btn.textContent = '已添加';
+      btn.disabled = true;
+      toast('已添加到桌面');
+    } else if (result === 'ios') {
+      showIOSInstallGuide();
+    } else if (result === 'dismissed') {
+      toast('已取消添加');
+    } else {
+      toast('请用浏览器菜单中的「添加到主屏幕」');
+    }
+  };
+}
+
+function showIOSInstallGuide() {
+  const sheet = openSheet(`
+    <div class="sheet-head"><b>添加到桌面</b><button class="sheet-x" data-close>×</button></div>
+    <div class="ios-guide">
+      <p>在 iPhone / iPad 上，请按下面两步操作：</p>
+      <ol>
+        <li>点底部工具栏中间的 <span class="guide-ico">分享</span> 按钮 <span class="guide-emoji">⬆️</span></li>
+        <li>在菜单里选择 <b>「添加到主屏幕」</b></li>
+      </ol>
+      <p class="guide-tip">添加后会以全屏打开，桌面图标就是这本「诗」字印章，不再带浏览器标识。</p>
+      <button class="btn" data-close style="width:100%;margin-top:6px">知道了</button>
+    </div>
+  `);
+  return sheet;
 }
 
 async function checkForUpdate(myEpoch) {
@@ -1815,6 +1870,7 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('hashchange', () => route());
 $('#script-chip').addEventListener('click', toggleScript);
+initPWA();
 syncHeader();
 syncScript();
 route();
