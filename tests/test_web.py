@@ -87,6 +87,20 @@ def test_web_me_wechat_style_and_no_cache(client):
     assert ".me-item" in styles
 
 
+def test_web_tree_poem_title_and_comment_style(client):
+    """树根显示诗名；接力改为微信视频号评论式扁平列表。"""
+    app = client.get("/app/app.js").text
+    assert "poem-title" in app            # 树根诗名（《书名号》）
+    assert "cmt-avatar" in app            # 评论头像
+    assert "cmt-body" in app              # 评论正文容器
+    assert "cmt-quote" in app             # 引诗引用块（保留看全文）
+    assert "cmt-acts" in app              # 图标操作栏
+    styles = client.get("/app/styles.css").text
+    assert ".poem-title" in styles
+    assert ".cmt-avatar" in styles
+    assert ".cmt-quote" in styles
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

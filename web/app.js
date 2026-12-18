@@ -599,6 +599,10 @@ function drawTree(tree, viewMode) {
     || root.title
     || '未题';
 
+  // 诗名单独一行展示（引用句已在大字与全诗中标红，这里补上书名号标题）。
+  const poemTitle = (rootVerse && rootVerse.title) || root.title || '';
+  const showTitle = poemTitle && poemTitle !== quote;
+
   const poemLines = paragraphs.length
     ? paragraphs.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${disp(line)}</div>`).join('')
     : `<div class="l">诗库中暂未找到原文。</div>`;
@@ -621,6 +625,7 @@ function drawTree(tree, viewMode) {
     </div>
 
     <section class="root-card">
+      ${showTitle ? `<div class="poem-title">《${disp(poemTitle)}》</div>` : ''}
       <div class="qt poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${disp(quote)}</div>
       <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}${owner.nickname ? `｜由 ${esc(owner.nickname)} 起` : ''}</div>
       <div class="root-poem">${poemLines}</div>
@@ -678,9 +683,10 @@ function leafCard(node, tree, parentId) {
   }
   const showAnchor = Boolean(anchor.content) && (isRef || anchor.verse_id !== parentAnchorId);
 
+  // 操作项沿用 data-act 钩子，文案改成视频号评论式的「回复 / 删除 / 折叠」。
   const actions = [];
   if (tree.permissions && tree.permissions.can_reply) {
-    actions.push(`<span data-act="reply" data-id="${esc(node.id)}">↳ 接力</span>`);
+    actions.push(`<span data-act="reply" data-id="${esc(node.id)}"><i class="ai-reply"></i>回复</span>`);
   }
   if (folded) {
     actions.push('<span class="via">已折叠</span>');
@@ -691,20 +697,32 @@ function leafCard(node, tree, parentId) {
     actions.push(`<span data-act="hide" data-id="${esc(node.id)}">折叠</span>`);
   }
   if (perms.can_delete) {
-    actions.push(`<span class="danger" data-act="delete" data-id="${esc(node.id)}">删除</span>`);
+    actions.push(`<span class="danger" data-act="delete" data-id="${esc(node.id)}"><i class="ai-del"></i>删除</span>`);
   }
 
-  return `<article class="leaf${folded ? ' folded' : ''}" data-node="${esc(node.id)}">
-    <div class="who">
-      <b>${esc(node.author ? node.author.nickname : '匿名')}</b>
-      <span>${isRef ? '引诗' : '笔记'} · ${fmtTime(node.created_at)}</span>
+  const name = esc(node.author ? node.author.nickname : '匿名');
+  const kindTag = isRef ? '引诗' : '笔记';
+  // 引诗的「诗名 + 诗句」做成可点开的引用块，保留看全文能力。
+  const quoteBlock = showAnchor
+    ? `<div class="cmt-quote poem-look" title="查看全诗" data-verse-id="${esc(anchor.verse_id || '')}" data-focus="${esc(anchor.content || '')}">
+        <div class="q-head">${disp(anchor.title || '')}${anchor.author ? ` · ${disp(anchor.author)}` : ''}<span class="full-hint">看全文 ↗</span></div>
+        <div class="q-line">「${disp(anchor.content)}」</div>
+       </div>`
+    : '';
+
+  return `<article class="cmt${folded ? ' folded' : ''}" data-node="${esc(node.id)}">
+    <div class="cmt-avatar">${esc(initials(node.author ? node.author.nickname : '匿'))}</div>
+    <div class="cmt-body">
+      <div class="cmt-head">
+        <b>${name}</b>
+        <span class="cmt-kind">${kindTag}</span>
+        <time>${fmtTime(node.created_at)}</time>
+      </div>
+      ${node.content ? `<div class="cmt-text">${esc(node.content)}</div>` : ''}
+      ${quoteBlock}
+      ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
+      ${actions.length ? `<div class="cmt-acts">${actions.join('')}</div>` : ''}
     </div>
-    ${node.content ? `<div class="note">${esc(node.content)}</div>` : ''}
-    ${showAnchor
-      ? `<div class="qp poem-look" title="查看全诗" data-verse-id="${esc(anchor.verse_id || '')}" data-focus="${esc(anchor.content || '')}"><b>${disp(anchor.title || '')}</b>${anchor.author ? ` · ${disp(anchor.author)}` : ''}<br>「${disp(anchor.content)}」<span class="full-hint">看全文 ↗</span></div>`
-      : ''}
-    ${node.via_hidden ? '<div class="anchor-note">上浮自一条已折叠的回复</div>' : ''}
-    ${actions.length ? `<div class="acts">${actions.join('')}</div>` : ''}
   </article>`;
 }
 
