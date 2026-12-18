@@ -15,7 +15,7 @@ def test_health(client):
     assert "no-store" in response.headers.get("cache-control", "")  # 版本状态禁缓存
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.18.0"
+    assert body["version"] == "0.19.0"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 
@@ -60,6 +60,24 @@ def test_search_requires_q(client):
     response = client.get("/api/v1/verses/search")
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_search_index_and_alias(db_file):
+    """v0.19.0：扩容后名句异文别名生效，前缀查询仍能命中索引对应的结果。"""
+    from scripts.poetry_search import VERSE_ALIASES, VerseIndex
+
+    index = VerseIndex(db_file)
+    try:
+        # 异文别名：通行写法映射到刻本写法（整句改写，不误伤普通词）
+        assert VERSE_ALIASES["举头望明月"] == "举头望山月"
+        assert index._prepare("举头望明月") == "举头望山月"
+        assert index._prepare("明月") == "明月"
+        # 前缀查询仍命中（大小写敏感 pragma 不影响中文前缀匹配）
+        hits = index.search("床前明月", limit=3)
+        assert hits and hits[0]["verse_id"] == "v_test_1"
+        assert hits[0]["match"] in ("exact", "prefix", "contains")
+    finally:
+        index.close()
 
 
 def test_login_requires_dev_auth(client, monkeypatch):

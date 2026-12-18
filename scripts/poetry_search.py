@@ -32,6 +32,14 @@ DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 PUNCT = re.compile(r"[\s\u3000]")
 KEEP = re.compile(r"[^\w\u4e00-\u9fff]", re.UNICODE)
 
+# 名句异文别名：通行写法 → 数据源刻本写法。
+# 只按「整句完全相等」替换，不做词内替换，避免误伤「明月」等常见词。
+# 数据源（chinese-poetry 宋本）用「举头望山月」，通行本作「举头望明月」。
+VERSE_ALIASES = {
+    "举头望明月": "举头望山月",
+    "床前看月光": "床前明月光",
+}
+
 
 def normalize(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
@@ -48,6 +56,10 @@ class VerseIndex:
         self.db_path = str(db_path)
         self.conn = sqlite3.connect(self.db_path)
         self.conn.row_factory = sqlite3.Row
+        # 库扩容到近千万句后，默认的 LIKE 大小写不敏感会让前缀查询无法命中
+        # idx_verse_normalized_simple 索引，退化为全表扫描（1s+）。
+        # 检索字段只有汉字/数字，无大小写语义，开启后前缀走索引（<1ms）。
+        self.conn.execute("PRAGMA case_sensitive_like = ON")
         self.t2s = OpenCC("t2s") if OpenCC else None
 
     def close(self) -> None:
@@ -57,8 +69,11 @@ class VerseIndex:
 
     def _prepare(self, query: str) -> str:
         if self.t2s:
-            return normalize(self.t2s.convert(query))
-        return normalize(query)
+            q = normalize(self.t2s.convert(query))
+        else:
+            q = normalize(query)
+        # 整句命中别名时改写为库内刻本写法，让通行名句也能精确命中
+        return VERSE_ALIASES.get(q, q)
 
     def _rows(self, condition: str, params: tuple, limit: int) -> list[sqlite3.Row]:
         sql = f"""
@@ -124,32 +139,28 @@ class VerseIndex:
                 if old is None or item["score"] > old["score"]:
                     scored[item["verse_id"]] = item
 
-        # 1. 精确
+        # 1. 精确（走索引，极快）
         add(self._rows(
             "normalized_simple = ?", (q,), limit * 3), "exact")
-        # 2. 前缀
+        # 2. 前缀（case_sensitive_like=ON 后走索引，极快）
         add(self._rows(
             "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), limit * 5), "prefix")
-        # 3. 包含
-        add(self._rows(
-            "normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), limit * 8), "contains")
-        # 4. 近似（异文）
-        if fuzzy and len(scored) < limit:
-            for pattern in self._variant_patterns(q):
-                add(self._rows(
-                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 4),
-                    "variant")
-                if len(scored) >= limit * 6:
-                    break
-        # 5. 诗名/作者（与诗句结果并存，诗名精确命中优先级最高）
+
+        # 3. 诗名/作者（与诗句结果并存）。按匹配精度加权：
+        #    完整标题/作者 > 标题前缀 > 标题包含，确保搜「山坡羊 潼关怀古」
+        #    或「潼关怀古」时目标诗排在泛化的近似句之前。
         poems = self.conn.execute(
             """
             SELECT id, dynasty, kind, author, title, author_simple, title_simple
             FROM poem
-            WHERE title_simple LIKE ? ESCAPE '\\' OR author_simple LIKE ? ESCAPE '\\'
+            WHERE title_simple LIKE ? ESCAPE '\\'
+               OR REPLACE(title_simple, ' ', '') LIKE ? ESCAPE '\\'
+               OR author_simple LIKE ? ESCAPE '\\'
+            ORDER BY (title_simple = ?) DESC, (author_simple = ?) DESC,
+                     LENGTH(title_simple) ASC
             LIMIT ?
             """,
-            (f"%{esc}%", f"%{esc}%", limit),
+            (f"%{esc}%", f"%{esc}%", f"%{esc}%", q, q, limit * 3),
         ).fetchall()
         for poem in poems:
             first = self.conn.execute(
@@ -160,8 +171,41 @@ class VerseIndex:
                 continue
             title_simple = poem["title_simple"] or ""
             author_simple = poem["author_simple"] or ""
-            poem_score = 950 if q in (title_simple, author_simple) else 500
+            # 978/968 高于 contains(800)，低于精确句(1000)/前缀(900)需再校准：
+            # 让诗名精确命中略高于前缀句，标题前缀次之，纯包含最低。
+            if q == title_simple or q == author_simple:
+                poem_score = 960
+            elif title_simple.startswith(q) or author_simple.startswith(q):
+                poem_score = 930
+            else:
+                poem_score = 880
             add([first], "poem", poem_score)
+
+        # 强结果（精确/前缀/诗名）哪怕只有 1 条也是可靠答案，直接返回，
+        # 避免 contains/fuzzy 的全表扫描（近千万句上一次约 1s）。
+        has_strong = any(
+            r["match"] in ("exact", "prefix", "poem") for r in scored.values()
+        )
+        if has_strong:
+            results = sorted(
+                scored.values(),
+                key=lambda r: (-r["score"], -r["fame"], len(r["normalized_simple"]), r["verse_id"]),
+            )
+            return results[:limit]
+
+        # 4. 包含：无任何强结果时才做（全表扫描，约 1s/次）
+        if not scored:
+            add(self._rows(
+                "normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), limit * 8), "contains")
+
+        # 5. 近似（异文）：仅在前置结果仍不足时跑，且最多 3 轮，避免长查询几十秒
+        if fuzzy and len(scored) < limit:
+            for pattern in self._variant_patterns(q)[:3]:
+                add(self._rows(
+                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 4),
+                    "variant")
+                if len(scored) >= limit * 4:
+                    break
 
         results = sorted(
             scored.values(),

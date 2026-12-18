@@ -19,6 +19,8 @@ export const VARIANT_CHARS = {
 export const VARIANT_PHRASES = [
   ["附書致", "附書至"], // 繁体原文
   ["附书致", "附书至"], // 简体源（如 Werneror）或已转简文本
+  ["举头望山月", "举头望明月"], // 静夜思：刻本「山月」→ 通行「明月」（简体源）
+  ["舉頭望山月", "舉頭望明月"], // 繁体原文
 ];
 
 export function normalizeText(value) {
