@@ -2,7 +2,7 @@
 
 import { T2S } from './t2s.js';
 import { normalizeText } from './variants.js';
-import { initPWA, isInstalled, canPromptInstall, promptInstall, isIOS } from './pwa.js';
+import { initPWA, isInstalled, promptInstall } from './pwa.js';
 
 const API = '/api/v1';
 
@@ -1315,10 +1315,12 @@ function openBindSheet(myEpoch) {
 
 /* ---------- 添加到桌面（PWA） ---------- */
 
-// 判断是否展示「添加到桌面」入口：已在桌面 App 运行时不展示。
+// 判断是否展示「添加到桌面」入口：已在桌面 App 运行、或用户主动关闭过则不展示。
 function installEntryCard() {
   if (isInstalled()) return '';
+  if (localStorage.getItem('shici.installDismissed') === '1') return '';
   return `<div class="panel install-card" style="margin-top:14px">
+    <button class="install-close" id="install-close" type="button" title="不再提示" aria-label="不再提示">×</button>
     <div class="install-row">
       <div class="install-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg></div>
       <div class="install-copy"><b>添加到桌面</b><span>全屏使用，像 App 一样，图标更漂亮</span></div>
@@ -1327,13 +1329,22 @@ function installEntryCard() {
   </div>`;
 }
 
-// 绑定安装按钮：Android/Chrome 走原生安装，iOS 弹出「分享 → 添加到主屏幕」引导。
+// 绑定安装按钮与「不再提示」：Android/Chrome 走原生安装，iOS 弹出引导。
 function bindInstallCard() {
+  const closeBtn = $('#install-close');
+  if (closeBtn) closeBtn.onclick = () => {
+    localStorage.setItem('shici.installDismissed', '1');
+    const card = closeBtn.closest('.install-card');
+    if (card) card.remove();
+    toast('已关闭，可在浏览器菜单添加到桌面');
+  };
+
   const btn = $('#install-btn');
   if (!btn) return;
   btn.onclick = async () => {
     const result = await promptInstall();
     if (result === 'native' || result === 'installed') {
+      localStorage.setItem('shici.installDismissed', '1');
       btn.textContent = '已添加';
       btn.disabled = true;
       toast('已添加到桌面');

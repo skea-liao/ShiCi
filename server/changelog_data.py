@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.11.1",
+        "date": "2026-12-18",
+        "title": "安装提示可关闭",
+        "changes": [
+            "「添加到桌面」卡片新增关闭按钮，点一次永久不再提示（localStorage 记住），避免已添加或不想添加时反复出现",
+            "添加到桌面后自动进入「已添加」状态并隐藏卡片",
+            "无接口契约改动"
+        ],
+    },
+    {
         "version": "0.11.0",
         "date": "2026-12-18",
         "title": "添加到桌面（PWA）",
