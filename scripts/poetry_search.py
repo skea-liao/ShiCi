@@ -139,8 +139,32 @@ class VerseIndex:
         ordered = sorted(found.items(), key=lambda kv: -kv[1][1])
         return [(pid, info[0], info[1]) for pid, info in ordered[:limit]]
 
+    @staticmethod
+    def _lcs_len(a: str, b: str) -> int:
+        """最长公共连续子串长度（用于跨句片段相关性评分）。"""
+        if not a or not b:
+            return 0
+        prev = [0] * (len(b) + 1)
+        best = 0
+        for ca in a:
+            cur = [0] * (len(b) + 1)
+            for j, cb in enumerate(b, 1):
+                if ca == cb:
+                    cur[j] = prev[j - 1] + 1
+                    if cur[j] > best:
+                        best = cur[j]
+            prev = cur
+        return best
+
     def _poem_carrier(self, poem_id: str, q: str) -> sqlite3.Row | None:
-        """为命中的诗挑一句作为展示载体：优先包含 q 的句子，否则首句。"""
+        """挑一句作为展示载体（决定前端标红哪句）。
+
+        优先级：
+        1) 完整包含 q 的单句——最精确；
+        2) 跨句片段：与 q 最长公共子串最长的句子（平手取靠前句），
+           让「兴百姓苦」这类被切句拆散的查询标到「百姓苦，」而非无关首句；
+        3) 都没有则回退首句。
+        """
         rows = self.conn.execute(
             "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
             "content, content_simple, normalized_simple, fame "
@@ -149,9 +173,17 @@ class VerseIndex:
         ).fetchall()
         if not rows:
             return None
-        for row in rows:
-            if q and q in (row["normalized_simple"] or ""):
-                return row
+        if q:
+            for row in rows:
+                if q in (row["normalized_simple"] or ""):
+                    return row
+            best, best_len = None, 1  # 至少 2 字重合才算有意义的相关
+            for row in rows:
+                n = self._lcs_len(row["normalized_simple"] or "", q)
+                if n > best_len:
+                    best, best_len = row, n
+            if best is not None:
+                return best
         return rows[0]
 
     def _add_fulltext(self, scored: dict[str, dict], q: str, limit: int,

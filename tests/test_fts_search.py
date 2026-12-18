@@ -84,3 +84,56 @@ def test_fulltext_via_api(client, db_file):
     ).json()
     assert body["items"]
     assert body["items"][0]["poem"]["poem_id"] == "p_test_jingyesi"
+
+
+def test_cross_line_carrier_is_relevant_not_first_line(db_file):
+    """跨句命中标红须落到相关句，不能误标到无关首句（用户反馈：兴百姓苦→峰峦如聚）。"""
+    import json
+    import sqlite3
+
+    from scripts.poetry_search import VerseIndex
+
+    pid = "p_test_shanpo"
+    title = "山坡羊 潼关怀古"
+    paras = ["峰峦如聚，兴，百姓苦，亡，百姓苦。"]
+
+    def verse(vid, line_no, content, normalized):
+        return (
+            vid, pid, "元", "qu", "张养浩", title, line_no,
+            content, normalized, len(normalized), content, normalized, 0.9,
+        )
+
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """INSERT INTO poem (id, dynasty, kind, author, title, paragraphs,
+                             author_simple, title_simple, fame)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (pid, "元", "qu", "张养浩", title, json.dumps(paras, ensure_ascii=False),
+         "张养浩", title, 0.9),
+    )
+    conn.executemany(
+        """INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no,
+                              content, normalized, char_len, content_simple,
+                              normalized_simple, fame)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        [
+            verse("v_sp1", 0, "峰峦如聚，", "峰峦如聚"),
+            verse("v_sp2", 1, "兴，", "兴"),
+            verse("v_sp3", 2, "百姓苦，", "百姓苦"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+    _build_fts(db_file)
+    index = VerseIndex(db_file)
+    try:
+        hits = index.search("兴百姓苦", limit=3)
+        assert hits, "跨句组合应命中整诗"
+        assert hits[0]["poem_id"] == pid
+        assert hits[0]["match"] == "fulltext"
+        # 核心：展示载体（决定标红）应是相关句「百姓苦，」，而非无关首句「峰峦如聚，」
+        assert hits[0]["content"] != "峰峦如聚，"
+        assert "百姓苦" in hits[0]["content"]
+    finally:
+        index.close()
