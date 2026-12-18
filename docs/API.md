@@ -258,6 +258,7 @@
 | 1e | GET | `/api/v1/changelog` | 内置版本记录与最新版本 |
 | 2 | GET | `/api/v1/me` | 当前用户 |
 | 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者 / 朝代 / 整诗全文检索（跨句、标点不敏感） |
+| 3b | POST | `/api/v1/verses/detect` | 文字内诗句识别：一段话里逐句溯源全诗（带位置） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
@@ -340,9 +341,9 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.20.1",
-  "latest_version": "0.20.1",
-  "releases": [ { "version": "0.20.1", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.21.0",
+  "latest_version": "0.21.0",
+  "releases": [ { "version": "0.21.0", "date": "2026-12-18", "title": "...", "changes": ["..."] } ]
 }
 ```
 
@@ -440,6 +441,30 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 召回兜底：关键词命中为空时，返回同作者或高 `fame` 的热门句（`match` 标为 `fallback`，便于前端提示）。
 
+#### POST `/api/v1/verses/detect`
+
+v0.21.0 新增。输入一段自由文字，识别其中**直接引用**的诗句，逐句溯源到全诗，返回带原文位置的注释。可含多位诗人的名句，各自独立关联；诗句嵌在口语里（「他说天生我材必有用」）也能识别。
+
+请求：
+
+```json
+{ "text": "他说天生我材必有用，又念对酒当歌，竹杖芒鞋轻胜马。", "limit": 12 }
+```
+
+响应 `200`（`start`/`end` 为片段在原文中的字符下标，半开区间）：
+
+```json
+{
+  "items": [
+    { "start": 2, "end": 9, "text": "天生我材必有用", "verse_id": "v_...", "poem_id": "p_...", "dynasty": "唐", "author": "李白", "title": "将进酒", "content": "天生我材必有用，" }
+  ]
+}
+```
+
+识别规则：按标点切段 → 段内滑窗整句精确匹配（4–14 字，含异文别名映射）→ 剥离开头的口语/虚词（又/念/说等）→ 同一句有多首诗时按内置名家优先级选著名的一首 → 太短片段（<4 字）与纯口语不识别。同一首诗里的两句（如「对酒当歌」「人生几何」）分别作为独立注释返回。
+
+关联结果随节点提交时放在 `verse_links` 字段（见下），服务端做字段白名单、位置合法与 `verse_id` 存在性校验；前端据此把正文里的诗句就地着色，点击弹全诗、长按改挂。
+
 #### POST `/api/v1/trees`
 
 请求：
@@ -512,8 +537,11 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 {
   "parent_id": "nod_01H...",
   "type": "note",
-  "content": "我也在看月亮",
+  "content": "他说天生我材必有用，我也在看月亮",
   "anchor_verse_id": null,
+  "verse_links": [
+    { "start": 2, "end": 9, "text": "天生我材必有用", "verse_id": "v_...", "poem_id": "p_...", "author": "李白", "title": "将进酒", "content": "天生我材必有用，" }
+  ],
   "client_token": "c_8f1a"
 }
 ```
@@ -524,7 +552,10 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 | `type` | 是 | `note` / `reference` |
 | `content` | note 必填 | 1–2000 字；`reference` 可为空 |
 | `anchor_verse_id` | 否 | 缺省继承父节点锚点，父为空则继承树根诗句 |
+| `verse_links` | 否 | v0.21.0：文字内诗句关联注释数组，来自 `detect`；缺省 `[]`，旧节点兼容 |
 | `client_token` | 否 | 客户端生成的幂等键，同一树内唯一 |
+
+`verse_links` 每项字段：`start`/`end`（原文字符下标，半开区间）、`text`、`verse_id`、`poem_id`、`dynasty`、`author`、`title`、`content`。服务端校验 `0 <= start < end <= len(content)` 且 `verse_id` 存在，非法项静默过滤；树页节点回读时原样返回该数组（`node.verse_links`）。
 
 校验：
 
@@ -645,7 +676,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 | --- | --- | --- |
 | `user` | `id`, `nickname`, `created_at` | MVP 单表即可 |
 | `tree` | `id`, `owner_id`, `root_verse_id`, `visibility`, `created_at`, `updated_at` | `root_verse_id` 不设外键，避免诗库重建冲突 |
-| `node` | `id`, `tree_id`, `parent_id`, `author_id`, `anchor_verse_id`, `type`, `content`, `status`, `created_at` | 不存 `depth`/`display_parent`，展示时算 |
+| `node` | `id`, `tree_id`, `parent_id`, `author_id`, `anchor_verse_id`, `type`, `content`, `verse_links`, `status`, `created_at` | 不存 `depth`/`display_parent`，展示时算；`verse_links` 为 JSON 文本，缺省 `[]` |
 | `theme` | `id`, `name`, `imagery_tags`, `date`, `status` | 离线生成 |
 | `theme_tree` | `theme_id`, `tree_id`, `weight` | 多对多 |
 | `daily_rank` | `date`, `theme_id`, `replies`, `participants`, `score`, `rank` | 每日快照 |
@@ -665,6 +696,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ## 9. 变更记录
 
+- `0.21.0`：一段话里逐句关联全诗（新增能力，向后兼容）——新增 `POST /api/v1/verses/detect`（按标点切段 + 滑窗整句精确匹配 + 异文别名 + 内置名家优先级选诗，返回带 `start`/`end` 位置的诗句注释）；`POST /trees/{id}/nodes` 与树页节点新增可选 `verse_links`（字段白名单、位置合法、verse_id 存在性校验），旧节点缺省为 `[]`。前端写文字停笔即识别、命中朱砂虚线标出可点看全诗、长按改挂或手动关联。
 - `0.20.1`：修正跨句命中的标红句——无单句完整命中时选取与关键词最相关的诗句作展示载体，搜「兴，百姓苦」不再错标首句「峰峦如聚」而改标「百姓苦」句（接口契约不变）。
 - `0.20.0`：整诗全文与多字段检索（接口契约不变，`match` 取值新增 `title`/`author`/`dynasty`/`fulltext`）——新增整诗 FTS5 trigram 索引，跨句组合（如「兴百姓苦」）与带标点写法（「兴，百姓苦」）均可命中，输入关键词自动按诗名/作者/朝代/全诗分类检索。
 - `0.19.1`：树根标题去冗余（纯前端静态改动，接口契约不变）——标题区只保留《诗名》，删去重复的大字引用句；「查看全诗」入口移到诗名标题上，点击仍可打开全诗并高亮当前句。

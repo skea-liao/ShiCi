@@ -669,6 +669,25 @@ function buildBranches(nodes, tree) {
   return renderLevel('root');
 }
 
+// 阅读态：按 verse_links 把正文里的诗句片段包成可点的朱砂色 span。
+function renderLinkedText(content, links) {
+  const text = String(content || '');
+  if (!Array.isArray(links) || !links.length) return esc(text);
+  let html = '';
+  let cursor = 0;
+  const ordered = [...links].sort((a, b) => (a.start || 0) - (b.start || 0));
+  for (const link of ordered) {
+    const s = Math.max(cursor, link.start || 0);
+    const e = Math.min(text.length, link.end || 0);
+    if (e <= s) continue;
+    html += esc(text.slice(cursor, s));
+    html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id || '')}" data-focus="${esc(link.content || '')}" title="查看全诗">${esc(text.slice(s, e))}</span>`;
+    cursor = e;
+  }
+  html += esc(text.slice(cursor));
+  return html;
+}
+
 function leafCard(node, tree, parentId) {
   const folded = Boolean(node.folded);
   const anchor = node.anchor || {};
@@ -714,7 +733,7 @@ function leafCard(node, tree, parentId) {
         <time>${fmtTime(node.created_at)}</time>
         ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
       </div>
-      ${node.content ? `<div class="cmt-text">${esc(node.content)}</div>` : ''}
+      ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links)}</div>` : ''}
       ${quoteBlock}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
@@ -1779,6 +1798,51 @@ function confirmSheet(message, okText = '确定') {
   });
 }
 
+// 手动关联 / 长按改挂：搜一句诗，选中后回调。range 为被关联的文字片段位置。
+function openManualLink({ verseId, focus, range, onPick } = {}) {
+  const st = { results: [], timer: 0 };
+  const { el, close } = openSheet(`<div class="sheet-head"><b>${range ? '改挂诗句' : '手动关联诗句'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    ${range && range.text ? `<div class="anchor-note">选中文字：「${esc(range.text)}」</div>` : ''}
+    <div class="field"><input type="text" data-ml-q maxlength="60" placeholder="搜诗句，例如：天生我材必有用"></div>
+    <div class="hits" data-ml-hits hidden></div>`);
+  const inputEl = $('[data-ml-q]', el);
+  const hitsEl = $('[data-ml-hits]', el);
+
+  if (focus) {
+    inputEl.value = focus;
+  }
+
+  async function search(q) {
+    try {
+      const data = await api('/verses/search', { method: 'POST', body: { q, limit: 8 } });
+      st.results = data.items || [];
+      if (!st.results.length) { hitsEl.hidden = true; return; }
+      hitsEl.hidden = false;
+      hitsEl.innerHTML = st.results.map((item, index) => `<div class="hit" data-ml-idx="${index}">
+        <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
+      </div>`).join('');
+    } catch { hitsEl.hidden = true; }
+  }
+  if (focus) search(focus);
+
+  inputEl.addEventListener('input', () => {
+    clearTimeout(st.timer);
+    const q = inputEl.value.trim();
+    if (!q) { st.results = []; hitsEl.hidden = true; return; }
+    st.timer = setTimeout(() => search(q), 320);
+  });
+
+  hitsEl.onclick = (event) => {
+    const hit = event.target.closest('[data-ml-idx]');
+    if (!hit) return;
+    const item = st.results[Number(hit.dataset.mlIdx)];
+    if (!item) return;
+    if (onPick) onPick(item, range || null);
+    close();
+  };
+  setTimeout(() => inputEl.focus(), 60);
+}
+
 function openReplySheet({ tree, parent, onDone }) {
   if (!session.token) {
     toast('登录后才能接力');
@@ -1807,11 +1871,17 @@ function openReplySheet({ tree, parent, onDone }) {
     token: makeToken(),
     busy: false,
     results: [],
+    links: [],          // 文字内识别到的诗句关联（带 start/end）
+    detectSeq: 0,       // 识别请求序号，防竞态
   };
 
   const { el, close } = openSheet(`<div class="sheet-head"><b>接一句</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     ${parent ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
     <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…"></textarea></div>
+    <div class="verse-detect" data-detect hidden>
+      <div class="detect-preview" data-detect-preview></div>
+      <div class="detect-bar" data-detect-bar></div>
+    </div>
     <div class="field">
       <input type="text" data-poem maxlength="60" placeholder="搜诗句（选填）">
       <div class="hits" data-hits hidden></div>
@@ -1824,6 +1894,9 @@ function openReplySheet({ tree, parent, onDone }) {
   const poemEl = $('[data-poem]', el);
   const hitsEl = $('[data-hits]', el);
   const anchorNoteEl = $('[data-anchor-note]', el);
+  const detectEl = $('[data-detect]', el);
+  const detectPreviewEl = $('[data-detect-preview]', el);
+  const detectBarEl = $('[data-detect-bar]', el);
 
   function currentAnchor() {
     return st.explicit || st.anchor || rootAnchor;
@@ -1845,6 +1918,115 @@ function openReplySheet({ tree, parent, onDone }) {
       replyToEl.remove();
       renderAnchor();
     };
+  }
+
+  // ---- 文字内诗句识别：停笔即识别，逐句溯源全诗 ----
+  function renderDetect() {
+    const text = noteEl.value;
+    if (!st.links.length) {
+      detectEl.hidden = true;
+      return;
+    }
+    detectEl.hidden = false;
+    // 正文预览：命中片段包成可点的朱砂色 span，长按可改挂
+    let html = '';
+    let cursor = 0;
+    for (const link of st.links) {
+      const s = Math.max(cursor, link.start || 0);
+      const e = Math.min(text.length, link.end || 0);
+      if (e <= s) continue;
+      html += esc(text.slice(cursor, s));
+      html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id)}" data-vlink="${esc(link.verse_id)}" data-focus="${esc(link.content || '')}" data-vstart="${s}" data-vend="${e}" data-vtext="${esc(text.slice(s, e))}" title="点击查看全诗 · 长按改挂">${esc(text.slice(s, e))}</span>`;
+      cursor = e;
+    }
+    html += esc(text.slice(cursor));
+    detectPreviewEl.innerHTML = html;
+    detectBarEl.innerHTML = `<span class="detect-count">已识别 ${st.links.length} 句 · 点诗句看全诗，长按改挂</span>`
+      + st.links.map((link) => `<span class="detect-chip" data-vlink-remove="${esc(link.verse_id)}" data-vstart="${esc(link.start)}">${esc([link.author, `《${link.title}》`].filter(Boolean).join(''))}<button type="button" aria-label="取消关联">×</button></span>`).join('')
+      + `<button type="button" class="detect-add" data-detect-add>+ 手动关联</button>`;
+  }
+
+  let detectTimer = 0;
+  noteEl.addEventListener('input', () => {
+    clearTimeout(detectTimer);
+    const text = noteEl.value.trim();
+    if (!text) {
+      st.links = [];
+      renderDetect();
+      return;
+    }
+    const seq = ++st.detectSeq;
+    detectTimer = setTimeout(async () => {
+      try {
+        const data = await api('/verses/detect', { method: 'POST', body: { text } });
+        if (seq !== st.detectSeq || !el.isConnected) return;
+        st.links = data.items || [];
+        renderDetect();
+      } catch {
+        // 识别失败不影响写作，静默降级
+      }
+    }, 500);
+  });
+
+  // 点预览里的诗句 → 走全局 poem-look 委托弹全诗；长按 → 手动改挂
+  detectPreviewEl.addEventListener('pointerdown', (event) => {
+    const span = event.target.closest('[data-vlink]');
+    if (!span) return;
+    const hold = setTimeout(() => {
+      const range = {
+        start: Number(span.dataset.vstart),
+        end: Number(span.dataset.vend),
+        text: span.dataset.vtext || '',
+      };
+      openManualLink({ verseId: span.dataset.vlink, focus: range.text || span.dataset.focus, range, onPick });
+      // 长按后抑制随后的 click
+      span.dataset.held = '1';
+      setTimeout(() => { delete span.dataset.held; }, 600);
+    }, 550);
+    const clear = () => { clearTimeout(hold); span.removeEventListener('pointerup', clear); span.removeEventListener('pointerleave', clear); };
+    span.addEventListener('pointerup', clear);
+    span.addEventListener('pointerleave', clear);
+  });
+  detectPreviewEl.addEventListener('click', (event) => {
+    const span = event.target.closest('[data-vlink]');
+    if (span && span.dataset.held) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+
+  // 标签 × 取消关联；+ 手动关联
+  detectBarEl.addEventListener('click', (event) => {
+    const rm = event.target.closest('[data-vlink-remove]');
+    if (rm) {
+      st.links = st.links.filter((x) => !(x.verse_id === rm.dataset.vlinkRemove && String(x.start) === rm.dataset.vstart));
+      renderDetect();
+      return;
+    }
+    if (event.target.closest('[data-detect-add]')) {
+      openManualLink({ onPick });
+    }
+  });
+
+  function onPick(picked, range) {
+    // range = {start,end,text} 或 null（新关联到段尾）
+    if (!picked) return;
+    const link = {
+      start: range ? range.start : noteEl.value.trim().length,
+      end: range ? range.end : noteEl.value.trim().length,
+      text: range ? range.text : '',
+      verse_id: picked.verse_id,
+      poem_id: picked.poem_id || '',
+      dynasty: picked.dynasty || '',
+      author: picked.author || '',
+      title: picked.title || '',
+      content: picked.content || '',
+    };
+    // 替换同一位置的旧关联，否则追加
+    const idx = st.links.findIndex((x) => range && x.start === range.start && x.end === range.end);
+    if (idx >= 0) st.links[idx] = link;
+    else st.links.push(link);
+    renderDetect();
   }
 
   let searchTimer = 0;
@@ -1927,6 +2109,7 @@ function openReplySheet({ tree, parent, onDone }) {
           type,
           content: note,
           anchor_verse_id: st.explicit ? st.explicit.verse_id : null,
+          verse_links: st.links,
           client_token: st.token,
         },
       });
@@ -2008,6 +2191,7 @@ globalQ.addEventListener('keydown', (event) => {
 document.addEventListener('click', (event) => {
   const link = event.target.closest('[data-verse-id], [data-verse-q]');
   if (!link) return;
+  if (link.dataset.held) { event.preventDefault(); event.stopPropagation(); return; } // 长按改挂后抑制弹层
   const verseId = link.dataset.verseId || '';
   const q = link.dataset.verseQ || '';
   if (!verseId && !q) return; // 属性为空时不拦截，保证卡片原有点击正常

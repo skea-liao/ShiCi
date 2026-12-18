@@ -425,6 +425,118 @@ class VerseIndex:
             for row in rows
         ]
 
+    # ---------- 文字内诗句识别（多句分别溯源全诗） ----------
+    # 一段自由文字里可能直接引用多位诗人的名句，且常嵌在口语里
+    # （「他说天生我材必有用」）。按标点切段后在段内滑窗做整句精确
+    # 匹配（含异文别名），每句溯源到最可能的一首诗，返回带原文字符
+    # 位置的注释，供前端就地着色并点击弹全诗。
+    _SEG_SPLIT = re.compile(r"[，。！？、；：,.!?\s\u3000“”‘’「」《》（）()]+")
+    _MIN_DETECT_LEN = 4      # 太短的片段易误匹配，跳过
+    _MAX_DETECT_LEN = 14     # 滑窗上限，避免长句 O(n²) 爆炸
+    _LEAD_FILLER = "念说道曰有是又却但只要更便即则而况嗟乎噫嘻盖夫"  # 常挂在诗句前的口语/虚词
+    # 全库 fame 均为 0，改用内置名家优先级：教材/日常名篇作者优先。
+    _AUTHOR_RANK = {
+        "李白": 100, "杜甫": 100, "苏轼": 100, "白居易": 98, "王维": 97,
+        "曹操": 96, "屈原": 96, "辛弃疾": 95, "李清照": 95, "陆游": 94,
+        "陶渊明": 93, "李商隐": 92, "杜牧": 92, "王昌龄": 90, "孟浩然": 90,
+        "柳永": 90, "李煜": 90, "元稹": 88, "刘禹锡": 88, "岑参": 87,
+        "高适": 87, "王之涣": 86, "张养浩": 86, "马致远": 86, "毛泽东": 90,
+        "王安石": 89, "黄庭坚": 87, "秦观": 86, "周邦彦": 85, "姜夔": 84,
+        "关汉卿": 85, "汤显祖": 84, "曹雪芹": 88, "诗经": 90, "佚名": 10,
+    }
+    _TITLE_NOISE = re.compile(r"[①②③④⑤⑥⑦⑧⑨⑩]|\b其[一二三四五六七八九十]+\b|\s")
+
+    def _pick_best_verse(self, q: str) -> sqlite3.Row | None:
+        """把规范化查询串反查到最可能的一首诗（名家优先、标题干净优先）。"""
+        rows = self.conn.execute(
+            """
+            SELECT v.id AS verse_id, v.poem_id, v.dynasty, v.author,
+                   v.title, v.content
+            FROM verse v JOIN poem p ON p.id = v.poem_id
+            WHERE v.normalized_simple = ?
+            """,
+            (q,),
+        ).fetchall()
+        if not rows:
+            return None
+        def score(row: sqlite3.Row) -> tuple:
+            author_rank = self._AUTHOR_RANK.get(row["author"], 50)
+            title = row["title"] or ""
+            noise = len(self._TITLE_NOISE.findall(title))
+            # 标题越短越可能是正题（《将进酒》优于带长序言的变体）
+            return (-author_rank, noise, len(title), row["verse_id"])
+        return min(rows, key=score)
+
+    def detect(self, text: str, limit: int = 12) -> list[dict]:
+        """从一段文字里识别引用的诗句，逐句溯源到全诗。
+
+        返回 `[{start, end, text, verse_id, poem_id, dynasty, author,
+        title, content}]`，start/end 是片段在原文中的字符下标（半开区间）。
+        """
+        if not text:
+            return []
+        out: list[dict] = []
+        # 按标点切段，保留原文位置
+        cursor = 0
+        segments: list[tuple[int, int, str]] = []
+        for sep in self._SEG_SPLIT.finditer(text):
+            if sep.start() > cursor:
+                segments.append((cursor, sep.start(), text[cursor:sep.start()]))
+            cursor = sep.end()
+        if cursor < len(text):
+            segments.append((cursor, len(text), text[cursor:]))
+
+        for start, end, raw in segments:
+            norm_seg = self._prepare(raw)
+            # 段内滑窗：优先长匹配，命中后跳过被覆盖的字符，避免「他说XXX」漏检
+            i, seg_len = 0, len(norm_seg)
+            while i < seg_len:
+                best = None  # (j, row, q)
+                upper = min(seg_len, i + self._MAX_DETECT_LEN)
+                for j in range(upper, i + self._MIN_DETECT_LEN - 1, -1):
+                    q = norm_seg[i:j]
+                    row = self._pick_best_verse(q) or (
+                        self._pick_best_verse(VERSE_ALIASES[q]) if q in VERSE_ALIASES else None
+                    )
+                    # 前导虚词剥离：连续去掉「又/念/说…」等口语字，取作者排名
+                    # 最高的命中。这样「又念对酒当歌」不会被误认作柳永的词句，
+                    # 而一路剥离到「对酒当歌」、溯源到曹操《短歌行》。
+                    best_q, best_row, best_trim = q, row, 0
+                    probe = q
+                    while probe and probe[0] in self._LEAD_FILLER and len(probe) > self._MIN_DETECT_LEN:
+                        probe = probe[1:]
+                        srow = self._pick_best_verse(probe) or (
+                            self._pick_best_verse(VERSE_ALIASES[probe])
+                            if probe in VERSE_ALIASES else None
+                        )
+                        if srow is not None:
+                            cur_rank = self._AUTHOR_RANK.get(best_row["author"], 50) if best_row else -1
+                            if self._AUTHOR_RANK.get(srow["author"], 50) > cur_rank:
+                                best_q, best_row, best_trim = probe, srow, len(q) - len(probe)
+                    row, q, trim = best_row, best_q, best_trim
+                    if row is not None:
+                        best = (j, row, q, trim)
+                        break
+                if best is None:
+                    i += 1
+                    continue
+                j, row, q, trim = best
+                out.append({
+                    "start": start + i + trim,
+                    "end": start + j,
+                    "text": raw[i + trim:j],
+                    "verse_id": row["verse_id"],
+                    "poem_id": row["poem_id"],
+                    "dynasty": row["dynasty"],
+                    "author": row["author"],
+                    "title": row["title"],
+                    "content": row["content"],
+                })
+                i = j  # 跳过已识别部分
+                if len(out) >= limit:
+                    return out
+        return out
+
     def get_poem(self, poem_id: str) -> dict | None:
         row = self.conn.execute("SELECT * FROM poem WHERE id = ?", (poem_id,)).fetchone()
         if not row:

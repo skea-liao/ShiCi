@@ -31,6 +31,18 @@ def test_web_shell_and_assets_served(client):
     assert "text/css" in styles.headers["content-type"]
 
 
+def test_web_verse_link_assets(client):
+    """v0.21.0：文字内诗句关联所需的前端逻辑与样式均在线。"""
+    app = client.get("/app/app.js").text
+    assert "/verses/detect" in app            # 停笔自动识别接口
+    assert "openManualLink" in app            # 长按/手动关联入口
+    assert "renderLinkedText" in app          # 阅读态正文高亮渲染
+    assert "verse_links" in app               # 提交时带上关联
+    styles = client.get("/app/styles.css").text
+    assert ".vlink" in styles                 # 朱砂虚线高亮样式
+    assert ".verse-detect" in styles          # 编辑态识别预览条
+
+
 def test_web_pwa_assets_served(client):
     """PWA：manifest、图标与安装引导模块均可作为静态资源访问。"""
     manifest = client.get("/app/manifest.webmanifest")

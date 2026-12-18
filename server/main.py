@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from contextlib import asynccontextmanager
@@ -162,7 +163,13 @@ class NodeCreateBody(BaseModel):
     type: Literal["note", "reference"]
     content: str = ""
     anchor_verse_id: str | None = None
+    verse_links: list[dict] = Field(default_factory=list)
     client_token: str | None = None
+
+
+class DetectBody(BaseModel):
+    text: str
+    limit: int = Field(default=12, ge=1, le=30)
 
 
 class SuggestionsBody(BaseModel):
@@ -435,6 +442,20 @@ def tree_suggestions(body: SuggestionsBody):
     return {"terms": response_terms, "items": items}
 
 
+@app.post("/api/v1/verses/detect")
+def detect_verses(body: DetectBody):
+    """从一段文字里识别引用的诗句，逐句溯源到全诗（带原文位置）。"""
+    text = body.text.strip()
+    if not text:
+        raise ApiError("VALIDATION_ERROR", 400, "text 不能为空")
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(text, limit=body.limit)
+    finally:
+        index.close()
+    return {"items": links}
+
+
 @app.post("/api/v1/trees", status_code=201)
 def create_tree(
     body: TreeCreateBody,
@@ -515,6 +536,33 @@ def tree_summary(conn, tree, viewer_id: str) -> dict:
     return {"id": tree["id"], "stats": stats, "updated_at": tree["updated_at"]}
 
 
+_LINK_FIELDS = ("start", "end", "text", "verse_id", "poem_id", "dynasty", "author", "title", "content")
+
+
+def sanitize_verse_links(conn, links: list[dict], content: str) -> list[dict]:
+    """校验并规范化诗句关联注释：字段白名单、位置合法、verse_id 存在。"""
+    clean: list[dict] = []
+    for item in links or []:
+        if not isinstance(item, dict):
+            continue
+        vid = str(item.get("verse_id") or "").strip()
+        if not vid or conn.execute("SELECT 1 FROM verse WHERE id = ?", (vid,)).fetchone() is None:
+            continue
+        try:
+            start = int(item.get("start", -1))
+            end = int(item.get("end", -1))
+        except (ValueError, TypeError):
+            continue
+        if not (0 <= start < end <= len(content)):
+            continue
+        link = {key: item.get(key, "") for key in _LINK_FIELDS if key not in ("start", "end")}
+        link["start"], link["end"] = start, end
+        # 顺序稳定：按出现位置排
+        clean.append(link)
+    clean.sort(key=lambda x: x["start"])
+    return clean[:30]
+
+
 @app.post("/api/v1/trees/{tree_id}/nodes")
 def create_node(
     tree_id: str,
@@ -578,11 +626,12 @@ def create_node(
 
     node_id = new_id("nod_")
     timestamp = now_iso()
+    verse_links = sanitize_verse_links(conn, body.verse_links, content)
     conn.execute(
         """
         INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
-                          type, content, status, client_token, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
+                          type, content, verse_links, status, client_token, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
         """,
         (
             node_id,
@@ -592,6 +641,7 @@ def create_node(
             anchor_verse_id,
             body.type,
             content,
+            json.dumps(verse_links, ensure_ascii=False),
             idem_key,
             timestamp,
         ),

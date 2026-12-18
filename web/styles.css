@@ -467,6 +467,32 @@ a.me-item:active{background:var(--accent-soft)}
 .lines-group{cursor:pointer}
 .sheet .poem-look::after{display:none}
 
+/* ── 文字内诗句关联（朱砂虚线，点击看全诗 / 长按改挂） ── */
+.vlink{
+  color:var(--accent);
+  border-bottom:1px dashed var(--accent);
+  padding-bottom:1px;
+  cursor:pointer;
+}
+.sheet .vlink::after{display:none}  /* 编辑预览里不叠加 poem-look 角标 */
+.verse-detect{
+  margin:2px 0 10px;padding:9px 11px;border:1px solid var(--line);
+  border-radius:10px;background:var(--card);
+}
+.detect-preview{font-size:13px;line-height:1.75;color:var(--ink);word-break:break-word;white-space:pre-wrap}
+.detect-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.detect-count{width:100%;font-size:10.5px;color:var(--ink-3);margin-bottom:1px}
+.detect-chip{
+  display:inline-flex;align-items:center;gap:4px;font-size:11px;
+  color:var(--accent);background:var(--accent-soft);
+  padding:3px 8px;border-radius:16px;
+}
+.detect-chip button{border:none;background:none;color:var(--accent);font-size:13px;line-height:1;cursor:pointer;padding:0 1px}
+.detect-add{
+  font-size:11px;color:var(--ink-2);background:none;
+  border:1px dashed var(--line);border-radius:16px;padding:3px 9px;cursor:pointer;
+}
+
 /* ── 诗文全文弹层 ── */
 .poem-sheet{position:relative}
 .poem-sheet-x{position:absolute;top:14px;right:14px}

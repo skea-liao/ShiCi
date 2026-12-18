@@ -77,6 +77,21 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
     }
 
 
+def _verse_links(row) -> list[dict]:
+    """解析节点的诗句关联注释；旧库/非法 JSON 优雅降级为空。"""
+    try:
+        raw = row["verse_links"]
+    except (IndexError, KeyError):
+        return []
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    return data if isinstance(data, list) else []
+
+
 def _anchor_obj(conn, verse_id: str) -> dict:
     verse = fetch_verse(conn, verse_id)
     if verse is None:
@@ -192,6 +207,7 @@ def build_nodes(
             "author": _user_obj(conn, row["author_id"]),
             "type": row["type"],
             "content": row["content"],
+            "verse_links": _verse_links(row),
             "anchor": _anchor_obj(conn, row["anchor_verse_id"]),
             "via_hidden": via_hidden[row["id"]],
             "permissions": {
