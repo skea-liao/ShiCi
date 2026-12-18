@@ -962,13 +962,7 @@ const IMAGERY_PRESETS = ['月', '思乡', '送别', '相思', '酒', '春', '秋
 
 function feedLayout() {
   viewEl.innerHTML = `<section class="page">
-    <div class="sub-bar">
-      <div class="sub-chips" id="sub-chips">${loading('读取订阅…')}</div>
-      <button class="chip-btn add" data-open-subs>＋ 订阅</button>
-    </div>
-    <div class="sec-title"><span>今日为你而选</span><em id="feed-source"></em></div>
     <div id="feed-body">${loading('为你挑几句好诗…')}</div>
-    <p class="lib-hint">在上方输入一句诗，或直接写下此刻的心情——<br>即使没有诗句，也能为你联想到相通的诗。</p>
   </section>`;
 }
 
@@ -990,29 +984,15 @@ async function renderLibrary(q, myEpoch) {
     libraryResults = cardItems;
   }
 
-  // 诗笺卡片：大字诗句 + 出处 + 三个动作（看全诗 / 以此起树 / 大家在聊）。
-  // data-verse-id 放在句与「看全诗」上，由全局委托弹全诗；
-  // data-start-verse 放在卡片上，点空白/「以此起树」起树。
+  // 诗笺卡片（极简）：只保留诗句一行 + 作者《诗名》。
+  // 点诗句（data-verse-id）仍可看全诗，点卡片空白（data-start-verse）仍可起树。
   function verseCard(item, index) {
-    const reason = item.reason
-      ? (item.reason_kind === 'imagery'
-        ? `<div class="vc-reason">由「${esc(item.reason)}」联想到</div>`
-        : item.subscribed
-          ? `<div class="vc-reason">因为你订阅了「${esc(item.reason)}」</div>`
-          : `<div class="vc-reason">为你精选 · ${esc(item.reason)}</div>`)
-      : '';
     const verseId = esc(item.verse_id || '');
     const focus = esc(item.content || '');
     const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
     return `<div class="verse-card" data-start-verse="${index}">
-      ${reason}
       <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(item.content || '')}</div>
       <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》</div>
-      <div class="vc-acts">
-        <span data-verse-id="${verseId}" data-focus="${focus}">看全文</span>
-        <span data-start-verse="${index}">以此起树</span>
-        <a href="#/">大家在聊</a>
-      </div>
     </div>`;
   }
 
@@ -1037,12 +1017,10 @@ async function renderLibrary(q, myEpoch) {
 
   async function loadFeed() {
     const body = $('#feed-body');
-    const source = $('#feed-source');
     if (!body) return;
     try {
       const data = await api('/discover');
       if (epoch !== myEpoch || !body.isConnected) return;
-      if (source) source.textContent = (data.sources || []).join(' · ');
       const items = (data.items || []).slice(0, 8);
       setCards(items);
       body.innerHTML = items.length

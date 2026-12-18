@@ -191,22 +191,28 @@ def test_web_relay_edit_and_single_search_input(client):
 
 
 def test_web_library_entry_hall(client):
-    """诗库入口大厅：订阅 + 为你而选 + 意念相合 + 诗笺卡片。"""
+    """诗库入口大厅：极简诗笺卡片（只留诗句 + 作者诗名）+ 意念相合。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 订阅与发现接口调用
+    # 订阅与发现接口调用（后端能力保留）
     assert "data-open-subs" in app
     assert "openSubscriptionSheet" in app
     assert "'/subscriptions'" in app
     assert "'/discover'" in app
     assert "'/verses/associate'" in app
-    # 诗笺卡片与意念相合
+    # 极简诗笺卡片与意念相合
     assert "verseCard" in app
     assert "vc-line" in app
+    assert "vc-meta" in app
     assert "意念相合" in app
-    assert "今日为你而选" in app
     assert "以此起树" in app
-    assert "大家在聊" in app
+    # 卡片上的提示信息全部移除
+    assert "今日为你而选" not in app
+    assert "大家在聊" not in app
+    assert "为你精选" not in app
+    assert "因为你订阅了" not in app
+    assert "vc-reason" not in app
+    assert "vc-acts" not in app
     # 单一全局输入入口仍保留（意念匹配复用顶栏搜索，不加第二个输入框）
     assert "id=\"global-q\"" in client.get("/app/").text
     assert ".verse-card" in styles

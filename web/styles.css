@@ -155,20 +155,16 @@ input,textarea{font:inherit;color:inherit}
 .lib-hint{font-size:11px;color:var(--ink-3);line-height:1.7;text-align:center;margin:14px 4px 2px}
 
 .verse-card{
-  display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
-  padding:14px 16px 11px;margin-bottom:9px;box-shadow:var(--shadow);position:relative;
+  display:block;background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:10px 14px 9px;margin-bottom:7px;box-shadow:var(--shadow);position:relative;
 }
-.vc-reason{font-size:10.5px;color:var(--gold);letter-spacing:.5px;margin-bottom:6px}
 .vc-line{
-  font-size:17px;line-height:1.8;color:var(--ink);letter-spacing:1px;font-weight:600;
+  font-size:15px;line-height:1.6;color:var(--ink);letter-spacing:.5px;font-weight:600;
   white-space:pre-line;
 }
 .vc-line::before{content:"「";color:var(--accent-soft)}
 .vc-line::after{content:"」";color:var(--accent-soft)}
-.vc-meta{font-size:11px;color:var(--ink-3);margin:6px 0 9px}
-.vc-acts{display:flex;gap:16px;padding-top:8px;border-top:1px dashed var(--line);font-size:11px;color:var(--ink-2)}
-.vc-acts span,.vc-acts a{cursor:pointer}
-.vc-acts span:active,.vc-acts a:active{color:var(--accent)}
+.vc-meta{font-size:10.5px;color:var(--ink-3);margin:5px 0 0}
 
 .sub-sheet .sub-group-t{font-size:11px;color:var(--ink-3);letter-spacing:1px;margin:12px 0 7px}
 .sub-sheet .sub-group-t:first-child{margin-top:2px}
