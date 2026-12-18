@@ -450,6 +450,11 @@ a.me-item:active{background:var(--accent-soft)}
 .sheet h3{font-size:16px;margin-bottom:4px;letter-spacing:.5px}
 .sheet .hint{font-size:11px;color:var(--ink-3);margin-bottom:12px;line-height:1.6}
 .sheet .btn{margin-top:8px}
+/* 接力弹层：标题行 + 精简字段，去掉冗余说明后更清爽 */
+.sheet .sheet-head{margin-bottom:14px}
+.sheet .field{margin-bottom:9px}
+.sheet .field textarea{min-height:88px}
+.sheet .anchor-note{margin-top:7px;font-size:10px}
 
 /* ── 诗句「看全文」可点提示 ── */
 .poem-look{cursor:pointer;position:relative}

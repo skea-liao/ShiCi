@@ -1812,23 +1812,16 @@ function openReplySheet({ tree, parent, onDone }) {
     results: [],
   };
 
-  const { el, close } = openSheet(`<h3>${parent ? `接在「${esc(truncate(parent.content || (parent.anchor && parent.anchor.content) || '引诗', 12))}」下` : '接在诗根下'}</h3>
-    <div class="hint">可以只写想法，也可以再接一句诗——系统会把它背后的整首诗挂上来。</div>
-    ${parent ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改为挂在诗根</button></div>` : ''}
+  const { el, close } = openSheet(`<div class="sheet-head"><b>接一句</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    ${parent ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
+    <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…"></textarea></div>
     <div class="field">
-      <label>此刻想法</label>
-      <textarea data-note maxlength="2000" placeholder="读到这句，我忽然想起…"></textarea>
-    </div>
-    <div class="field">
-      <label>想到的诗句（选填，输入即检索诗词库）</label>
-      <input type="text" data-poem maxlength="60" placeholder="如：举杯邀明月 / 明月几时有">
-      <div class="anchor-note" data-anchor-note></div>
+      <input type="text" data-poem maxlength="60" placeholder="搜诗句（选填）">
       <div class="hits" data-hits hidden></div>
+      <div class="anchor-note" data-anchor-note></div>
     </div>
-    <button class="btn" data-submit>接到树上</button>
-    <button class="btn ghost" data-close>再想想</button>`);
+    <button class="btn" data-submit>接到树上</button>`);
 
-  const titleEl = $('h3', el);
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
   const poemEl = $('[data-poem]', el);
@@ -1842,9 +1835,7 @@ function openReplySheet({ tree, parent, onDone }) {
   function renderAnchor() {
     const anchor = currentAnchor();
     const quote = anchor.content ? `「${esc(anchor.content)}」` : esc(anchor.title || '');
-    const meta = [anchor.author, anchor.title ? `《${anchor.title}》` : ''].filter(Boolean).join(' ');
-    const suffix = st.explicit ? '' : `（继承${st.parentId ? '父节点' : '诗根'}）`;
-    anchorNoteEl.innerHTML = `${st.explicit ? '已挂' : '默认挂载'}：<b>${quote}</b>${meta ? ` — ${esc(meta)}` : ''}${suffix}${st.explicit ? '<button data-reset>恢复继承</button>' : ''}`;
+    anchorNoteEl.innerHTML = `${st.explicit ? '已挂' : '承接'} <b>${quote}</b>${st.explicit ? '<button data-reset>取消</button>' : ''}`;
   }
 
   renderAnchor();
@@ -1855,7 +1846,6 @@ function openReplySheet({ tree, parent, onDone }) {
       st.anchor = rootAnchor;
       st.explicit = null;
       replyToEl.remove();
-      titleEl.textContent = '接在诗根下';
       renderAnchor();
     };
   }

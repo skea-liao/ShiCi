@@ -106,6 +106,20 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert ".cmt-more" in styles
 
 
+def test_web_reply_sheet_is_minimal(client):
+    """接力弹层精简：无长说明/字段标签/再想想按钮，保留输入与提交钩子。"""
+    app = client.get("/app/app.js").text
+    assert "接一句" in app                       # 统一短标题
+    assert "此刻想法，或接一句诗" in app          # 单一占位引导
+    assert "可以只写想法，也可以再接一句诗" not in app  # 顶部长说明已移除
+    assert "想到的诗句（选填" not in app          # 字段标签已移除
+    assert "data-note" in app and "data-poem" in app and "data-submit" in app  # 功能钩子保留
+    # 接力弹层用 sheet-head + × 关闭，不再带「再想想」取消按钮
+    reply_fn = app.split("function openReplySheet")[1].split("function openStartTreeSheet")[0]
+    assert "sheet-head" in reply_fn and "data-close" in reply_fn
+    assert "再想想" not in reply_fn
+
+
 def test_web_header_only_title_and_compact_comments(client):
     """顶栏只显示标题（无副标语）；接力评论样式收紧。"""
     html = client.get("/app/").text
