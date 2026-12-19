@@ -14,11 +14,39 @@ const toastEl = $('#toast');
 const globalQ = $('#global-q');
 const userChip = $('#user-chip');
 
+// 字号档位：等比系数，整体同比例增减；默认第 2 档 = 1（标准）。
+const FONT_SCALES = [0.85, 0.92, 1, 1.08, 1.16, 1.25];
+const FONT_LABELS = ['很小', '偏小', '标准', '偏大', '较大', '很大'];
+
 const session = {
   token: localStorage.getItem('shici.token') || '',
   user: readJSON('shici.user'),
   script: localStorage.getItem('shici.script') || 'simplified', // simplified | traditional
+  fontStep: (() => {
+    const n = parseInt(localStorage.getItem('shici.fontStep'), 10);
+    return Number.isFinite(n) ? Math.max(0, Math.min(FONT_SCALES.length - 1, n)) : 2;
+  })(),
 };
+
+function applyFontScale() {
+  document.documentElement.style.setProperty('--font-scale', FONT_SCALES[session.fontStep]);
+  const label = $('#font-scale-label');
+  if (label) label.textContent = `${FONT_LABELS[session.fontStep]} · ${Math.round(FONT_SCALES[session.fontStep] * 100)}%`;
+}
+
+function adjustFontScale(delta) {
+  const next = Math.max(0, Math.min(FONT_SCALES.length - 1, session.fontStep + delta));
+  if (next === session.fontStep) {
+    toast(delta < 0 ? '已是最小字号' : '已是最大字号');
+    return;
+  }
+  session.fontStep = next;
+  localStorage.setItem('shici.fontStep', String(next));
+  applyFontScale();
+}
+
+// 尽早应用，避免首屏闪一下默认字号
+applyFontScale();
 
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
 function toSimple(text) {
@@ -1241,11 +1269,34 @@ const ME_ICONS = {
   version: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
   visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="2.6"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
+  font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
 };
+// 「我的」页字号调整行：减号 / 当前档位 / 加号，整体同比例增减。
+function fontScaleRow() {
+  return `<div class="me-item font-scale-row">
+    <span class="me-ico">${ME_ICONS.font}</span>
+    <span class="me-label">字号<small class="me-sub">全站同比例增减</small></span>
+    <span class="fs-ctrl">
+      <button class="fs-btn" data-font-minus aria-label="缩小字号">−</button>
+      <span class="fs-val" id="font-scale-label"></span>
+      <button class="fs-btn" data-font-plus aria-label="放大字号">＋</button>
+    </span>
+  </div>`;
+}
+
+function bindFontScale() {
+  const minus = $('[data-font-minus]');
+  const plus = $('[data-font-plus]');
+  if (minus) minus.onclick = () => adjustFontScale(-1);
+  if (plus) plus.onclick = () => adjustFontScale(1);
+  applyFontScale();
+}
+
 async function renderMe(myEpoch) {
   if (!session.user) {
     viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
+      <div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>
       <div class="me-group" style="margin-top:14px">
         <div class="me-item" id="update-card">${loading('检查更新…')}</div>
       </div>
@@ -1255,6 +1306,7 @@ async function renderMe(myEpoch) {
       </div>
     </section>`;
     bindLoginForm(() => route());
+    bindFontScale();
     checkForUpdate(myEpoch);
     fillHealth(myEpoch);
     bindInstallCard();
@@ -1299,6 +1351,8 @@ async function renderMe(myEpoch) {
       ${row(ME_ICONS.discover, '今日发现', '', '#/')}
     </div>
 
+    <div class="me-group">${fontScaleRow()}</div>
+
     <div class="me-group">
       <div class="me-item me-item-link" id="vis-manage-entry">
         <span class="me-ico">${ME_ICONS.visibility}</span>
@@ -1333,6 +1387,7 @@ async function renderMe(myEpoch) {
     navigate('/');
   };
 
+  bindFontScale();
   checkForUpdate(myEpoch);
   fillHealth(myEpoch);
   bindInstallCard();

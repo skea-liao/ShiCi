@@ -274,11 +274,27 @@ def test_web_complete_verse_backward(client):
     assert lines == ["兴，百姓苦，亡，百姓苦。"] * 3
 
 
-def test_web_poem_font_sizes_bumped(client):
-    """树页诗卡与全诗弹层字号已调大。"""
+def test_web_font_scale_control(client):
+    """字号整体同比例缩放：全部 font-size 走 --font-scale，我的页有加减控件。"""
     styles = client.get("/app/styles.css").text
-    assert ".root-poem .l{font-size:14px" in styles
-    assert "font-size:15px;line-height:1.95" in styles
+    app = client.get("/app/app.js").text
+    # 所有 font-size 声明都接入缩放系数，并定义默认变量
+    import re
+    decls = re.findall(r"font-size:([^;}]+)", styles)
+    assert decls and all("var(--font-scale)" in d for d in decls)
+    assert "--font-scale:1" in styles
+    # 等比档位与加减控件、本地持久化
+    assert "const FONT_SCALES" in app and "const FONT_LABELS" in app
+    assert "setProperty('--font-scale'" in app
+    assert "adjustFontScale" in app and "data-font-plus" in app and "data-font-minus" in app
+    assert "shici.fontStep" in app
+
+
+def test_web_poem_font_sizes_bumped(client):
+    """树页诗卡与全诗弹层字号已调大（缩放系数形式）。"""
+    styles = client.get("/app/styles.css").text
+    assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
+    assert "font-size:calc(15px * var(--font-scale));line-height:1.95" in styles
 
 
 def test_web_unknown_asset_returns_404(client):
