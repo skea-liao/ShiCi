@@ -719,6 +719,12 @@ function drawTree(tree, viewMode) {
     ? groupedLines.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('')
     : `<div class="l">诗库中暂未找到原文。</div>`;
 
+  // 词前小序：与弹层一致，放在署名与正文之间
+  const prologue = ((rootVerse && rootVerse.prologue) || '').trim();
+  const prologueHtml = prologue
+    ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
+    : '';
+
   const otherView = viewMode === 'owner' ? '' : '?view=owner';
   const viewLink = isOwner
     ? `<a class="mini" href="#/tree/${encodeURIComponent(tree.id)}${otherView}">${viewMode === 'owner' ? '公共视图' : '树主视图'}</a>`
@@ -735,6 +741,7 @@ function drawTree(tree, viewMode) {
     <section class="root-card">
       <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${titleText}</div>
       <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
+      ${prologueHtml}
       <div class="root-poem">${poemLines}</div>
       <div class="root-meta">${fmtNumber(stats.public_nodes)} 条接力 · ${fmtNumber(stats.participants)} 人参与</div>
       ${canReply

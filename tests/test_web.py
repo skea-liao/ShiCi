@@ -125,6 +125,20 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert ".cmt-more" in styles
 
 
+def test_web_tree_card_shows_prologue(client):
+    """树卡在署名与正文之间展示词前小序，与弹层同款样式。"""
+    app = client.get("/app/app.js").text
+    tree_fn = app[app.index("function drawTree("):app.index("function buildBranches(")]
+    assert "rootVerse.prologue" in tree_fn or "rootVerse && rootVerse.prologue" in tree_fn
+    assert "poem-sheet-prologue" in tree_fn
+    meta_pos = tree_fn.index('class="meta"')
+    poem_pos = tree_fn.index('class="root-poem"')
+    prologue_pos = tree_fn.index("prologueHtml}")
+    assert meta_pos < prologue_pos < poem_pos  # 小序位于署名与正文之间
+    styles = client.get("/app/styles.css").text
+    assert ".poem-sheet-prologue" in styles
+
+
 def test_web_reply_sheet_is_minimal(client):
     """接力弹层精简：无长说明/字段标签/再想想按钮，保留输入与提交钩子。"""
     app = client.get("/app/app.js").text
