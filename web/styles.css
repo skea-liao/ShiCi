@@ -542,7 +542,7 @@ a.me-item:active{background:var(--accent-soft)}
   padding:13px 13px;max-height:54vh;overflow:auto;
 }
 .poem-sheet-lines .l{
-  font-size:calc(15px * var(--font-scale));line-height:1.95;color:#4a433d;letter-spacing:.3px;
+  font-size:calc(16px * var(--font-scale));line-height:1.95;color:#4a433d;letter-spacing:.3px;
   text-align:left;
 }
 /* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */

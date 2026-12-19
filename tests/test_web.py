@@ -294,7 +294,7 @@ def test_web_poem_font_sizes_bumped(client):
     """树页诗卡与全诗弹层字号已调大（缩放系数形式）。"""
     styles = client.get("/app/styles.css").text
     assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
-    assert "font-size:calc(15px * var(--font-scale));line-height:1.95" in styles
+    assert "font-size:calc(16px * var(--font-scale));line-height:1.95" in styles
 
 
 def test_web_unknown_asset_returns_404(client):

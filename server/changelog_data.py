@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.24.8",
+        "date": "2026-12-19",
+        "title": "全诗正文字号再放大",
+        "changes": [
+            "接力里点开的全诗弹层，正文字号基准由 15px 调到 16px，阅读更清楚，仍随「我的 → 字号」档位同比例缩放"
+        ]
+    },
+    {
         "version": "0.24.7",
         "date": "2026-12-19",
         "title": "我的页新增字号调整",
