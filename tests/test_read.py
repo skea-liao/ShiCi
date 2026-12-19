@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import time
 
 from tests.helpers import create_tree, login, post_node
@@ -55,6 +56,26 @@ def test_get_poem_not_found(client):
     response = client.get("/api/v1/poems/p_missing")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_verse_and_poem_title_cleaned_on_read(client, db_file):
+    """读取出口应剥去 title 中混入的小序/校记，不改库里原始数据。"""
+    dirty = "桂枝香 寄扬州马观复。时新旧侯交恶，甚思去年中秋泛月，感恨难言"
+    conn = sqlite3.connect(db_file)
+    conn.execute("UPDATE verse SET title = ? WHERE poem_id = ?", (dirty, "p_test_jingyesi"))
+    conn.execute("UPDATE poem SET title = ? WHERE id = ?", (dirty, "p_test_jingyesi"))
+    conn.commit()
+    # 库里仍是原始脏数据
+    assert conn.execute(
+        "SELECT title FROM poem WHERE id = ?", ("p_test_jingyesi",)
+    ).fetchone()[0] == dirty
+    conn.close()
+
+    expected = "桂枝香 寄扬州马观复"
+    verse = client.get("/api/v1/verses/v_test_1").json()
+    assert verse["title"] == expected
+    poem = client.get("/api/v1/poems/p_test_jingyesi").json()
+    assert poem["title"] == expected
 
 
 def test_suggestions_by_keyword(client):

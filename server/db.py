@@ -7,6 +7,8 @@ import os
 import sqlite3
 from pathlib import Path
 
+from scripts.poetry_search import clean_title
+
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
 SCHEMA = """
@@ -253,7 +255,7 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
         "poem_id": row["poem_id"],
         "dynasty": row["dynasty"],
         "author": row["author"],
-        "title": row["title"],
+        "title": clean_title(row["title"]),
         "line_no": row["line_no"],
         "content": row["content"],
         "content_simple": row["content_simple"],
@@ -281,7 +283,7 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
         "dynasty": row["dynasty"],
         "kind": row["kind"],
         "author": row["author"],
-        "title": row["title"],
+        "title": clean_title(row["title"]),
         "paragraphs": json.loads(row["paragraphs"]),
         "verses": [
             {

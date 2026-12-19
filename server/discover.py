@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from scripts.poetry_search import VerseIndex
+from scripts.poetry_search import VerseIndex, clean_title
 
 # 意象词典：把白话里的常见词映射到诗句意象标签（与 server.themes 的 THEME_RULES 呼应）。
 # 命中后用标签作为检索词，命中结果带 reason，供前端解释「为什么想到这首」。
@@ -90,7 +90,7 @@ def _author_verse(index: VerseIndex, author: str) -> list[dict]:
                 "poem_id": row["poem_id"],
                 "dynasty": row["dynasty"],
                 "author": row["author"],
-                "title": row["title"],
+                "title": clean_title(row["title"]),
                 "line_no": row["line_no"],
                 "content": row["content"],
                 "content_simple": row["content_simple"],
@@ -231,7 +231,7 @@ def _anchored_verses(
                     "poem_id": row["poem_id"],
                     "dynasty": row["dynasty"],
                     "author": row["author"],
-                    "title": row["title"],
+                    "title": clean_title(row["title"]),
                     "line_no": row["line_no"],
                     "content": row["content"],
                     "content_simple": row["content_simple"],

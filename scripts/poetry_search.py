@@ -47,6 +47,39 @@ def normalize(text: str) -> str:
     return KEEP.sub("", text)
 
 
+# 数据源（chinese-poetry 校勘本）常把「词牌/正题」与「词前小序 / 版本校记」
+# 直接拼进 title 字段，例如：
+#   桂枝香 寄扬州马观复。时新旧侯交恶，甚思去年中秋泛月，感恨难言
+#   別蘇徯（赴湖南幕） / 詠螢（斯五五五）
+# 展示前须剥去这些杂质，只留正题。只在读取/展示层清洗，不改原始库。
+_TITLE_NOTE_BRACKETS = (
+    re.compile(r"（[^（）]*）"),
+    re.compile(r"\([^()]*\)"),
+    re.compile(r"〖[^〗]*〗"),
+    re.compile(r"\[[^\[\]]*\]"),
+)
+
+
+def clean_title(title: str | None) -> str:
+    """剥去标题里混入的括号注记与句号后的小序，返回干净正题。"""
+    s = str(title or "")
+    if not s:
+        return ""
+    original = s
+    # 反复剥离，兼容「（甲[乙]）」这类括号嵌套
+    for _ in range(6):
+        prev = s
+        for pat in _TITLE_NOTE_BRACKETS:
+            s = pat.sub("", s)
+        if s == prev:
+            break
+    # 中文句号引出的是词前小序，一律截去
+    if "。" in s:
+        s = s.split("。", 1)[0]
+    s = s.strip().strip(" 　")
+    return s or original.strip()
+
+
 def like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -205,7 +238,7 @@ class VerseIndex:
                 "dynasty": carrier["dynasty"],
                 "kind": carrier["kind"],
                 "author": carrier["author"],
-                "title": carrier["title"],
+                "title": clean_title(carrier["title"]),
                 "line_no": carrier["line_no"],
                 "content": carrier["content"],
                 "content_simple": carrier["content_simple"],
@@ -252,7 +285,7 @@ class VerseIndex:
                     "dynasty": row["dynasty"],
                     "kind": row["kind"],
                     "author": row["author"],
-                    "title": row["title"],
+                    "title": clean_title(row["title"]),
                     "line_no": row["line_no"],
                     "content": row["content"],
                     "content_simple": row["content_simple"],
@@ -393,7 +426,7 @@ class VerseIndex:
             {
                 "verse_id": row["id"],
                 "author": row["author"],
-                "title": row["title"],
+                "title": clean_title(row["title"]),
                 "content": row["content"],
                 "match": labels[rank],
                 "fame": row["fame"] or 0.0,
@@ -417,7 +450,7 @@ class VerseIndex:
             {
                 "verse_id": row["id"],
                 "author": row["author"],
-                "title": row["title"],
+                "title": clean_title(row["title"]),
                 "content": row["content"],
                 "match": "fallback",
                 "fame": row["fame"] or 0.0,
@@ -529,7 +562,7 @@ class VerseIndex:
                     "poem_id": row["poem_id"],
                     "dynasty": row["dynasty"],
                     "author": row["author"],
-                    "title": row["title"],
+                    "title": clean_title(row["title"]),
                     "content": row["content"],
                 })
                 i = j  # 跳过已识别部分
@@ -578,7 +611,7 @@ class VerseIndex:
                     "poem_id": row["poem_id"],
                     "dynasty": row["dynasty"],
                     "author": row["author"],
-                    "title": row["title"],
+                    "title": clean_title(row["title"]),
                     "line_no": row["line_no"],
                     "content": row["content"],
                     "content_simple": row["content_simple"],
@@ -634,7 +667,7 @@ class VerseIndex:
                         "poem_id": row["poem_id"],
                         "dynasty": row["dynasty"],
                         "author": row["author"],
-                        "title": row["title"],
+                        "title": clean_title(row["title"]),
                         "line_no": row["line_no"],
                         "content": row["content"],
                         "content_simple": row["content_simple"],
@@ -663,9 +696,9 @@ class VerseIndex:
             "dynasty": row["dynasty"],
             "kind": row["kind"],
             "author": row["author"],
-            "title": row["title"],
+            "title": clean_title(row["title"]),
             "author_simple": row["author_simple"],
-            "title_simple": row["title_simple"],
+            "title_simple": clean_title(row["title_simple"]),
             "paragraphs": json.loads(row["paragraphs"]),
         }
 
