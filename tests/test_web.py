@@ -219,6 +219,26 @@ def test_web_library_entry_hall(client):
     assert ".sub-chip" in styles
 
 
+def test_web_journal_minimal_and_complete_verse(client):
+    """手账页精简：删筛选/星号/标题，红色只留诗句，半句补全到整句。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 公开/私密筛选组与「我的诗词手账」标题已移除；排序仍保留
+    assert "data-filter" not in app
+    assert "data-filter-val" not in app
+    assert "我的诗词手账" not in app
+    assert "data-sort-val" in app
+    # 半句补全函数已落地并被手账卡片使用
+    assert "function completeVerse" in app
+    assert "completeVerse(seed, paras)" in app
+    # 星号装饰移除；诗句仍为强调红，选中态改为中性墨色
+    assert "❋" not in styles
+    assert ".node .seed{" in styles and "color:var(--accent)" in styles
+    assert ".chip-btn.on{background:var(--line);color:var(--ink)" in styles
+    assert ".seg.on{background:var(--card);color:var(--ink)" in styles
+    assert "background:var(--line);border-radius:12px" in styles  # segbar 去红
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

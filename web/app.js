@@ -148,6 +148,30 @@ function sameLine(a, b) {
   return Boolean(left && right && (left === right || left.includes(right) || right.includes(left)));
 }
 
+// 把「半句带逗号」的诗行补全到完整一句（以 。！？； 结尾）。
+// verse.content 是按逗号切分的短句，直接用会出现「北国风光，」这种半句。
+// 用所属诗的 paragraphs 从该句起往后拼，直到遇到终止标点。
+function completeVerse(seed, paragraphs) {
+  const raw = String(seed || '').trim();
+  if (!raw) return raw;
+  const END = /[。！？!?；;]$/;
+  if (END.test(raw)) return raw;
+  const paras = Array.isArray(paragraphs) ? paragraphs : [];
+  if (!paras.length) return raw;
+  const s = norm(raw);
+  let idx = paras.findIndex((p) => {
+    const n = norm(p);
+    return n === s || n.startsWith(s);
+  });
+  if (idx < 0) idx = paras.findIndex((p) => norm(p).includes(s));
+  if (idx < 0) return raw;
+  let out = String(paras[idx] || '').trim();
+  for (let i = idx + 1; i < paras.length && !END.test(out); i++) {
+    out += String(paras[i] || '').trim();
+  }
+  return out || raw;
+}
+
 // 把一行诗按中文标点切成若干「分句」，每句包成独立 inline-block。
 // 这样窄屏放不下时整句挪到下一行，不会把「高处不胜寒」这类分句拆散。
 // 先 disp 整行再做简繁/异文转换，避免拆开后破坏短语级异文归一化。
@@ -827,22 +851,16 @@ async function renderJournal(myEpoch) {
   }
 
   host.innerHTML = `
-    <div class="sec-title"><span>我的诗词手账</span></div>
     <div class="filters">
       <div class="filter-group" data-sort>
         <button class="chip-btn on" data-sort-val="active">最近活跃</button>
         <button class="chip-btn" data-sort-val="created">最新创建</button>
       </div>
-      <div class="filter-group" data-filter>
-        <button class="chip-btn on" data-filter-val="">全部</button>
-        <button class="chip-btn" data-filter-val="public">公开</button>
-        <button class="chip-btn" data-filter-val="private">私密</button>
-      </div>
     </div>
     <div id="journal-list">${loading('载入手账…')}</div>
     <div id="journal-more"></div>`;
 
-  const state = { sort: 'active', visibility: '', cursor: null, loading: false, ended: false };
+  const state = { sort: 'active', cursor: null, loading: false, ended: false };
 
   async function load(reset) {
     if (state.loading) return;
@@ -861,7 +879,6 @@ async function renderJournal(myEpoch) {
 
     try {
       const params = new URLSearchParams({ sort: state.sort, limit: '10' });
-      if (state.visibility) params.set('visibility', state.visibility);
       if (state.cursor) params.set('cursor', state.cursor);
 
       const data = await api(`/me/trees?${params.toString()}`);
@@ -875,7 +892,7 @@ async function renderJournal(myEpoch) {
         if (reset) {
           list.innerHTML = emptyState({
             title: '还没有树',
-            text: state.visibility ? '当前筛选下没有树，换个筛选看看。' : '去诗库，从一句诗开始。',
+            text: '去诗库，从一句诗开始。',
             cta: '去诗库起树',
             href: '#/library',
           });
@@ -916,14 +933,6 @@ async function renderJournal(myEpoch) {
       return;
     }
 
-    const filterBtn = event.target.closest('[data-filter-val]');
-    if (filterBtn) {
-      state.visibility = filterBtn.dataset.filterVal;
-      $$('[data-filter-val]', viewEl).forEach((el) => el.classList.toggle('on', el === filterBtn));
-      load(true);
-      return;
-    }
-
     if (event.target.closest('[data-load-more]')) {
       load(false);
       return;
@@ -943,13 +952,16 @@ function journalCard(tree, rootVerse) {
   const stats = tree.stats || {};
   const lines = Array.isArray(root.paragraphs) ? root.paragraphs : [];
   const seed = (rootVerse && rootVerse.content) || lines[0] || root.title || '未题';
-  const rest = lines.filter((line) => !sameLine(line, seed));
+  // 补全半句：优先用 rootVerse 所属诗的完整段落，其次用树根自带段落
+  const paras = (rootVerse && rootVerse.poem && rootVerse.poem.paragraphs) || lines;
+  const shown = completeVerse(seed, paras);
+  const rest = lines.filter((line) => !sameLine(line, seed) && !sameLine(line, shown));
   const preview = rest.slice(0, 2).join('　')
     || (stats.public_nodes ? `${fmtNumber(stats.public_nodes)} 条接力` : '');
   const privateTree = tree.visibility === 'private';
 
   return `<article class="node" data-open-tree="${esc(tree.id)}">
-    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(seed)}" data-focus="${esc(seed)}">${disp(seed)}</div>
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(shown)}" data-focus="${esc(seed)}">${disp(shown)}</div>
     <div class="cnt">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力${privateTree ? ' · 私密' : ''}</div>
     ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
   </article>`;
