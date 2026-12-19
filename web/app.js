@@ -673,11 +673,11 @@ function drawTree(tree, viewMode) {
     || root.title
     || '未题';
 
-  // 标题区只留诗名：有独立诗名显示《诗名》，否则以首句作标题；点击可看全诗。
+  // 标题区只留诗名（不加书名号）：有独立诗名显示诗名，否则以首句作标题；点击可看全诗。
   // 不再重复展示大字引用句——该句已作为全诗首句在下方标红。
   const poemTitle = (rootVerse && rootVerse.title) || root.title || '';
   const titleText = poemTitle && poemTitle !== quote
-    ? `《${disp(poemTitle)}》`
+    ? disp(poemTitle)
     : disp(quote);
 
   const poemLines = paragraphs.length

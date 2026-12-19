@@ -528,21 +528,21 @@ a.me-item:active{background:var(--accent-soft)}
 .poem-sheet{position:relative;padding:2px 2px 0}
 .poem-sheet-x{position:absolute;top:8px;right:8px;font-size:calc(24px * var(--font-scale));color:var(--ink-3)}
 
-/* 题头：左对齐、无衬线、收敛 */
-.ps-head{padding:6px 2px 12px}
+/* 题头：与树卡一致——居中、朱砂诗名、署名居中 */
+.ps-head{padding:6px 2px 12px;text-align:center}
 .poem-sheet h3{
   font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:1px;
-  color:var(--ink);line-height:1.3;margin:0 0 3px;
+  color:var(--accent);line-height:1.3;margin:0 0 8px;opacity:.9;
 }
-.poem-sheet-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);letter-spacing:.5px}
+.poem-sheet-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);line-height:1.6}
 
-/* 正文：清爽卡片，小字左对齐 */
+/* 正文：与树卡一致——左对齐、无独立卡片、虚线分隔 */
 .poem-sheet-lines{
-  background:#fffdf9;border:1px solid #ece5da;border-radius:8px;
-  padding:13px 13px;max-height:54vh;overflow:auto;
+  border-top:1px dashed var(--line);
+  padding:8px 2px 2px;max-height:54vh;overflow:auto;
 }
 .poem-sheet-lines .l{
-  font-size:calc(14px * var(--font-scale));line-height:1.95;color:#4a433d;letter-spacing:.3px;
+  font-size:calc(14px * var(--font-scale));line-height:1.8;color:var(--ink-2);letter-spacing:.3px;
   text-align:left;
 }
 /* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */
@@ -550,11 +550,9 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:inherit;
   display:inline-block;white-space:nowrap;
 }
-/* 当前句：朱砂竖线 + 淡底，去掉生硬括号 */
+/* 当前句：与树卡一致——纯朱砂加粗，无底色竖线 */
 .poem-sheet-lines .l.hi{
   color:var(--accent);font-weight:600;
-  background:#f7ebe6;border-left:2px solid var(--accent);
-  padding-left:9px;margin:3px -9px 3px 0;border-radius:0 3px 3px 0;
 }
 .poem-sheet-acts{display:flex;gap:9px;margin-top:14px}
 .poem-sheet-acts .btn{flex:1;margin-top:0}

@@ -106,7 +106,7 @@ def test_web_me_wechat_style_and_no_cache(client):
 def test_web_tree_poem_title_and_comment_style(client):
     """树根显示诗名；接力改为微信视频号评论式扁平列表。"""
     app = client.get("/app/app.js").text
-    assert "poem-title" in app            # 树根诗名（《书名号》）
+    assert "poem-title" in app            # 树根诗名（纯诗名，不加书名号）
     assert 'class="poem-title poem-look"' in app  # 标题承载「查看全诗」入口
     assert 'class="qt poem-look"' not in app      # 标题区不再重复大字引用句
     assert "cmt-avatar" in app            # 评论头像
@@ -296,7 +296,7 @@ def test_web_poem_font_sizes_bumped(client):
     styles = client.get("/app/styles.css").text
     # 诗正文：树页诗卡 / 全诗弹层 / 发现页诗卡 / 诗库卡片 / 手账种子 全部 14px
     assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
-    assert "font-size:calc(14px * var(--font-scale));line-height:1.95" in styles
+    assert "font-size:calc(14px * var(--font-scale));line-height:1.8;color:var(--ink-2)" in styles
     assert ".poem .l{font-size:calc(14px * var(--font-scale))" in styles
     # 弹层诗句分句必须继承父级字号，避免被分段栏 .seg 的 11.5px 覆盖
     assert ".poem-sheet-lines .l .seg{\n  font-size:inherit;" in styles
@@ -304,6 +304,25 @@ def test_web_poem_font_sizes_bumped(client):
     assert "font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:1px" in styles
     assert ".poem .t{font-size:calc(18px * var(--font-scale))" in styles
     assert ".sheet h3{font-size:calc(18px * var(--font-scale))" in styles
+
+
+def test_web_poem_sheet_layout_matches_root_card(client):
+    """接力弹层的行距/排版与树卡一致：题头居中朱砂、正文虚线分隔、高亮无竖线底纹。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 弹层题头与树卡一致：居中 + 朱砂诗名 + 下间距 8px
+    assert ".ps-head{padding:6px 2px 12px;text-align:center}" in styles
+    assert "color:var(--accent);line-height:1.3;margin:0 0 8px;opacity:.9" in styles
+    # 正文：去掉独立底色卡片，改虚线分隔（与 .root-poem 一致）
+    assert ".poem-sheet-lines{\n  border-top:1px dashed var(--line);" in styles
+    assert "background:#fffdf9" not in styles  # 不再有独立底色卡片
+    # 高亮句：纯朱砂加粗，无淡红底 / 朱砂竖线
+    assert ".poem-sheet-lines .l.hi{\n  color:var(--accent);font-weight:600;\n}" in styles
+    assert "#f7ebe6" not in styles
+    assert "padding-left:9px;margin:3px -9px 3px 0" not in styles  # 弹层高亮特有组合已移除
+    # 诗名标题统一不加书名号：树卡标题渲染去《》
+    assert "? disp(poemTitle)" in app
+    assert "`《${disp(poemTitle)}》`" not in app
 
 
 def test_web_unknown_asset_returns_404(client):
