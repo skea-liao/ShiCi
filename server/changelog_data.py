@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.25.3",
+        "date": "2026-12-19",
+        "title": "修复弹层高亮句显示为黑字",
+        "changes": [
+            "弹层诗句被拆成 .seg 分句渲染，全局 .seg{color:var(--ink-2)} 把高亮句的朱砂色盖成灰黑色；给 .poem-sheet-lines .l .seg 补 color:inherit 跟随父级",
+            "实测弹层高亮句文字与树卡同为朱砂 rgb(168,80,58) 加粗，两处显示完全一致"
+        ]
+    },
+    {
         "version": "0.25.2",
         "date": "2026-12-19",
         "title": "弹层高亮与树卡完全一致",

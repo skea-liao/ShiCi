@@ -547,7 +547,7 @@ a.me-item:active{background:var(--accent-soft)}
 }
 /* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */
 .poem-sheet-lines .l .seg{
-  font-size:inherit;
+  font-size:inherit;color:inherit;
   display:inline-block;white-space:nowrap;
 }
 /* 当前句：与树卡高亮完全一致——纯朱砂加粗，无底色竖线 */
