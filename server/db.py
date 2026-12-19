@@ -7,7 +7,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from scripts.poetry_search import clean_title
+from scripts.poetry_search import clean_title, prologue_for, split_title
 
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
@@ -250,17 +250,23 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     ).fetchone()
     if row is None:
         return None
+    paragraphs = json.loads(row["paragraphs"])
+    # 小序：优先取本条 title 自带的，缺失时按作者+首句从索引补齐到重复版本
+    prologue = split_title(row["title"])[1]
+    if not prologue:
+        prologue = prologue_for(db_path(), row["author"], paragraphs)
     return {
         "verse_id": row["verse_id"],
         "poem_id": row["poem_id"],
         "dynasty": row["dynasty"],
         "author": row["author"],
         "title": clean_title(row["title"]),
+        "prologue": prologue,
         "line_no": row["line_no"],
         "content": row["content"],
         "content_simple": row["content_simple"],
         "fame": row["fame"] or 0.0,
-        "paragraphs": json.loads(row["paragraphs"]),
+        "paragraphs": paragraphs,
     }
 
 
@@ -278,13 +284,18 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
         """,
         (poem_id,),
     ).fetchall()
+    paragraphs = json.loads(row["paragraphs"])
+    prologue = split_title(row["title"])[1]
+    if not prologue:
+        prologue = prologue_for(db_path(), row["author"], paragraphs)
     return {
         "poem_id": row["id"],
         "dynasty": row["dynasty"],
         "kind": row["kind"],
         "author": row["author"],
         "title": clean_title(row["title"]),
-        "paragraphs": json.loads(row["paragraphs"]),
+        "prologue": prologue,
+        "paragraphs": paragraphs,
         "verses": [
             {
                 "verse_id": verse["id"],

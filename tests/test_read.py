@@ -74,8 +74,10 @@ def test_verse_and_poem_title_cleaned_on_read(client, db_file):
     expected = "桂枝香 寄扬州马观复"
     verse = client.get("/api/v1/verses/v_test_1").json()
     assert verse["title"] == expected
+    assert "prologue" in verse
     poem = client.get("/api/v1/poems/p_test_jingyesi").json()
     assert poem["title"] == expected
+    assert "prologue" in poem
 
 
 def test_suggestions_by_keyword(client):

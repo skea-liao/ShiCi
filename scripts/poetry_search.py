@@ -19,6 +19,7 @@ import json
 import re
 import sqlite3
 import sys
+import threading
 import unicodedata
 from pathlib import Path
 
@@ -60,28 +61,137 @@ _TITLE_NOTE_BRACKETS = (
 )
 
 
-def clean_title(title: str | None) -> str:
-    """剥去标题里混入的括号注记与句号后的小序，返回干净正题。"""
-    s = str(title or "")
-    if not s:
-        return ""
-    original = s
-    # 反复剥离，兼容「（甲[乙]）」这类括号嵌套
+def _strip_title_notes(s: str) -> str:
+    """剥去 title 里的括号校记（兼容嵌套），不碰正文。"""
     for _ in range(6):
         prev = s
         for pat in _TITLE_NOTE_BRACKETS:
             s = pat.sub("", s)
         if s == prev:
             break
-    # 中文句号引出的是词前小序，一律截去
-    if "。" in s:
-        s = s.split("。", 1)[0]
-    s = s.strip().strip(" 　")
-    return s or original.strip()
+    return s.strip().strip(" 　")
+
+
+def split_title(title: str | None) -> tuple[str, str]:
+    """把数据源的 title 拆成（正题，词前小序）。
+
+    数据源把「词牌/正题」与「词前小序」拼进一个字段，常见形态：
+      定风波 三月七日沙湖道中遇雨。雨具先去……（空格后整段是小序）
+      桂枝香 寄扬州马观复。时新旧侯交恶……（空格后是题目，句号后是小序）
+    判别：空格后第一段（到首个句号）净字数 ≥ 7 视为小序整体，
+    否则视为题目并入正题、句号之后才是小序。
+    """
+    raw = str(title or "")
+    if not raw:
+        return "", ""
+    s = _strip_title_notes(raw)
+    if not s:
+        return raw.strip(), ""
+
+    parts = re.split(r"[ 　]+", s, maxsplit=1)
+    if len(parts) == 1:
+        # 无空格：首个句号前是正题，之后是小序（如「贈雷殿直。」无小序）
+        if "。" in s:
+            head, tail = s.split("。", 1)
+            return head.strip() or raw.strip(), tail.strip()
+        return s, ""
+    head, rest = parts[0], parts[1]
+    first_seg = rest.split("。", 1)[0]
+    net = len(re.sub(r"[\s，,、；;：:]", "", first_seg))
+    if net >= 7:
+        # 空格后整段是小序
+        return head.strip(), rest.strip()
+    # 空格后是短题目，并入正题；句号后才是小序
+    full_head = (head + " " + first_seg).strip()
+    if "。" in rest:
+        return full_head, rest.split("。", 1)[1].strip()
+    return full_head, ""
+
+
+def clean_title(title: str | None) -> str:
+    """返回干净正题（小序与校记均已剥除）。"""
+    head, _ = split_title(title)
+    return head
 
 
 def like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+# ---- 词前小序索引 ----
+# 数据源常把同一首词的「带小序版」与「无小序版」存成两条 poem 记录
+# （如苏轼《定风波》有 title 带完整小序的版本，也有只有「定风波」的版本）。
+# 因此在读取层按「作者 + 首句指纹」建索引，给任何版本补齐小序，不改原始库。
+_PROLOGUE_CACHE: dict[str, dict[tuple[str, str], str]] = {}
+_PROLOGUE_LOCK = threading.Lock()
+
+
+def _line_fingerprint(paragraphs) -> str:
+    """取正文首句的规范化指纹，用作跨重复版本的对齐键。
+
+    接受 JSON 段落数组、list，或单句字符串（搜索结果只有 content 时用）。
+    """
+    if isinstance(paragraphs, str):
+        try:
+            arr = json.loads(paragraphs)
+            if not isinstance(arr, list):
+                arr = [paragraphs]
+        except (ValueError, TypeError):
+            arr = [paragraphs]  # 普通单句文本
+    elif isinstance(paragraphs, list):
+        arr = paragraphs
+    else:
+        arr = []
+    first = ""
+    for seg in (arr or []):
+        seg = str(seg or "").strip()
+        if seg:
+            first = seg
+            break
+    return normalize(first)[:14]
+
+
+def build_prologue_index(db_path: str | Path) -> dict[tuple[str, str], str]:
+    """扫描带小序的 poem，返回 {(author, 首句指纹): 小序}。按库路径缓存。"""
+    key = str(db_path)
+    cached = _PROLOGUE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _PROLOGUE_LOCK:
+        cached = _PROLOGUE_CACHE.get(key)
+        if cached is not None:
+            return cached
+        index: dict[tuple[str, str], str] = {}
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+        try:
+            rows = conn.execute(
+                "SELECT author, title, paragraphs FROM poem "
+                "WHERE title LIKE '% %' AND title LIKE '%。%'"
+            ).fetchall()
+            for row in rows:
+                _, prologue = split_title(row["title"])
+                if not prologue:
+                    continue
+                fp = _line_fingerprint(row["paragraphs"])
+                if not fp:
+                    continue
+                idx_key = (row["author"] or "", fp)
+                # 同一指纹取更完整的小序
+                prev = index.get(idx_key)
+                if prev is None or len(prologue) > len(prev):
+                    index[idx_key] = prologue
+        finally:
+            conn.close()
+        _PROLOGUE_CACHE[key] = index
+        return index
+
+
+def prologue_for(db_path: str | Path, author: str, paragraphs) -> str:
+    """按作者 + 首句指纹查小序；查不到返回空串。"""
+    index = build_prologue_index(db_path)
+    fp = _line_fingerprint(paragraphs)
+    return index.get((author or "", fp), "") if fp else ""
 
 
 class VerseIndex:

@@ -536,6 +536,13 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .poem-sheet-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);line-height:1.6}
 
+/* 词前小序：署名与正文之间，小字灰色、浅底，区别于正文 */
+.poem-sheet-prologue{
+  font-size:calc(11px * var(--font-scale));line-height:1.7;color:var(--ink-3);
+  text-align:left;margin:10px 2px 0;padding:7px 10px;
+  background:rgba(0,0,0,.025);border-left:2px solid var(--line);
+}
+
 /* 正文：与树卡一致——左对齐、无独立卡片、虚线分隔 */
 .poem-sheet-lines{
   border-top:1px dashed var(--line);

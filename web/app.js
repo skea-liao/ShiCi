@@ -1876,11 +1876,16 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   const lines = groupIntoLines(verse.paragraphs).map((line) =>
     `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
   const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
+  const prologue = (verse.prologue || '').trim();
+  const prologueHtml = prologue
+    ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
+    : '';
   content.innerHTML = `
     <div class="ps-head">
       <h3>${disp(verse.title || '未题')}</h3>
       <div class="poem-sheet-meta">${disp(meta)}</div>
     </div>
+    ${prologueHtml}
     <div class="poem-sheet-lines">${lines}</div>
     <div class="poem-sheet-acts">
       <button class="btn" data-poem-start>以此句起树</button>

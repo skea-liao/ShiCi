@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from scripts.poetry_search import VerseIndex
+from scripts.poetry_search import VerseIndex, prologue_for
 from server import accounts
 from server.auth import dev_auth_enabled, optional_user, require_user
 from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
@@ -366,6 +366,11 @@ def _search_verses(q, limit, fuzzy, include):
                     if poem
                     else None
                 )
+            # 词前小序：按作者 + 首句补齐，供诗笺弹层展示
+            pro = result.get("prologue", "")
+            if not pro:
+                pro = prologue_for(db_path(), result["author"], result["content"])
+            item["prologue"] = pro
             items.append(item)
     finally:
         index.close()
@@ -398,6 +403,7 @@ def get_verse(verse_id: str, conn=Depends(get_db)):
         "dynasty": verse["dynasty"],
         "author": verse["author"],
         "title": verse["title"],
+        "prologue": verse.get("prologue", ""),
         "line_no": verse["line_no"],
         "content": verse["content"],
         "content_simple": verse["content_simple"],
