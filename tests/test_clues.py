@@ -1,0 +1,100 @@
+"""内容线索（自生长索引）：提取、归一、误报抑制、API 与树节点附带。"""
+
+from __future__ import annotations
+
+from server.clues import build_context, extract_clues
+
+
+def _values(text, ctx):
+    return [item["value"] for item in extract_clues(text, ctx)]
+
+
+def test_extract_author_and_imagery(db_file):
+    """用户写下的作者与意象都应成为线索。"""
+    ctx = build_context(str(db_file))
+    items = extract_clues("读到李白的明月，忽然懂了", ctx)
+    values = [x["value"] for x in items]
+    assert "李白" in values
+    assert "月" in values
+    assert all(x["kind"] in ("dynasty", "author", "imagery") for x in items)
+
+
+def test_extract_dynasty_from_compound(db_file):
+    """复合朝代词（盛唐/南宋）归一到库内朝代值。"""
+    ctx = build_context(str(db_file))
+    assert "唐" in _values("盛唐的边塞诗", ctx)
+    assert "唐" in _values("唐诗真美", ctx)
+
+
+def test_single_dynasty_no_false_positive(db_file):
+    """单字朝代需语境：明白/明天/李清照 不应误报成朝代「明/清」。"""
+    ctx = build_context(str(db_file))
+    assert "明" not in _values("今天天气明白，明天再说", ctx)
+    assert "清" not in _values("李清照的词", ctx)
+
+
+def test_imagery_normalized_and_deduped(db_file):
+    """近义归一：明月/月光都归到「月」，且不重复。"""
+    ctx = build_context(str(db_file))
+    values = _values("明月几时有，月光洒满地", ctx)
+    assert values.count("月") == 1
+
+
+def test_front_limited_and_image_priority(db_file):
+    """朝代/作者最多 2 个，意象最多 2 个，合计不超过 4。"""
+    ctx = build_context(str(db_file))
+    items = extract_clues("李白杜甫白居易王维都写月亮和酒与边塞", ctx)
+    assert len(items) <= 4
+    front = [x for x in items if x["kind"] in ("dynasty", "author")]
+    assert len(front) <= 2
+
+
+def test_empty_text(db_file):
+    ctx = build_context(str(db_file))
+    assert extract_clues("", ctx) == []
+    assert extract_clues("   ", ctx) == []
+
+
+def test_extract_endpoint(client):
+    """预览端点匿名可用，返回 items。"""
+    resp = client.post("/api/v1/clues/extract", json={"text": "苏轼的中秋月亮"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert isinstance(body["items"], list)
+    assert body["items"]
+
+
+def test_extract_endpoint_validation(client):
+    # 项目把请求校验错误统一映射为 400 VALIDATION_ERROR
+    resp = client.post("/api/v1/clues/extract", json={"text": ""})
+    assert resp.status_code == 400
+
+
+def test_imagery_index_endpoint(client):
+    """意象索引页复用名篇结构，item 带 paragraphs 供前端合句。"""
+    resp = client.get("/api/v1/clues/imagery/%E6%9C%88?limit=3")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["kind"] == "imagery"
+    assert isinstance(body["items"], list)
+    if body["items"]:
+        assert "paragraphs" in body["items"][0]
+
+
+def test_bad_kind_rejected(client):
+    assert client.get("/api/v1/clues/bogus/x").status_code == 400
+
+
+def test_node_serialization_carries_clues(client):
+    """接力节点序列化时附带 clues，供树卡直接渲染。"""
+    from tests.helpers import create_tree, login, post_node
+
+    _, headers = login(client, "线索用户")
+    tree = create_tree(client, headers)
+    resp = post_node(client, headers, tree["id"], type="note", content="李白笔下的明月总是动人")
+    assert resp.status_code == 201, resp.text
+    clues = resp.json()["node"].get("clues")
+    assert isinstance(clues, list)
+    values = [c["value"] for c in clues]
+    assert "李白" in values
+    assert "月" in values

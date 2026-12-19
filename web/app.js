@@ -133,6 +133,21 @@ function bylineChips(dynasty, author) {
     : '佚名';
 }
 
+// 内容衍生线索：用户接力正文里提到的朝代/作者/意象，自动成为可点索引。
+// 与诗句高亮（朱砂加粗）区分：淡朱砂底小标签 + # 前缀；同一套 accent 色系，不引新颜色。
+// 跳转由 kind 决定：dynasty/author 进现有索引页，imagery 进意象索引页。
+function clueChip(kind, value, { preview = false } = {}) {
+  const k = kind === 'dynasty' || kind === 'author' ? kind : 'imagery';
+  const attr = preview ? '' : ` data-clue-kind="${k}" data-clue-val="${esc(value)}"`;
+  const tag = preview ? 'span' : 'a';
+  return `<${tag} class="clue-chip"${attr} title="${k === 'imagery' ? '顺着这条意象深入' : '查看' + k + '索引'}">#${disp(value)}</${tag}>`;
+}
+
+function clueChips(clues) {
+  if (!Array.isArray(clues) || !clues.length) return '';
+  return `<div class="clue-line">${clues.map((c) => clueChip(c.kind, c.value)).join('')}</div>`;
+}
+
 function truncate(value, max) {
   const chars = Array.from(String(value || ''));
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('');
@@ -463,6 +478,8 @@ async function route(options = {}) {
       await renderAuthorIndex(decodeURIComponent(path.slice('/author/'.length)), myEpoch);
     } else if (path.startsWith('/dynasty/')) {
       await renderDynastyIndex(decodeURIComponent(path.slice('/dynasty/'.length)), myEpoch);
+    } else if (path.startsWith('/imagery/')) {
+      await renderImageryIndex(decodeURIComponent(path.slice('/imagery/'.length)), myEpoch);
     } else if (path === '/new') {
       // 兼容旧链接：起节点已并入诗库检索页
       globalQ.value = '';
@@ -890,6 +907,7 @@ function leafCard(node, tree, parentId) {
         ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
       </div>
       ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links)}</div>` : ''}
+      ${clueChips(node.clues)}
       ${quoteBlock}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
@@ -1211,6 +1229,30 @@ async function renderDynastyIndex(dynasty, myEpoch) {
       : '<div class="empty">暂无诗人数据</div>'}</div>
     <div class="sec-title"><span>名篇精选</span><em>名篇优先</em></div>
     <div id="dynasty-featured">${featured.length ? featured.map(idxPoemCard).join('') : '<div class="empty">暂无精选</div>'}</div>
+  </section>`;
+}
+
+// 意象索引页：由接力正文里写下的线索进入。骨架复用朝代页，卡片复用 idxPoemCard，
+// 整套版式语言统一，不新造界面——只是把索引维度从朝代换成意象。
+async function renderImageryIndex(value, myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('顺着意象寻找…')}</section>`;
+  let data;
+  try {
+    data = await api(`/clues/imagery/${encodeURIComponent(value)}?limit=30`);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  const total = data.total || items.length;
+  const sub = `顺着你写下的意象 · 精选 ${total} 首`;
+  viewEl.innerHTML = `<section class="page">
+    ${indexHead(value, sub)}
+    <div class="sec-title"><span>相关名篇</span><em>经典优先</em></div>
+    <div id="imagery-list">${items.length ? items.map(idxPoemCard).join('') : '<div class="empty">暂时没有联想到合适的诗</div>'}</div>
   </section>`;
 }
 
@@ -2155,6 +2197,7 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
   const { el, close } = openSheet(`<div class="sheet-head"><b>${editNode ? '编辑接力' : '接一句'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     ${parent && !editNode ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
     <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…">${editNode ? esc(editNode.content || '') : ''}</textarea></div>
+    <div class="clue-preview" data-clue-preview hidden></div>
     <div class="verse-detect" data-detect hidden>
       <div class="detect-preview" data-detect-preview></div>
       <div class="detect-bar" data-detect-bar></div>
@@ -2174,6 +2217,7 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
   const detectEl = $('[data-detect]', el);
   const detectPreviewEl = $('[data-detect-preview]', el);
   const detectBarEl = $('[data-detect-bar]', el);
+  const cluePreviewEl = $('[data-clue-preview]', el);
 
   function currentAnchor() {
     return st.explicit || st.anchor || rootAnchor;
@@ -2187,8 +2231,11 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
 
   renderAnchor();
 
-  // 编辑态：回填文字内已识别的诗句关联预览
+  // 编辑态：回填文字内已识别的诗句关联预览 + 线索预览
   if (editNode && st.links.length) renderDetect();
+  if (editNode && Array.isArray(editNode.clues) && editNode.clues.length) {
+    renderCluePreview(editNode.clues);
+  }
 
   if (replyToEl) {
     $('[data-clear-parent]', el).onclick = () => {
@@ -2233,20 +2280,37 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
     if (!text) {
       st.links = [];
       renderDetect();
+      renderCluePreview([]);
       return;
     }
     const seq = ++st.detectSeq;
     detectTimer = setTimeout(async () => {
       try {
-        const data = await api('/verses/detect', { method: 'POST', body: { text } });
+        const [detectData, clueData] = await Promise.all([
+          api('/verses/detect', { method: 'POST', body: { text } }),
+          api('/clues/extract', { method: 'POST', body: { text } }),
+        ]);
         if (seq !== st.detectSeq || !el.isConnected) return;
-        st.links = data.items || [];
+        st.links = detectData.items || [];
         renderDetect();
+        // 线索预览与诗句识别同一节奏；形态与树卡 chip 完全一致（所见即所得）。
+        renderCluePreview(clueData.items || []);
       } catch {
         // 识别失败不影响写作，静默降级
       }
     }, 500);
   });
+
+  function renderCluePreview(items) {
+    if (!Array.isArray(items) || !items.length) {
+      cluePreviewEl.hidden = true;
+      cluePreviewEl.innerHTML = '';
+      return;
+    }
+    cluePreviewEl.hidden = false;
+    cluePreviewEl.innerHTML = `<span class="clue-preview-label">你写下的线索</span>`
+      + items.map((c) => clueChip(c.kind, c.value, { preview: true })).join('');
+  }
 
   // 点预览里的诗句 → 走全局 poem-look 委托弹全诗；长按 → 手动改挂
   detectPreviewEl.addEventListener('pointerdown', (event) => {
@@ -2510,6 +2574,19 @@ document.addEventListener('click', (event) => {
     navigate(kind === 'dynasty'
       ? `/dynasty/${encodeURIComponent(val)}`
       : `/author/${encodeURIComponent(val)}`);
+    return;
+  }
+  // 内容衍生线索：朝代/作者进现有索引页，意象进意象索引页。
+  const clue = event.target.closest('[data-clue-kind]');
+  if (clue) {
+    event.preventDefault();
+    event.stopPropagation();
+    const kind = clue.dataset.clueKind;
+    const val = clue.dataset.clueVal || '';
+    if (!val) return;
+    navigate(kind === 'dynasty' ? `/dynasty/${encodeURIComponent(val)}`
+      : kind === 'author' ? `/author/${encodeURIComponent(val)}`
+      : `/imagery/${encodeURIComponent(val)}`);
   }
 });
 

@@ -260,6 +260,8 @@
 | 2 | GET | `/api/v1/me` | 当前用户 |
 | 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者 / 朝代 / 整诗全文检索（跨句、标点不敏感） |
 | 3b | POST | `/api/v1/verses/detect` | 文字内诗句识别：一段话里逐句溯源全诗（带位置） |
+| 3f | POST | `/api/v1/clues/extract` | 内容线索提取：正文里提到的朝代/作者/意象自动成索引（匿名可用） |
+| 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象订阅（需登录） |
@@ -452,6 +454,30 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
                   "first_line": "国破山河在，", "author": "杜甫", "dynasty": "唐" } ]
 }
 ```
+
+#### POST `/api/v1/clues/extract`
+
+内容线索提取，匿名可用。从接力正文里识别朝代 / 作者 / 意象，作为「自生长」索引点。body：`{ "text": "...", "limit": 4 }`。作者只认白名单 + 高频词表（避免冷门名误命中），朝代单字需语境校验，近义意象归一去重，最长匹配不重叠；朝代/作者最多 2 个、意象最多 2 个。
+
+```json
+{ "items": [
+  { "kind": "author", "value": "苏轼", "label": "苏轼" },
+  { "kind": "imagery", "value": "月", "label": "月" }
+] }
+```
+
+#### GET `/api/v1/clues/{kind}/{value}`
+
+意象 / 情感索引，匿名可用。`kind` 为 `imagery` 或 `emotion`（其它值返回 400），`limit` 默认 24（1–48）。经典锚点优先、不足再补意象联想；每个 item 附 `paragraphs`（供前端按合句规则展示）。供前端 `#/imagery/{value}` 页使用。
+
+```json
+{ "kind": "imagery", "value": "月", "total": 24, "items": [
+  { "verse_id": "v_...", "poem_id": "p_...", "author": "苏轼", "title": "水调歌头",
+    "content": "明月几时有", "paragraphs": ["明月几时有，", "..."] }
+] }
+```
+
+> 节点序列化（`GET /api/v1/trees/{id}`、接力响应）里每个 note 节点附带 `clues` 字段（同上 items），前端树卡据此直接渲染线索 chip。
 
 ### 5.3 建树
 

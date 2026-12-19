@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from scripts.poetry_search import VerseIndex, prologue_for
 from server import accounts
+from server.clues import build_context, clue_overview, extract_clues, extract_clues_from_path
 from server.auth import dev_auth_enabled, optional_user, require_user
 from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
 from server.db import (
@@ -195,6 +196,11 @@ class SubscriptionBody(BaseModel):
 class AssociateBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
     limit: int = Field(default=6, ge=1, le=12)
+
+
+class ClueExtractBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=4, ge=1, le=6)
 
 
 # ---------- 系统 ----------
@@ -504,6 +510,26 @@ def detect_verses(body: DetectBody):
     finally:
         index.close()
     return {"items": links}
+
+
+# ---------- 内容线索（自生长索引） ----------
+
+
+@app.post("/api/v1/clues/extract")
+def extract_clue_items(body: ClueExtractBody):
+    """从接力正文里提取朝代/作者/意象线索，供输入实时预览。匿名可用。"""
+    items = extract_clues_from_path(body.text.strip(), str(db_path()), body.limit)
+    return {"items": items}
+
+
+@app.get("/api/v1/clues/{kind}/{value}")
+def clue_index(
+    kind: Literal["imagery", "emotion"],
+    value: str,
+    limit: int = Query(default=24, ge=1, le=48),
+):
+    """意象/情感索引页：由接力里写下的线索进入，取相关名篇（带全诗段落）。"""
+    return clue_overview(str(db_path()), kind, value, limit=limit)
 
 
 # ---------- 订阅 / 发现 / 意念匹配 ----------

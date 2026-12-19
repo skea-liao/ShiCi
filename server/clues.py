@@ -1,0 +1,305 @@
+"""内容线索提取：从用户接力正文里识别朝代 / 作者 / 意象 / 情感，作为「自生长」索引点。
+
+设计原则（与前端 chip 形态一致）：
+- 数据上区分 kind（dynasty / author / imagery），视觉上统一用淡朱砂 chip，不增加颜色。
+- 意象维度刻意做得宽泛：自然物象、地点、节日、季节、情感都归一到意象标签，
+  因为「意象本身就是一个非常宽泛的内容」。
+- 宁少勿滥：作者只认白名单 + 高频作者（避免 3 万冷门名误命中），
+  朝代单字需语境校验，最多返回 4 个，朝代/作者优先、意象殿后。
+- 最长匹配优先 + 不重叠区间，避免「明月」被拆成「明（朝代）+ 月（意象）」。
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import threading
+
+from scripts.poetry_search import VerseIndex
+from server.discover import IMAGERY_ANCHORS, IMAGERY_LEXICON, _anchored_verses
+
+# ---------------- 朝代别名 → 库内 dynasty 规范值 ----------------
+DYNASTY_ALIASES: dict[str, str] = {
+    "唐代": "唐", "唐朝": "唐", "盛唐": "唐", "晚唐": "唐", "初唐": "唐",
+    "中唐": "唐", "大唐": "唐", "唐诗": "唐", "唐人": "唐", "李唐": "唐",
+    "宋代": "宋", "宋朝": "宋", "北宋": "宋", "南宋": "宋", "两宋": "宋",
+    "宋词": "宋", "宋人": "宋", "赵宋": "宋",
+    "元代": "元", "元朝": "元", "元曲": "元", "元人": "元",
+    "明代": "明", "明朝": "明", "大明": "明", "明人": "明",
+    "清代": "清", "清朝": "清", "大清": "清", "清人": "清", "晚清": "清",
+    "汉代": "汉", "汉朝": "汉", "西汉": "汉", "东汉": "汉", "汉人": "汉",
+    "秦代": "秦", "秦朝": "秦", "隋代": "隋", "隋朝": "隋",
+    "金代": "金", "金朝": "金",
+    "魏晋": "魏晋", "三国": "三国", "南北朝": "南北朝",
+    "五代十国": "五代十国", "五代": "五代", "先秦": "先秦",
+    "近现代": "近现代", "近代": "近代", "现代": "现代", "当代": "当代",
+    "民国": "民国", "明末清初": "明末清初", "元末明初": "元末明初",
+    "清末民国初": "清末民国初", "宋末元初": "宋末元初", "金末元初": "金末元初",
+}
+# 单字朝代：只有后接「朝/代/诗/词/风/韵/人」或前接「盛/晚/初/中/大/北/南/李/赵」才算数，
+# 否则「明白」「明月」「明年」都会误报成朝代。
+SINGLE_DYNASTY = set("唐宋元明清汉金隋秦")
+DYN_FOLLOW = set("朝代词风韵人诗")
+
+# ---------------- 意象 / 情感 / 地点 / 节日 / 季节 → 归一标签 ----------------
+# 复用发现层的意象词典（月亮→月、故乡→思乡、边塞→边塞…），再向外扩展。
+IMAGERY_TERMS: dict[str, str] = dict(IMAGERY_LEXICON)
+IMAGERY_TERMS.update({
+    # 自然物象
+    "月亮": "月", "月光": "月", "月色": "月", "皓月": "月", "明月": "月",
+    "星星": "星", "星辰": "星", "银河": "星",
+    "清风": "风", "晚风": "风", "西风": "风", "风": "风",
+    "白云": "云", "浮云": "云", "云": "云",
+    "落雨": "雨", "细雨": "雨", "夜雨": "雨", "雨": "雨",
+    "飞雪": "雪", "白雪": "雪", "雪": "雪", "霜": "霜", "露": "露",
+    "落花": "花", "飞花": "花", "桃花": "花", "梅花": "梅", "菊花": "菊",
+    "芳草": "草", "青草": "草", "草": "草", "柳": "柳", "杨柳": "柳", "折柳": "柳",
+    "大雁": "雁", "归雁": "雁", "鸿雁": "雁", "雁": "雁",
+    "江水": "水", "流水": "水", "江河": "水", "江": "水", "河": "水",
+    "高山": "山", "青山": "山", "远山": "山", "山": "山",
+    "夕阳": "夕阳", "落日": "夕阳", "斜阳": "夕阳", "残阳": "夕阳",
+    "孤舟": "舟", "扁舟": "舟", "归舟": "舟", "舟": "舟",
+    "烛": "烛", "灯火": "灯", "孤灯": "灯", "灯": "灯",
+    "泪": "泪", "泪水": "泪", "眼泪": "泪", "清泪": "泪",
+    "梦": "梦", "梦境": "梦", "旧梦": "梦",
+    "酒杯": "酒", "举杯": "酒", "饮酒": "酒", "醉": "酒",
+    # 地点（宽泛意象）
+    "长安": "长安", "故园": "故乡", "家乡": "故乡", "故乡": "故乡",
+    "江南": "江南", "洛阳": "洛阳", "阳关": "边塞", "玉门关": "边塞",
+    "西湖": "西湖", "赤壁": "怀古", "黄沙": "边塞", "沙场": "边塞",
+    # 节日 / 时序
+    "中秋": "中秋", "清明": "清明", "重阳": "重阳", "元宵": "元宵",
+    "七夕": "七夕", "除夕": "除夕", "春节": "春节",
+    "春": "春", "夏": "夏", "秋": "秋", "冬": "冬",
+    "清晨": "晨", "黄昏": "暮", "傍晚": "暮", "夜": "夜",
+})
+
+# 情感 → 归一标签（标签即展示词，检索时再映射到意象锚点）
+EMOTION_TERMS: dict[str, str] = {
+    "伤感": "伤感", "悲伤": "伤感", "难过": "伤感", "忧伤": "伤感",
+    "惆怅": "伤感", "愁": "伤感", "心酸": "伤感", "凄": "伤感",
+    "孤独": "孤独", "孤单": "孤独", "寂寞": "孤独", "孤寂": "孤独",
+    "豪迈": "豪迈", "豪放": "豪迈", "壮志": "豪迈", "慷慨": "豪迈", "豪情": "豪迈",
+    "喜悦": "喜悦", "开心": "喜悦", "欢喜": "喜悦", "快乐": "喜悦", "欣喜": "喜悦",
+    "思念": "思念", "想念": "思念", "怀念": "思念", "牵挂": "思念",
+    "悲愤": "悲愤", "愤怒": "悲愤", "不平": "悲愤", "愤懑": "悲愤",
+}
+# 情感标签 → 检索意象锚点（情感本身无诗句锚点，借意象取回名篇）
+EMOTION_TO_TAGS: dict[str, list[str]] = {
+    "伤感": ["思乡", "秋", "酒"],
+    "孤独": ["月", "秋", "舟"],
+    "豪迈": ["边塞", "怀古", "酒"],
+    "喜悦": ["春", "酒"],
+    "思念": ["相思", "思乡", "月"],
+    "悲愤": ["怀古", "边塞"],
+}
+
+# 意象/情感触发词 → (kind, 归一标签)。情感先注册，避免「思念」被意象覆盖。
+ALL_TERMS: dict[str, tuple[str, str]] = {}
+for _word, _tag in IMAGERY_TERMS.items():
+    ALL_TERMS[_word] = ("imagery", _tag)
+for _word, _tag in EMOTION_TERMS.items():
+    ALL_TERMS[_word] = ("imagery", _tag)  # 统一按 imagery 维度展示，形态不杂
+
+# ---------------- 作者：白名单 + 高频，排除泛称 ----------------
+KNOWN_AUTHORS = {
+    "屈原", "曹操", "曹植", "陶渊明", "陶潜", "谢灵运", "嵇康", "蔡文姬",
+    "刘邦", "项羽", "李陵", "苏武", "班婕妤",
+    "李白", "杜甫", "白居易", "王维", "孟浩然", "王之涣", "王昌龄", "高适",
+    "岑参", "李商隐", "杜牧", "韩愈", "柳宗元", "刘禹锡", "元稹", "张若虚",
+    "贺知章", "崔颢", "王勃", "杨炯", "卢照邻", "骆宾王", "陈子昂", "张九龄",
+    "常建", "刘长卿", "韦应物", "李贺", "贾岛", "孟郊", "温庭筠", "韦庄",
+    "罗隐", "杜荀鹤", "王建", "张籍", "薛涛", "鱼玄机",
+    "苏轼", "苏辙", "苏洵", "辛弃疾", "李清照", "柳永", "陆游", "黄庭坚",
+    "秦观", "周邦彦", "晏殊", "晏几道", "欧阳修", "王安石", "范仲淹",
+    "司马光", "梅尧臣", "曾巩", "杨万里", "范成大", "姜夔", "吴文英",
+    "张炎", "蒋捷", "文天祥", "岳飞", "叶绍翁", "林逋", "寇准", "朱熹",
+    "张孝祥", "陈亮", "刘过", "戴复古", "刘克庄", "李煜", "李璟",
+    "马致远", "关汉卿", "白朴", "张可久", "乔吉", "萨都剌", "赵孟頫",
+    "高启", "于谦", "杨慎", "汤显祖", "袁宏道", "纳兰性德", "曹雪芹",
+    "蒲松龄", "郑板桥", "龚自珍", "梁启超", "王国维", "鲁迅", "毛泽东",
+    "陈毅", "叶剑英", "董必武",
+}
+_AUTHOR_STOP = {"无名氏", "佚名", "失名", "阙名", "作者不详", "无名"}
+_MIN_POEM_COUNT = 50  # 高频门槛：知名作者基本都达标，冷门两字名被挡在门外
+
+_CONTEXT_CACHE: dict[str, "ClueContext"] = {}
+_CONTEXT_LOCK = threading.Lock()
+
+
+class ClueContext:
+    """一次构建、多次复用的作者/朝代词表，按库路径缓存。"""
+
+    __slots__ = ("authors", "dynasties")
+
+    def __init__(self, authors: frozenset[str], dynasties: frozenset[str]):
+        self.authors = authors
+        self.dynasties = dynasties
+
+
+def build_context(db_path: str) -> ClueContext:
+    key = str(db_path)
+    cached = _CONTEXT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _CONTEXT_LOCK:
+        cached = _CONTEXT_CACHE.get(key)
+        if cached is not None:
+            return cached
+        authors: set[str] = set(KNOWN_AUTHORS)
+        dynasties: set[str] = set()
+        conn = sqlite3.connect(key)
+        try:
+            for (name,) in conn.execute(
+                "SELECT author FROM poem WHERE author != '' "
+                "GROUP BY author HAVING COUNT(*) >= ?", (_MIN_POEM_COUNT,)
+            ):
+                if name and name not in _AUTHOR_STOP and len(name) >= 2:
+                    authors.add(name)
+            for (name,) in conn.execute("SELECT DISTINCT dynasty FROM poem"):
+                if name:
+                    dynasties.add(name)
+        finally:
+            conn.close()
+        ctx = ClueContext(frozenset(authors), frozenset(dynasties))
+        _CONTEXT_CACHE[key] = ctx
+        return ctx
+
+
+def _find_all(text: str, word: str) -> list[int]:
+    if not word:
+        return []
+    out: list[int] = []
+    start = 0
+    while True:
+        pos = text.find(word, start)
+        if pos < 0:
+            break
+        out.append(pos)
+        start = pos + 1
+    return out
+
+
+def _single_dynasty_ok(text: str, pos: int) -> bool:
+    """单字朝代只在明确语境下命中：后接「朝/代/诗/词/风/韵/人」。
+
+    「盛唐/北宋/南宋/晚清」等已被别名表作为整词覆盖，这里不再靠前导字判断，
+    否则「李清照」「冷冷清清」里的「清」会被误判成朝代。
+    """
+    ch = text[pos]
+    if ch not in SINGLE_DYNASTY:
+        return False
+    return text[pos + 1: pos + 2] in DYN_FOLLOW
+
+
+def _match_authors(text: str, authors: frozenset[str]) -> list[tuple[int, int, str]]:
+    """按最长优先在文本里找作者名，返回 (起点, 终点, 名字)。"""
+    found: list[tuple[int, int, str]] = []
+    n = len(text)
+    for i in range(n):
+        for length in (5, 4, 3, 2):
+            if i + length > n:
+                continue
+            sub = text[i:i + length]
+            if sub in authors:
+                found.append((i, i + length, sub))
+                break
+    return found
+
+
+def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 4) -> list[dict]:
+    """从一段文字里提取线索。
+
+    返回 ``[{"kind": "dynasty"|"author"|"imagery", "value": 标签, "label": 展示词}]``。
+    朝代/作者最多 2 个、意象最多 2 个，合计不超过 limit（默认 4）。
+    """
+    text = str(text or "")
+    if not text.strip():
+        return []
+
+    hits: list[tuple[int, int, int, str]] = []  # (start, end, priority, value)
+
+    # 朝代：别名（多字）+ 单字语境
+    for word, dynasty in DYNASTY_ALIASES.items():
+        if ctx is not None and dynasty not in ctx.dynasties:
+            continue
+        for pos in _find_all(text, word):
+            if len(word) == 1 and word in SINGLE_DYNASTY and not _single_dynasty_ok(text, pos):
+                continue
+            hits.append((pos, pos + len(word), 0, dynasty))
+    for ch in SINGLE_DYNASTY:
+        if ctx is not None and ch not in ctx.dynasties:
+            continue
+        for pos in _find_all(text, ch):
+            if _single_dynasty_ok(text, pos):
+                hits.append((pos, pos + 1, 0, ch))
+
+    # 作者
+    if ctx is not None:
+        for start, end, name in _match_authors(text, ctx.authors):
+            hits.append((start, end, 1, name))
+
+    # 意象 / 情感（统一 imagery 维度）
+    for word, (_kind, tag) in ALL_TERMS.items():
+        for pos in _find_all(text, word):
+            hits.append((pos, pos + len(word), 2, tag))
+
+    # 具体词优先：先按类别（朝代/作者在前），同类内按词长降序再按位置，
+    # 这样「故乡/边塞/豪迈」这类双字词不会被「月/山/云」单字泛词挤掉。
+    hits.sort(key=lambda h: (h[2], -(h[1] - h[0]), h[0]))
+    occupied: list[tuple[int, int]] = []
+    picked_front: list[tuple[str, str]] = []  # (kind, value)：朝代 / 作者
+    picked_image: list[str] = []
+    for start, end, priority, value in hits:
+        if any(not (end <= os or start >= oe) for os, oe in occupied):
+            continue
+        occupied.append((start, end))
+        if priority <= 1:
+            kind = "dynasty" if priority == 0 else "author"
+            if value not in [v for _, v in picked_front]:
+                picked_front.append((kind, value))
+        else:
+            if value not in picked_image:
+                picked_image.append(value)
+
+    front = picked_front[:2]
+    image = [("imagery", value) for value in picked_image[:2]]
+    result = (front + image)[:limit]
+    return [{"kind": kind, "value": value, "label": value} for kind, value in result]
+
+
+def extract_clues_from_path(text: str, db_path: str, limit: int = 4) -> list[dict]:
+    """便捷入口：按库路径构建上下文后提取（API 预览用）。"""
+    return extract_clues(text, build_context(db_path), limit)
+
+
+def clue_search_terms(value: str) -> list[str]:
+    """意象/情感标签 → 检索用意象锚点词。"""
+    if value in IMAGERY_ANCHORS:
+        return [value]
+    if value in EMOTION_TO_TAGS:
+        return EMOTION_TO_TAGS[value]
+    return [value]
+
+
+def clue_overview(db_path: str, kind: str, value: str, limit: int = 24) -> dict:
+    """意象/情感索引页数据：经典锚点优先，不足再补意象联想，并附全诗段落供前端合句。"""
+    terms = clue_search_terms(value)
+    index = VerseIndex(db_path)
+    try:
+        items = _anchored_verses(index, terms, limit)
+        seen = {item["verse_id"] for item in items}
+        if len(items) < limit:
+            for more in index.associate(value, terms, limit=limit - len(items)):
+                if more["verse_id"] in seen:
+                    continue
+                seen.add(more["verse_id"])
+                items.append(more)
+        for item in items:
+            poem = index.get_poem(item.get("poem_id")) if item.get("poem_id") else None
+            paragraphs = (poem or {}).get("paragraphs") or [item.get("content", "")]
+            item["paragraphs"] = paragraphs
+            item["first_line"] = item.get("content", "")
+            item["first_line_simple"] = item.get("content_simple", "") or item.get("content", "")
+        return {"kind": kind, "value": value, "total": len(items), "items": items[:limit]}
+    finally:
+        index.close()

@@ -176,6 +176,20 @@ input,textarea{font:inherit;color:inherit}
 }
 .idx-chip:active{opacity:.6}
 .idx-sep{color:var(--ink-3)}
+
+/* 内容衍生线索 chip：用户接力正文里提到的朝代/作者/意象，自动成为索引。
+   与诗句高亮（朱砂加粗，无底）区分：淡朱砂底 + # 前缀小标签；仍是同一套朱砂色系。 */
+.clue-line{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.clue-chip{
+  display:inline-block;font-size:calc(11px * var(--font-scale));line-height:1.4;
+  color:var(--accent);background:var(--accent-soft);
+  padding:2px 8px;border-radius:20px;cursor:pointer;white-space:nowrap;
+}
+.clue-chip:active{opacity:.65}
+/* 接力输入框下的线索预览：轻量、不抢焦点，形态与树卡 chip 一致 */
+.clue-preview{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:-4px 0 9px}
+.clue-preview-label{font-size:calc(10px * var(--font-scale));color:var(--ink-3);margin-right:2px}
+.clue-preview .clue-chip{cursor:default}
 .idx-head-txt{text-align:center;flex:1}
 .idx-head-txt h2{font-size:calc(18px * var(--font-scale));color:var(--accent);margin:0;font-weight:600;letter-spacing:1px}
 .idx-sub{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin-top:5px;line-height:1.5}

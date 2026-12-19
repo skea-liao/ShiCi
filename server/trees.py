@@ -5,7 +5,19 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 
+from server.clues import build_context, extract_clues
 from server.db import fetch_user, fetch_verse
+
+
+def _db_path_of(conn) -> str:
+    """从连接取出库文件路径，供线索词表缓存按库隔离。"""
+    try:
+        row = conn.execute("PRAGMA database_list").fetchone()
+        if row and row[2]:
+            return str(row[2])
+    except Exception:
+        pass
+    return ""
 
 
 def _user_obj(conn, user_id: str) -> dict:
@@ -196,6 +208,9 @@ def build_nodes(
         siblings.sort(key=lambda item: (item["created_at"], item["id"]))
 
     is_tree_owner = viewer_id is not None and viewer_id == tree["owner_id"]
+    # 线索词表按库缓存、一次构建复用；库路径取不到时降级为无作者/朝代识别。
+    db_path = _db_path_of(conn)
+    clue_ctx = build_context(db_path) if db_path else None
     out: list[dict] = []
     stack = list(reversed(children.get(None, [])))
     while stack:
@@ -207,6 +222,7 @@ def build_nodes(
             "author": _user_obj(conn, row["author_id"]),
             "type": row["type"],
             "content": row["content"],
+            "clues": extract_clues(row["content"], clue_ctx),
             "verse_links": _verse_links(row),
             "anchor": _anchor_obj(conn, row["anchor_verse_id"]),
             "via_hidden": via_hidden[row["id"]],
