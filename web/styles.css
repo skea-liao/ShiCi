@@ -166,6 +166,8 @@ input,textarea{font:inherit;color:inherit}
 .vc-line::before{content:"「";color:var(--accent-soft)}
 .vc-line::after{content:"」";color:var(--accent-soft)}
 .vc-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin:5px 0 0}
+/* 索引卡首句与树卡同款合句规则：分句作为整体换行，不拆散字词 */
+.idx-card .vc-line .clause{display:inline-block;white-space:nowrap}
 
 /* ── 朝代/作者索引：署名可点 chip + 索引页 ── */
 .idx-chip{

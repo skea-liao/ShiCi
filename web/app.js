@@ -1092,14 +1092,20 @@ function searchLayout() {
 
 // ── 朝代 / 作者索引页 ──
 
-// 索引页里的一首诗：标题 + 首句（首句可点看全文），沿用诗库极简卡片。
+// 索引页里的一首诗：首句（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
+// 显示规则与树卡完全一致：groupIntoLines 按终止标点合句、clauseSpans 分句渲染，
+// 不再出现「国破山河在，」这类半句。data-focus 仍用原始首句保证弹层高亮定位。
 function idxPoemCard(item) {
   const verseId = esc(item.verse_id || '');
   const focus = esc(item.first_line_simple || item.first_line || item.content || '');
-  const line = item.first_line || item.content || '';
+  const paras = Array.isArray(item.paragraphs) && item.paragraphs.length
+    ? item.paragraphs
+    : [item.first_line || item.content || ''];
+  const grouped = groupIntoLines(paras);
+  const line = grouped.length ? grouped[0] : (item.first_line || item.content || '');
   const title = item.title || '未题';
   return `<div class="verse-card idx-card">
-    <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(line)}</div>
+    <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${clauseSpans(line)}</div>
     <div class="vc-meta">${disp(title)}</div>
   </div>`;
 }

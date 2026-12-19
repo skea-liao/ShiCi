@@ -33,6 +33,7 @@ def test_author_endpoint_structure(client):
     assert "verse_id" in first and "title" in first and "first_line" in first
     assert first["verse_id"] == "v_test_1"
     assert first["title"] == "静夜思"
+    assert isinstance(first["paragraphs"], list) and first["paragraphs"]
 
 
 def test_author_endpoint_pagination(client, db_file):
@@ -66,6 +67,7 @@ def test_dynasty_endpoint_structure(client):
     assert body["poets"] and "count" in body["poets"][0]
     assert body["featured"]
     assert "verse_id" in body["featured"][0]
+    assert isinstance(body["featured"][0]["paragraphs"], list)
 
 
 def test_famous_firstline_ranks_first():
@@ -108,3 +110,17 @@ def test_web_index_chips_and_routes(client):
     styles = client.get("/app/styles.css").text
     assert ".idx-chip" in styles
     assert ".idx-poets" in styles
+
+
+def test_index_card_uses_tree_card_line_rules(client):
+    """索引卡首句与树卡同款合句规则：groupIntoLines + clauseSpans，不再显示半句。"""
+    app = client.get("/app/app.js").text
+    # idxPoemCard 函数体内应调用合句/分句函数，并对 paragraphs 合句取首行
+    fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
+    assert "groupIntoLines(paras)" in fn
+    assert "clauseSpans(line)" in fn
+    assert "item.paragraphs" in fn
+    # data-focus 仍用原始首句，保证点开弹层高亮定位
+    assert "data-focus=" in fn and "first_line_simple" in fn
+    styles = client.get("/app/styles.css").text
+    assert ".idx-card .vc-line .clause" in styles

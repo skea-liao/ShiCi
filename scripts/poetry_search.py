@@ -801,8 +801,12 @@ class VerseIndex:
             p += 6
         return (famous, p, tlen, flen, row["poem_id"])
 
-    def _poem_repr(self, row, first_row) -> dict:
-        """把一首诗的首句行转成索引列表项。"""
+    def _poem_repr(self, row, first_row, paragraphs=None) -> dict:
+        """把一首诗的首句行转成索引列表项。
+
+        paragraphs 为该诗开头若干行，供前端用与树卡一致的合句规则渲染
+        完整语义句（数据源分段粒度不一，单行常是「国破山河在，」这类半句）。
+        """
         title, _ = split_title(row["title"])
         return {
             "verse_id": first_row["id"],
@@ -812,6 +816,7 @@ class VerseIndex:
             "title": title,
             "first_line": row["content"],
             "first_line_simple": row["content_simple"],
+            "paragraphs": paragraphs if paragraphs is not None else [row["content"]],
         }
 
     def author_poems(self, author: str, offset: int = 0, limit: int = 30) -> dict:
@@ -825,17 +830,24 @@ class VerseIndex:
                FROM verse WHERE author = ? ORDER BY poem_id, line_no""",
             (name,),
         ).fetchall()
-        # 每首诗取首句（line_no 最小）
-        first_by_poem: dict[str, sqlite3.Row] = {}
+        # 每首诗取开头若干行（line_no 最小）：数据源分段粒度不一，有的首行
+        # 就是完整句、有的只是半句（「细草微风岸，」），多取几行让前端按终止
+        # 标点合并成完整语义句，与树卡显示规则一致。
+        lead_by_poem: dict[str, list[sqlite3.Row]] = {}
         for r in rows:
-            first_by_poem.setdefault(r["poem_id"], r)
-        ordered = sorted(first_by_poem.values(), key=self._fame_key)
+            bucket = lead_by_poem.setdefault(r["poem_id"], [])
+            if len(bucket) < 8:
+                bucket.append(r)
+        ordered = sorted(lead_by_poem.values(), key=lambda g: self._fame_key(g[0]))
         total = len(ordered)
         page = ordered[offset: offset + limit]
         return {
             "author": name,
             "total": total,
-            "items": [self._poem_repr(r, r) for r in page],
+            "items": [
+                self._poem_repr(g[0], g[0], [x["content"] for x in g])
+                for g in page
+            ],
         }
 
     def dynasty_overview(self, dynasty: str, featured_limit: int = 24) -> dict:
@@ -875,7 +887,23 @@ class VerseIndex:
             per_author[a] = per_author.get(a, 0) + 1
             if len(featured_rows) >= featured_limit:
                 break
-        featured = [self._poem_repr(r, r) for r in featured_rows]
+        # 名篇精选同样补上开头若干行，供前端合句（与作者页、树卡一致）
+        pids = [r["poem_id"] for r in featured_rows]
+        lead_map: dict[str, list[str]] = {}
+        if pids:
+            marks = ",".join("?" for _ in pids)
+            for lr in self.conn.execute(
+                f"""SELECT poem_id, content FROM verse
+                    WHERE poem_id IN ({marks}) ORDER BY poem_id, line_no""",
+                pids,
+            ):
+                bucket = lead_map.setdefault(lr["poem_id"], [])
+                if len(bucket) < 8:
+                    bucket.append(lr["content"])
+        featured = [
+            self._poem_repr(r, r, lead_map.get(r["poem_id"]) or [r["content"]])
+            for r in featured_rows
+        ]
         return {
             "dynasty": name,
             "total": total,
