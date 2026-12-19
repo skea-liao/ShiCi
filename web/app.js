@@ -284,21 +284,24 @@ function clauseSpans(line) {
   return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
-// 索引卡正文：取合句后的前 2~3 个语义句，作为一段连续正文展示。
-// 短句（每句字数少）取满 3 句才饱满；长句取 2 句即可，用净字数预算避免卡片过长。
+// 索引卡正文：所有诗句预览统一控制在一行内、且尽量接近一行。
+// 按完整分句逐个累加净字数，达到 LIMIT 就停——既不切断分句（保持原来的合句/分句节奏），
+// 也不会像两行那样过长，更不会退回「飞花成阵。」那种半行。CSS 侧 white-space:nowrap 兜底防折行。
 function leadLines(paragraphs) {
   const grouped = groupIntoLines(paragraphs);
   if (!grouped.length) return '';
-  const picked = [];
+  const text = grouped.join('');
+  const clauses = text.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [text];
+  let out = '';
   let net = 0;
-  for (let i = 0; i < grouped.length && i < 3; i++) {
-    const step = netLen(grouped[i]);
-    // 已取至少 2 句且再加会超过预算，则停
-    if (picked.length >= 2 && net + step > 32) break;
-    picked.push(grouped[i]);
+  const LIMIT = 16; // 接近一行的净字数（含标点约 18~19 显示字）
+  for (const clause of clauses) {
+    const step = netLen(clause);
+    if (out && net + step > LIMIT) break; // 加这句会超一行，停在完整分句边界
+    out += clause;
     net += step;
   }
-  return picked.join('');
+  return out || grouped[0];
 }
 
 const MATCH_LABEL = {
@@ -1127,10 +1130,11 @@ function searchLayout() {
 
 // ── 朝代 / 作者索引页 ──
 
-// 索引页里的一首诗：前 2~3 句（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
-// 显示规则与树卡一致：leadLines 取 2~3 句、clauseSpans 分句整体换行，
+// 索引页里的一首诗：接近一行（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
+// 显示规则与树卡一致：leadLines 取一联、clauseSpans 分句整体换行，
 // 不再出现「国破山河在，」这类半句。data-focus 仍用原始首句保证弹层高亮定位。
-function idxPoemCard(item) {
+// withAuthor=true（意象/情感索引）时，署名带上作者，与诗名之间用中点分隔。
+function idxPoemCard(item, withAuthor = false) {
   const verseId = esc(item.verse_id || '');
   const focus = esc(item.first_line_simple || item.first_line || item.content || '');
   const paras = Array.isArray(item.paragraphs) && item.paragraphs.length
@@ -1138,9 +1142,12 @@ function idxPoemCard(item) {
     : [item.first_line || item.content || ''];
   const line = leadLines(paras) || (item.first_line || item.content || '');
   const title = item.title || '未题';
+  const meta = withAuthor && item.author
+    ? `${disp(item.author)} · ${disp(title)}`
+    : disp(title);
   return `<div class="verse-card idx-card">
     <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${clauseSpans(line)}</div>
-    <div class="vc-meta">${disp(title)}</div>
+    <div class="vc-meta">${meta}</div>
   </div>`;
 }
 
@@ -1173,7 +1180,7 @@ async function renderAuthorIndex(author, myEpoch) {
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
-    <div id="author-list">${items.length ? items.map(idxPoemCard).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
+    <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
     <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
   </section>`;
 
@@ -1188,7 +1195,7 @@ async function renderAuthorIndex(author, myEpoch) {
         const next = await api(`/authors/${encodeURIComponent(author)}?offset=${offset}&limit=30`);
         if (epoch !== myEpoch || !listEl.isConnected) return;
         const more = Array.isArray(next.items) ? next.items : [];
-        listEl.insertAdjacentHTML('beforeend', more.map(idxPoemCard).join(''));
+        listEl.insertAdjacentHTML('beforeend', more.map((it) => idxPoemCard(it)).join(''));
         offset += more.length;
         moreEl.innerHTML = offset < (next.total || total)
           ? '<button class="btn ghost" data-author-more>加载更多</button>' : '';
@@ -1228,7 +1235,7 @@ async function renderDynastyIndex(dynasty, myEpoch) {
       ? poets.map((p) => `<a class="idx-poet" data-idx-kind="author" data-idx-val="${esc(p.author)}"><span>${disp(p.author)}</span><em>${p.count} 首</em></a>`).join('')
       : '<div class="empty">暂无诗人数据</div>'}</div>
     <div class="sec-title"><span>名篇精选</span><em>名篇优先</em></div>
-    <div id="dynasty-featured">${featured.length ? featured.map(idxPoemCard).join('') : '<div class="empty">暂无精选</div>'}</div>
+    <div id="dynasty-featured">${featured.length ? featured.map((it) => idxPoemCard(it)).join('') : '<div class="empty">暂无精选</div>'}</div>
   </section>`;
 }
 
@@ -1252,7 +1259,7 @@ async function renderImageryIndex(value, myEpoch) {
   viewEl.innerHTML = `<section class="page">
     ${indexHead(value, sub)}
     <div class="sec-title"><span>相关名篇</span><em>经典优先</em></div>
-    <div id="imagery-list">${items.length ? items.map(idxPoemCard).join('') : '<div class="empty">暂时没有联想到合适的诗</div>'}</div>
+    <div id="imagery-list">${items.length ? items.map((it) => idxPoemCard(it, true)).join('') : '<div class="empty">暂时没有联想到合适的诗</div>'}</div>
   </section>`;
 }
 

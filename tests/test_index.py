@@ -139,11 +139,28 @@ def test_index_card_uses_tree_card_line_rules(client):
     assert ".idx-card .vc-line .clause" in styles
 
 
-def test_index_card_shows_two_to_three_lines(client):
-    """索引卡正文取前 2~3 句（leadLines），不再只显示一句。"""
+def test_index_card_shows_about_one_line(client):
+    """所有索引卡的诗句预览统一控制在接近一行：按完整分句累加到净字数上限，不切断分句。"""
     app = client.get("/app/app.js").text
     fn = app[app.index("function leadLines("):app.index("const MATCH_LABEL")]
     assert "groupIntoLines(paragraphs)" in fn
-    assert "i < 3" in fn                    # 最多 3 句
-    assert "picked.length >= 2" in fn       # 至少 2 句
-    assert "32" in fn                       # 净字数预算，避免长句过长
+    assert "const LIMIT = 16" in fn              # 接近一行的净字数上限
+    assert "for (const clause of clauses)" in fn # 按完整分句逐个累加
+    assert "net + step > LIMIT" in fn            # 超一行即停在分句边界
+    assert "out += clause" in fn                 # 保留整句节奏，不切断
+
+    css = client.get("/app/styles.css").text
+    assert ".idx-card .vc-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" in css  # 单行兜底
+    assert ".poem-sheet-lines" in css  # 弹层看全文，不受单行约束
+
+
+def test_imagery_card_shows_author(client):
+    """意象/情感索引卡：署名带作者；朝代/作者索引卡只显示诗名。"""
+    app = client.get("/app/app.js").text
+    assert "idxPoemCard(it, true)" in app       # 意象页传 withAuthor
+    # 作者页 / 朝代页仍只传 item，不带作者
+    assert "items.map((it) => idxPoemCard(it))" in app
+    assert "featured.map((it) => idxPoemCard(it))" in app
+    fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
+    assert "withAuthor && item.author" in fn
+    assert '${disp(item.author)} · ${disp(title)}' in fn

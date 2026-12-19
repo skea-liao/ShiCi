@@ -79,6 +79,7 @@ def test_imagery_index_endpoint(client):
     assert isinstance(body["items"], list)
     if body["items"]:
         assert "paragraphs" in body["items"][0]
+        assert body["items"][0].get("author")  # 意象卡要把作者和诗名一起显示
 
 
 def test_bad_kind_rejected(client):
