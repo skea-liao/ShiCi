@@ -423,6 +423,30 @@ def get_poem(poem_id: str, conn=Depends(get_db)):
     return poem
 
 
+@app.get("/api/v1/authors/{author}")
+def get_author_poems(
+    author: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=30, ge=1, le=200),
+):
+    """作者索引：某作者全部诗词，名篇优先排序后分页。匿名可用。"""
+    index = VerseIndex(db_path())
+    try:
+        return index.author_poems(author, offset, limit)
+    finally:
+        index.close()
+
+
+@app.get("/api/v1/dynasties/{dynasty}")
+def get_dynasty_overview(dynasty: str):
+    """朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数。匿名可用。"""
+    index = VerseIndex(db_path())
+    try:
+        return index.dynasty_overview(dynasty)
+    finally:
+        index.close()
+
+
 # ---------- 建树 / 推荐 / 树页 ----------
 
 

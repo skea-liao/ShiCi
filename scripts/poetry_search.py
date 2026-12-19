@@ -731,6 +731,161 @@ class VerseIndex:
                 })
         return out
 
+    # ---------- 朝代 / 作者索引 ----------
+    # 说明：库内 fame 字段全为 0，无法按名气排序。这里用「名篇优先」启发式：
+    # 标题干净（无序号/空白噪声、无小序校记）、标题短、首句短、首句被多版本收录。
+    # 只用展示层字段，不改库。
+
+    _FRAGMENT_TITLES = {"句", "句断", "断句", "残句", "佚题", "無題", "无题", ""}
+    # 教材/选本常见名篇的首句片段（规范化前缀命中即提权）。fame 全 0，
+    # 这是把真正的名篇顶到最前的可控手段；纯展示层，可随时增补。
+    _FAMOUS_FIRSTLINES = [
+        "明月几时有", "大江东去", "莫听穿林打叶声", "十年生死两茫茫",
+        "老夫聊发少年狂", "床前明月光", "举头望明月", "国破山河在",
+        "白日依山尽", "春眠不觉晓", "离离原上草", "野火烧不尽",
+        "黄河远上白云间", "黄河之水天上来", "海上生明月", "月落乌啼霜满天",
+        "独在异乡为异客", "举杯邀明月", "好雨知时节", "会当凌绝顶",
+        "烽火连三月", "欲穷千里目", "少小离家老大回", "清明时节雨纷纷",
+        "千呼万唤始出来", "同是天涯沦落人", "安能摧眉折腰", "山重水复疑无路",
+        "柳暗花明又一村", "不畏浮云遮望眼", "人生自古谁无死", "乱石穿空",
+        "昨夜西风凋碧树", "衣带渐宽终不悔", "众里寻他千百度", "东风夜放花千树",
+        "寻寻觅觅", "冷冷清清", "此情可待成追忆", "身无彩凤双飞翼",
+        "曾经沧海难为水", "停车坐爱枫林晚", "霜叶红于二月花",
+        "遥知兄弟登高处", "遍插茱萸少一人", "醉里挑灯看剑",
+    ]
+
+    @staticmethod
+    def _is_famous(first: str) -> bool:
+        nf = normalize(first)
+        return bool(nf) and any(nf.startswith(seed) for seed in VerseIndex._FAMOUS_FIRSTLINES)
+
+    @staticmethod
+    def _fame_key(row) -> tuple:
+        """名篇优先排序键（越小越靠前）。
+
+        库内 fame 全为 0，无法按真实名气排。规则分两级：
+        1) 命中教材常见名篇首句者最优先；
+        2) 其余按「规整度」——剔除辑佚残句/空题/带校记缺字的噪文，
+           让标题干净、五七言规整句式、完整句靠前。
+        只用展示层字段，不改库。
+        """
+        title = row["title"] or ""
+        first = row["content"] or ""
+        clean_title_text, _ = split_title(title)
+        norm_title = normalize(clean_title_text)
+        famous = 0 if VerseIndex._is_famous(first) else 1
+        p = 0
+        # 硬降权：残句标题（单字/辑佚标记）、首句含缺字方框或校记括号
+        if norm_title in VerseIndex._FRAGMENT_TITLES or len(norm_title) <= 1:
+            p += 1000
+        if "□" in first or "■" in first or "（" in first or "[" in first:
+            p += 1000
+        # 标题噪声：空格、小序、校记
+        p += title.count(" ") * 6 + title.count("　") * 6
+        if "。" in title or "（" in title or "[" in title:
+            p += 12
+        # 首句长度：过短(<4)多为残句，过长(>18)多为散文小序
+        flen = len(normalize(first))
+        if flen < 4:
+            p += 200
+        elif flen > 18:
+            p += 30
+        # 完整句（终止标点结尾）优先
+        if first and first.rstrip()[-1] in "。！？":
+            p -= 3
+        # 标题理想长度 2~6 字
+        tlen = len(norm_title)
+        if tlen < 2:
+            p += 8
+        elif tlen > 8:
+            p += 6
+        return (famous, p, tlen, flen, row["poem_id"])
+
+    def _poem_repr(self, row, first_row) -> dict:
+        """把一首诗的首句行转成索引列表项。"""
+        title, _ = split_title(row["title"])
+        return {
+            "verse_id": first_row["id"],
+            "poem_id": row["poem_id"],
+            "dynasty": row["dynasty"],
+            "author": row["author"],
+            "title": title,
+            "first_line": row["content"],
+            "first_line_simple": row["content_simple"],
+        }
+
+    def author_poems(self, author: str, offset: int = 0, limit: int = 30) -> dict:
+        """某作者全部诗词，名篇优先排序后分页。返回 total + items。"""
+        name = (author or "").strip()
+        if not name:
+            return {"author": name, "total": 0, "items": []}
+        rows = self.conn.execute(
+            """SELECT id, poem_id, dynasty, author, title, line_no,
+                      content, content_simple
+               FROM verse WHERE author = ? ORDER BY poem_id, line_no""",
+            (name,),
+        ).fetchall()
+        # 每首诗取首句（line_no 最小）
+        first_by_poem: dict[str, sqlite3.Row] = {}
+        for r in rows:
+            first_by_poem.setdefault(r["poem_id"], r)
+        ordered = sorted(first_by_poem.values(), key=self._fame_key)
+        total = len(ordered)
+        page = ordered[offset: offset + limit]
+        return {
+            "author": name,
+            "total": total,
+            "items": [self._poem_repr(r, r) for r in page],
+        }
+
+    def dynasty_overview(self, dynasty: str, featured_limit: int = 24) -> dict:
+        """某朝代概览：诗人榜（按作品数）+ 名篇精选 + 总数。"""
+        name = (dynasty or "").strip()
+        if not name:
+            return {"dynasty": name, "total": 0, "poet_count": 0, "poets": [], "featured": []}
+        total = self.conn.execute(
+            "SELECT COUNT(*) FROM poem WHERE dynasty = ?", (name,)
+        ).fetchone()[0]
+        poet_rows = self.conn.execute(
+            """SELECT author, COUNT(*) AS c FROM poem
+               WHERE dynasty = ? AND author IS NOT NULL AND author != ''
+               GROUP BY author ORDER BY c DESC, author LIMIT 40""",
+            (name,),
+        ).fetchall()
+        poets = [
+            {"author": r["author"], "count": r["c"]}
+            for r in poet_rows
+        ]
+        # 名篇精选：与作者页共用 _fame_key 规整度排序（剔除残句/校记噪文）。
+        # 取该朝代首句行，排序后按诗人去重（每位诗人最多 2 首，避免一家独占）。
+        firsts = self.conn.execute(
+            """SELECT id, poem_id, dynasty, author, title, line_no,
+                      content, content_simple
+               FROM verse WHERE dynasty = ? AND line_no = 0""",
+            (name,),
+        ).fetchall()
+        ordered = sorted(firsts, key=self._fame_key)
+        featured_rows: list[sqlite3.Row] = []
+        per_author: dict[str, int] = {}
+        for r in ordered:
+            a = r["author"] or ""
+            if per_author.get(a, 0) >= 2:
+                continue
+            featured_rows.append(r)
+            per_author[a] = per_author.get(a, 0) + 1
+            if len(featured_rows) >= featured_limit:
+                break
+        featured = [self._poem_repr(r, r) for r in featured_rows]
+        return {
+            "dynasty": name,
+            "total": total,
+            "poet_count": len(poet_rows) if len(poet_rows) < 40 else self.conn.execute(
+                "SELECT COUNT(DISTINCT author) FROM poem WHERE dynasty = ?", (name,)
+            ).fetchone()[0],
+            "poets": poets,
+            "featured": featured,
+        }
+
     def associate(self, text: str, tags: list[str], limit: int = 6) -> list[dict]:
         """意念匹配：一段白话（未含诗句）按意象标签联想到诗。
 

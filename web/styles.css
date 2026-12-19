@@ -167,6 +167,27 @@ input,textarea{font:inherit;color:inherit}
 .vc-line::after{content:"」";color:var(--accent-soft)}
 .vc-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin:5px 0 0}
 
+/* ── 朝代/作者索引：署名可点 chip + 索引页 ── */
+.idx-chip{
+  color:var(--accent);cursor:pointer;border-bottom:1px dashed var(--accent-soft);
+  padding-bottom:1px;
+}
+.idx-chip:active{opacity:.6}
+.idx-sep{color:var(--ink-3)}
+.idx-head-txt{text-align:center;flex:1}
+.idx-head-txt h2{font-size:calc(18px * var(--font-scale));color:var(--accent);margin:0;font-weight:600;letter-spacing:1px}
+.idx-sub{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin-top:5px;line-height:1.5}
+.idx-head-pad{width:52px}
+.idx-poets{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px}
+.idx-poet{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  background:var(--card);border:1px solid var(--line);border-radius:9px;
+  padding:9px 12px;font-size:calc(13px * var(--font-scale));color:var(--ink);box-shadow:var(--shadow);
+}
+.idx-poet:active{background:var(--accent-soft)}
+.idx-poet em{font-style:normal;font-size:calc(11px * var(--font-scale));color:var(--ink-3);white-space:nowrap}
+.idx-card .vc-meta{color:var(--accent);font-size:calc(12px * var(--font-scale))}
+
 .sub-sheet .sub-group-t{font-size:calc(11px * var(--font-scale));color:var(--ink-3);letter-spacing:1px;margin:12px 0 7px}
 .sub-sheet .sub-group-t:first-child{margin-top:2px}
 .sub-opts{display:flex;gap:7px;flex-wrap:wrap}

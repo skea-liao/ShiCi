@@ -119,6 +119,20 @@ function esc(value) {
   }[ch]));
 }
 
+// 朝代/作者作为天然索引点：渲染为可点 chip，点击进对应索引页。
+function bylineChips(dynasty, author) {
+  const parts = [];
+  if (dynasty) {
+    parts.push(`<a class="idx-chip" data-idx-kind="dynasty" data-idx-val="${esc(dynasty)}" title="查看这个朝代的诗词">${disp(dynasty)}</a>`);
+  }
+  if (author) {
+    parts.push(`<a class="idx-chip" data-idx-kind="author" data-idx-val="${esc(author)}" title="查看这位作者的诗词">${disp(author)}</a>`);
+  }
+  return parts.length
+    ? parts.join('<span class="idx-sep"> · </span>')
+    : '佚名';
+}
+
 function truncate(value, max) {
   const chars = Array.from(String(value || ''));
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('');
@@ -428,6 +442,10 @@ async function route(options = {}) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
+    } else if (path.startsWith('/author/')) {
+      await renderAuthorIndex(decodeURIComponent(path.slice('/author/'.length)), myEpoch);
+    } else if (path.startsWith('/dynasty/')) {
+      await renderDynastyIndex(decodeURIComponent(path.slice('/dynasty/'.length)), myEpoch);
     } else if (path === '/new') {
       // 兼容旧链接：起节点已并入诗库检索页
       globalQ.value = '';
@@ -740,7 +758,10 @@ function drawTree(tree, viewMode) {
 
     <section class="root-card">
       <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${titleText}</div>
-      <div class="meta">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
+      <div class="meta">${bylineChips(
+        (rootVerse && rootVerse.dynasty) || root.dynasty,
+        (rootVerse && rootVerse.author) || root.author
+      )}</div>
       ${prologueHtml}
       <div class="root-poem">${poemLines}</div>
       <div class="root-meta">${fmtNumber(stats.public_nodes)} 条接力 · ${fmtNumber(stats.participants)} 人参与</div>
@@ -1066,6 +1087,108 @@ function searchLayout() {
     <div id="lib-body"></div>
     <div class="sec-title"><span>意念相合 · 由你的想法联想到</span></div>
     <div id="assoc-body">${loading('正在联想…')}</div>
+  </section>`;
+}
+
+// ── 朝代 / 作者索引页 ──
+
+// 索引页里的一首诗：标题 + 首句（首句可点看全文），沿用诗库极简卡片。
+function idxPoemCard(item) {
+  const verseId = esc(item.verse_id || '');
+  const focus = esc(item.first_line_simple || item.first_line || item.content || '');
+  const line = item.first_line || item.content || '';
+  const title = item.title || '未题';
+  return `<div class="verse-card idx-card">
+    <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(line)}</div>
+    <div class="vc-meta">${disp(title)}</div>
+  </div>`;
+}
+
+function indexHead(title, sub) {
+  return `<div class="tree-head">
+    <button class="back" data-back>← 返回</button>
+    <div class="idx-head-txt"><h2>${disp(title)}</h2><div class="idx-sub">${disp(sub)}</div></div>
+    <span class="idx-head-pad"></span>
+  </div>`;
+}
+
+async function renderAuthorIndex(author, myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('载入作者诗词…')}</section>`;
+  let data;
+  try {
+    data = await api(`/authors/${encodeURIComponent(author)}?offset=0&limit=30`);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+
+  const items = Array.isArray(data.items) ? data.items : [];
+  const total = data.total || 0;
+  let offset = items.length;
+  const dyn = (items.find((x) => x.dynasty) || {}).dynasty || '';
+  const sub = `${dyn ? dyn + ' · ' : ''}共 ${total} 首 · 名篇优先`;
+
+  viewEl.innerHTML = `<section class="page">
+    ${indexHead(author, sub)}
+    <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
+    <div id="author-list">${items.length ? items.map(idxPoemCard).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
+    <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
+  </section>`;
+
+  const listEl = $('#author-list');
+  const moreEl = $('#author-more');
+  const moreBtn = $('[data-author-more]', viewEl);
+  if (moreBtn) {
+    moreBtn.onclick = async () => {
+      moreBtn.disabled = true;
+      moreBtn.textContent = '载入中…';
+      try {
+        const next = await api(`/authors/${encodeURIComponent(author)}?offset=${offset}&limit=30`);
+        if (epoch !== myEpoch || !listEl.isConnected) return;
+        const more = Array.isArray(next.items) ? next.items : [];
+        listEl.insertAdjacentHTML('beforeend', more.map(idxPoemCard).join(''));
+        offset += more.length;
+        moreEl.innerHTML = offset < (next.total || total)
+          ? '<button class="btn ghost" data-author-more>加载更多</button>' : '';
+        const again = $('[data-author-more]', viewEl);
+        if (again) again.onclick = moreBtn.onclick;
+      } catch (error) {
+        toast(error.message || '载入失败');
+        moreBtn.disabled = false;
+        moreBtn.textContent = '加载更多';
+      }
+    };
+  }
+}
+
+async function renderDynastyIndex(dynasty, myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('载入朝代诗词…')}</section>`;
+  let data;
+  try {
+    data = await api(`/dynasties/${encodeURIComponent(dynasty)}`);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+
+  const poets = Array.isArray(data.poets) ? data.poets : [];
+  const featured = Array.isArray(data.featured) ? data.featured : [];
+  const total = data.total || 0;
+  const poetCount = data.poet_count || poets.length;
+  const sub = `共 ${total} 首 · ${poetCount} 位诗人`;
+
+  viewEl.innerHTML = `<section class="page">
+    ${indexHead(dynasty, sub)}
+    <div class="sec-title"><span>代表诗人</span><em>按作品数</em></div>
+    <div class="idx-poets">${poets.length
+      ? poets.map((p) => `<a class="idx-poet" data-idx-kind="author" data-idx-val="${esc(p.author)}"><span>${disp(p.author)}</span><em>${p.count} 首</em></a>`).join('')
+      : '<div class="empty">暂无诗人数据</div>'}</div>
+    <div class="sec-title"><span>名篇精选</span><em>名篇优先</em></div>
+    <div id="dynasty-featured">${featured.length ? featured.map(idxPoemCard).join('') : '<div class="empty">暂无精选</div>'}</div>
   </section>`;
 }
 
@@ -1882,7 +2005,6 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   const focusLine = focus || verse.content || '';
   const lines = groupIntoLines(verse.paragraphs).map((line) =>
     `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
-  const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
   const prologue = (verse.prologue || '').trim();
   const prologueHtml = prologue
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
@@ -1890,7 +2012,7 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   content.innerHTML = `
     <div class="ps-head">
       <h3>${disp(verse.title || '未题')}</h3>
-      <div class="poem-sheet-meta">${disp(meta)}</div>
+      <div class="poem-sheet-meta">${bylineChips(verse.dynasty, verse.author)}</div>
     </div>
     ${prologueHtml}
     <div class="poem-sheet-lines">${lines}</div>
@@ -2352,6 +2474,20 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('[data-retry]')) {
     event.preventDefault();
     route();
+  }
+  const chip = event.target.closest('[data-idx-kind]');
+  if (chip) {
+    event.preventDefault();
+    event.stopPropagation();
+    const kind = chip.dataset.idxKind;
+    const val = chip.dataset.idxVal || '';
+    if (!val) return;
+    // 若从弹层内点击，先关掉浮层（其关闭按钮已绑定）
+    const sheetClose = document.querySelector('.sheet-overlay [data-close]');
+    if (sheetClose) sheetClose.click();
+    navigate(kind === 'dynasty'
+      ? `/dynasty/${encodeURIComponent(val)}`
+      : `/author/${encodeURIComponent(val)}`);
   }
 });
 
