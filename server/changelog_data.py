@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.25.4",
+        "date": "2026-12-19",
+        "title": "根治 .seg 类名污染",
+        "changes": [
+            "诗句分句由共用的 .seg 改为专属类名 .clause，与首页分段栏按钮彻底解耦，杜绝全局 .seg 样式再次渗漏到诗句",
+            "去掉 font-size/color:inherit 补丁，颜色字号纯靠父级继承；实测高亮句朱砂、普通句灰色、分段栏按钮不受影响"
+        ]
+    },
+    {
         "version": "0.25.3",
         "date": "2026-12-19",
         "title": "修复弹层高亮句显示为黑字",

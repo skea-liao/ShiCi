@@ -218,7 +218,7 @@ function completeVerse(seed, paragraphs) {
 function clauseSpans(line) {
   const html = disp(line);
   const parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
-  return parts.map((part) => `<span class="seg">${part}</span>`).join('');
+  return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
 const MATCH_LABEL = {

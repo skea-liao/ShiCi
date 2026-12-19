@@ -292,14 +292,12 @@ def test_web_font_scale_control(client):
 
 
 def test_web_poem_font_sizes_bumped(client):
-    """诗正文统一 14px、诗名标题统一 18px，弹层分句继承字号不再被 .seg 覆盖。"""
+    """诗正文统一 14px、诗名标题统一 18px。"""
     styles = client.get("/app/styles.css").text
     # 诗正文：树页诗卡 / 全诗弹层 / 发现页诗卡 / 诗库卡片 / 手账种子 全部 14px
     assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
     assert "font-size:calc(14px * var(--font-scale));line-height:1.8;color:var(--ink-2)" in styles
     assert ".poem .l{font-size:calc(14px * var(--font-scale))" in styles
-    # 弹层诗句分句必须继承父级字号与颜色，避免被分段栏 .seg 的 11.5px / 灰色覆盖
-    assert ".poem-sheet-lines .l .seg{\n  font-size:inherit;color:inherit;" in styles
     # 诗名标题：弹层 / 树页诗名 / 发现页诗名 / 通用弹层 全部 18px
     assert "font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:1px" in styles
     assert ".poem .t{font-size:calc(18px * var(--font-scale))" in styles
@@ -319,8 +317,13 @@ def test_web_poem_sheet_layout_matches_root_card(client):
     # 高亮句：与树卡逐字一致——纯朱砂加粗，无淡红底 / 朱砂竖线
     assert ".root-poem .l.hi{color:var(--accent);font-weight:600}" in styles
     assert ".poem-sheet-lines .l.hi{color:var(--accent);font-weight:600}" in styles
-    # 高亮句文字包在 .seg 内，必须继承父级颜色，否则被全局 .seg{color:var(--ink-2)} 盖成灰黑
-    assert ".poem-sheet-lines .l .seg{\n  font-size:inherit;color:inherit;" in styles
+    # 根治类名污染：诗句分句用专属 .clause，不再复用分段栏按钮的 .seg
+    assert 'class="clause"' in app
+    assert 'class="seg">' not in app  # clauseSpans 不再产出 .seg
+    assert ".poem-sheet-lines .l .clause{" in styles
+    assert ".poem-sheet-lines .l .seg" not in styles
+    # 没有裸 .clause 全局规则，颜色/字号纯靠继承父级（高亮父级朱砂、普通父级灰）
+    assert "\n.clause{" not in styles
     assert "#f7ebe6" not in styles  # 弹层高亮不再有淡红底（全站已无此色）
     assert "padding-left:9px;margin:3px -9px 3px 0" not in styles  # 弹层高亮特有的竖线组合已移除
     # 诗名标题统一不加书名号：树卡标题渲染去《》

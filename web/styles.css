@@ -545,9 +545,9 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:calc(14px * var(--font-scale));line-height:1.8;color:var(--ink-2);letter-spacing:.3px;
   text-align:left;
 }
-/* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */
-.poem-sheet-lines .l .seg{
-  font-size:inherit;color:inherit;
+/* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词。
+   用专属类名 .clause，避免与首页分段栏按钮的 .seg 同名被其全局样式污染。 */
+.poem-sheet-lines .l .clause{
   display:inline-block;white-space:nowrap;
 }
 /* 当前句：与树卡高亮完全一致——纯朱砂加粗，无底色竖线 */
