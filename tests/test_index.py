@@ -96,6 +96,19 @@ def test_author_poems_dedup_by_first_line(client, db_file):
     assert result["total"] == len(ids)
 
 
+def test_dedupe_first_rows_by_prefix():
+    """同一首诗的完整句版与半句版首句互为前缀，应去重为一条（保留完整版）。"""
+    # 模拟 verse 行：只需 content / title / poem_id / author 字段
+    rows = [
+        {"poem_id": "full", "title": "念奴娇", "content": "大江东去，浪淘尽、千古风流人物。", "author": "苏轼"},
+        {"poem_id": "half", "title": "念奴娇 赤壁怀古", "content": "大江东去，", "author": "苏轼"},
+        {"poem_id": "other", "title": "水调歌头", "content": "明月几时有，把酒问青天。", "author": "苏轼"},
+    ]
+    kept = VerseIndex._dedupe_first_rows(rows)
+    assert set(kept) == {"full", "other"}       # half 被去重
+    assert "大江东去" in kept["full"]["content"]  # 保留首句更完整的版本
+
+
 def test_web_index_chips_and_routes(client):
     """前端：署名 chip、索引路由、两个索引页渲染函数、诗人榜样式齐备。"""
     app = client.get("/app/app.js").text

@@ -801,6 +801,35 @@ class VerseIndex:
             p += 6
         return (famous, p, tlen, flen, row["poem_id"])
 
+    @staticmethod
+    def _dedupe_first_rows(rows) -> dict:
+        """按规范化首句去重，返回保留的 {poem_id: row}。
+
+        同一首诗在库里常存多条 poem_id 不同的记录：完整句版、半句版、带小序版，
+        首句互为前缀（「大江东去」/「大江东去浪淘尽千古风流人物」）。仅按 poem_id
+        去重无效。这里把首句互为前缀的归为一首，保留首句最完整、标题最简洁的一条。
+        按首句前 4 字分桶，避免 O(n²) 全量比较。
+        """
+        buckets: dict[str, list] = {}
+        for r in rows:
+            nf = normalize(r["content"] or "")
+            bk = nf[:4] or nf or "_"
+            buckets.setdefault(bk, []).append((nf, r))
+        kept: dict = {}
+        for members in buckets.values():
+            def sk(m):
+                nf, r = m
+                tt, _ = split_title(r["title"] or "")
+                return (-len(nf), len(tt), r["poem_id"])
+            members.sort(key=sk)
+            chosen: list = []
+            for nf, r in members:
+                if any(nf.startswith(cn) or cn.startswith(nf) for cn, _ in chosen):
+                    continue
+                chosen.append((nf, r))
+                kept[r["poem_id"]] = r
+        return kept
+
     def _poem_repr(self, row, first_row, paragraphs=None) -> dict:
         """把一首诗的首句行转成索引列表项。
 
@@ -838,7 +867,10 @@ class VerseIndex:
             bucket = lead_by_poem.setdefault(r["poem_id"], [])
             if len(bucket) < 8:
                 bucket.append(r)
-        ordered = sorted(lead_by_poem.values(), key=lambda g: self._fame_key(g[0]))
+        # 同一首诗的多条记录（整句版/半句版/带小序版）首句互为前缀，按首句去重
+        kept = self._dedupe_first_rows([g[0] for g in lead_by_poem.values()])
+        groups = [lead_by_poem[pid] for pid in kept]
+        ordered = sorted(groups, key=lambda g: self._fame_key(g[0]))
         total = len(ordered)
         page = ordered[offset: offset + limit]
         return {
@@ -879,11 +911,17 @@ class VerseIndex:
         ordered = sorted(firsts, key=self._fame_key)
         featured_rows: list[sqlite3.Row] = []
         per_author: dict[str, int] = {}
+        seen_firsts: list[str] = []
         for r in ordered:
+            nf = normalize(r["content"] or "")
+            # 首句互为前缀视为同一首，跳过重复版本（保序，保留排前的完整版）
+            if any(nf.startswith(s) or s.startswith(nf) for s in seen_firsts):
+                continue
             a = r["author"] or ""
             if per_author.get(a, 0) >= 2:
                 continue
             featured_rows.append(r)
+            seen_firsts.append(nf)
             per_author[a] = per_author.get(a, 0) + 1
             if len(featured_rows) >= featured_limit:
                 break
