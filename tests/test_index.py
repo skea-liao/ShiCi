@@ -128,12 +128,22 @@ def test_web_index_chips_and_routes(client):
 def test_index_card_uses_tree_card_line_rules(client):
     """索引卡首句与树卡同款合句规则：groupIntoLines + clauseSpans，不再显示半句。"""
     app = client.get("/app/app.js").text
-    # idxPoemCard 函数体内应调用合句/分句函数，并对 paragraphs 合句取首行
+    # idxPoemCard 函数体内应调用 leadLines 取 2~3 句并分句渲染
     fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
-    assert "groupIntoLines(paras)" in fn
+    assert "leadLines(paras)" in fn
     assert "clauseSpans(line)" in fn
     assert "item.paragraphs" in fn
     # data-focus 仍用原始首句，保证点开弹层高亮定位
     assert "data-focus=" in fn and "first_line_simple" in fn
     styles = client.get("/app/styles.css").text
     assert ".idx-card .vc-line .clause" in styles
+
+
+def test_index_card_shows_two_to_three_lines(client):
+    """索引卡正文取前 2~3 句（leadLines），不再只显示一句。"""
+    app = client.get("/app/app.js").text
+    fn = app[app.index("function leadLines("):app.index("const MATCH_LABEL")]
+    assert "groupIntoLines(paragraphs)" in fn
+    assert "i < 3" in fn                    # 最多 3 句
+    assert "picked.length >= 2" in fn       # 至少 2 句
+    assert "32" in fn                       # 净字数预算，避免长句过长

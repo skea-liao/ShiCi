@@ -269,6 +269,23 @@ function clauseSpans(line) {
   return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
+// 索引卡正文：取合句后的前 2~3 个语义句，作为一段连续正文展示。
+// 短句（每句字数少）取满 3 句才饱满；长句取 2 句即可，用净字数预算避免卡片过长。
+function leadLines(paragraphs) {
+  const grouped = groupIntoLines(paragraphs);
+  if (!grouped.length) return '';
+  const picked = [];
+  let net = 0;
+  for (let i = 0; i < grouped.length && i < 3; i++) {
+    const step = netLen(grouped[i]);
+    // 已取至少 2 句且再加会超过预算，则停
+    if (picked.length >= 2 && net + step > 32) break;
+    picked.push(grouped[i]);
+    net += step;
+  }
+  return picked.join('');
+}
+
 const MATCH_LABEL = {
   exact: '精确',
   prefix: '前缀',
@@ -1092,8 +1109,8 @@ function searchLayout() {
 
 // ── 朝代 / 作者索引页 ──
 
-// 索引页里的一首诗：首句（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
-// 显示规则与树卡完全一致：groupIntoLines 按终止标点合句、clauseSpans 分句渲染，
+// 索引页里的一首诗：前 2~3 句（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
+// 显示规则与树卡一致：leadLines 取 2~3 句、clauseSpans 分句整体换行，
 // 不再出现「国破山河在，」这类半句。data-focus 仍用原始首句保证弹层高亮定位。
 function idxPoemCard(item) {
   const verseId = esc(item.verse_id || '');
@@ -1101,8 +1118,7 @@ function idxPoemCard(item) {
   const paras = Array.isArray(item.paragraphs) && item.paragraphs.length
     ? item.paragraphs
     : [item.first_line || item.content || ''];
-  const grouped = groupIntoLines(paras);
-  const line = grouped.length ? grouped[0] : (item.first_line || item.content || '');
+  const line = leadLines(paras) || (item.first_line || item.content || '');
   const title = item.title || '未题';
   return `<div class="verse-card idx-card">
     <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${clauseSpans(line)}</div>
