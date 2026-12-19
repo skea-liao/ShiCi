@@ -15,7 +15,7 @@ def test_health(client):
     assert "no-store" in response.headers.get("cache-control", "")  # 版本状态禁缓存
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.24.5"
+    assert body["version"] == "0.24.6"
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 

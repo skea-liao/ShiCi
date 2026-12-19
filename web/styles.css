@@ -201,7 +201,7 @@ input,textarea{font:inherit;color:inherit}
 }
 .root-card .meta{font-size:11px;color:var(--ink-3);margin-top:8px;line-height:1.6}
 .root-poem{margin-top:9px;text-align:left;border-top:1px dashed var(--line);padding-top:8px}
-.root-poem .l{font-size:12px;line-height:1.75;color:var(--ink-2)}
+.root-poem .l{font-size:14px;line-height:1.8;color:var(--ink-2)}
 .root-poem .l.hi{color:var(--accent);font-weight:600}
 .root-meta{font-size:11px;color:var(--ink-3);margin-top:10px;line-height:1.6}
 .expand{
@@ -529,7 +529,7 @@ a.me-item:active{background:var(--accent-soft)}
   padding:13px 13px;max-height:54vh;overflow:auto;
 }
 .poem-sheet-lines .l{
-  font-size:13.5px;line-height:1.9;color:#4a433d;letter-spacing:.3px;
+  font-size:15px;line-height:1.95;color:#4a433d;letter-spacing:.3px;
   text-align:left;
 }
 /* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */

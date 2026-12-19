@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+
 
 def test_root_redirects_to_web_app(client):
     response = client.get("/", follow_redirects=False)
@@ -237,6 +241,44 @@ def test_web_journal_minimal_and_complete_verse(client):
     assert ".chip-btn.on{background:var(--line);color:var(--ink)" in styles
     assert ".seg.on{background:var(--card);color:var(--ink)" in styles
     assert "background:var(--line);border-radius:12px" in styles  # segbar 去红
+
+
+def test_web_complete_verse_backward(client):
+    """往前也补全：亡/兴/百姓苦 都补成完整对仗「兴，百姓苦，亡，百姓苦。」"""
+    app = client.get("/app/app.js").text
+    # 抽取 norm 与 completeVerse 两个源码函数，在 node 中真实执行
+    def grab(name):
+        start = app.index(f"function {name}(")
+        depth = 0
+        started = False
+        for i in range(start, len(app)):
+            ch = app[i]
+            if ch == "{":
+                depth += 1
+                started = True
+            elif ch == "}":
+                depth -= 1
+                if started and depth == 0:
+                    return app[start:i + 1]
+        raise AssertionError(f"未找到函数 {name}")
+
+    paras = ["峰峦如聚，", "波涛如怒，", "山河表里潼关路，", "望西都，", "意踌蹰。",
+             "伤心秦汉经行处，", "宫阙万间都做了土。", "兴，", "百姓苦，", "亡，", "百姓苦。"]
+    script = (
+        grab("norm") + "\n" + grab("completeVerse") + "\n"
+        + f"const paras = {json.dumps(paras, ensure_ascii=False)};\n"
+        + 'for (const s of ["亡", "兴", "百姓苦"]) console.log(completeVerse(s, paras));\n'
+    )
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    lines = out.stdout.strip().splitlines()
+    assert lines == ["兴，百姓苦，亡，百姓苦。"] * 3
+
+
+def test_web_poem_font_sizes_bumped(client):
+    """树页诗卡与全诗弹层字号已调大。"""
+    styles = client.get("/app/styles.css").text
+    assert ".root-poem .l{font-size:14px" in styles
+    assert "font-size:15px;line-height:1.95" in styles
 
 
 def test_web_unknown_asset_returns_404(client):

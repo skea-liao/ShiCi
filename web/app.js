@@ -148,14 +148,14 @@ function sameLine(a, b) {
   return Boolean(left && right && (left === right || left.includes(right) || right.includes(left)));
 }
 
-// 把「半句带逗号」的诗行补全到完整一句（以 。！？； 结尾）。
-// verse.content 是按逗号切分的短句，直接用会出现「北国风光，」这种半句。
-// 用所属诗的 paragraphs 从该句起往后拼，直到遇到终止标点。
+// 把「半句」补全到完整语义句：往后拼到终止标点，并往前把同属一个复句的上半句也补上。
+// verse.content 是按逗号切分的短句，直接用会出现「亡，」这种半句。
+// 例如 seed「亡」补全为「兴，百姓苦，亡，百姓苦。」——往前补上「兴，百姓苦，」，
+// 往后补上「百姓苦。」，凑成一个完整对仗。
 function completeVerse(seed, paragraphs) {
   const raw = String(seed || '').trim();
   if (!raw) return raw;
   const END = /[。！？!?；;]$/;
-  if (END.test(raw)) return raw;
   const paras = Array.isArray(paragraphs) ? paragraphs : [];
   if (!paras.length) return raw;
   const s = norm(raw);
@@ -165,11 +165,23 @@ function completeVerse(seed, paragraphs) {
   });
   if (idx < 0) idx = paras.findIndex((p) => norm(p).includes(s));
   if (idx < 0) return raw;
-  let out = String(paras[idx] || '').trim();
-  for (let i = idx + 1; i < paras.length && !END.test(out); i++) {
-    out += String(paras[i] || '').trim();
+
+  // 往后：从命中句拼到终止标点（含）
+  let end = idx;
+  let tail = String(paras[end] || '').trim();
+  while (end + 1 < paras.length && !END.test(tail)) {
+    end += 1;
+    tail += String(paras[end] || '').trim();
   }
-  return out || raw;
+  // 往前：只要上一句未以终止标点收尾，就把它整句补到开头，
+  // 直到遇到终止句或到头，补全「兴，百姓苦；亡，百姓苦。」这类对仗的上半句。
+  let start = idx;
+  let head = '';
+  while (start - 1 >= 0 && !END.test(String(paras[start - 1] || '').trim())) {
+    start -= 1;
+    head = String(paras[start] || '').trim() + head;
+  }
+  return (head + tail) || raw;
 }
 
 // 把一行诗按中文标点切成若干「分句」，每句包成独立 inline-block。
