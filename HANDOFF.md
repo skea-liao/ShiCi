@@ -105,33 +105,33 @@
   - 新增 `netLen()`（去标点净字数）与 `groupIntoLines(paragraphs)`：所有段落拼合后按终止标点 `。！？` 切成语义句（分号不断句），让每排容纳 2~3 分句；净字数≤2 的孤句并入相邻句（首句并入后句），叠字体（通篇皆短句）保留原样——落实「不漏一两个字单独成行」。
   - `clauseSpans()`：净字数≤1 的极短分句并入前一分句，避免窄屏换行时一两个字掉行。
   - 三处正文渲染统一调用 `groupIntoLines()` + `clauseSpans()`：树卡 `poemLines`、全诗弹层 `lines`、发现页 `libraryCard`；高亮用合并后整句 `sameLine` 判断 → 整句标红。
-- 验证：`node --check` 通过；`pytest` 90 例全过（新增 `test_web_group_into_lines` 抽取源码函数在 node 真实执行，锁合句结果/分号不断/孤句并入）；浏览器实测沁园春·雪（分句段）与石壕吏（整句段）均 2~3 分句一排、整句标红、无孤字行。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.26.0。交付图 `正文合句排版效果.png`。
+- 验证：`node --check` 通过；`pytest` 90 例全过（新增 `test_web_group_into_lines` 抽取源码函数在 node 真实执行，锁合句结果/分号不断/孤句并入）；浏览器实测沁园春·雪（分句段）与石壕吏（整句段）均 2~3 分句一排、整句标红、无孤字行。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.26.0。
 
 ### v0.25.4（根治 .seg 类名污染，纯前端）
 
 - 需求：用户指出 `.seg` 类名污染已影响两次（字号 11.5px、颜色灰黑），要求根治并排查其他类似隐患。
 - 排查结论：`.seg` 是唯一真隐患——它是首页分段栏按钮的裸类名（`font-size/color/padding/letter-spacing/flex` 等全局生效），而 `clauseSpans()` 给诗句分句也用了 `class="seg"`，两个不同语义共用类名导致全局样式渗漏。其余通用类名安全：`.l/.hi/.t/.a` 均带父级限定（`.poem .l` 等）且语义相同、无裸定义；`.on` 是各组件配对的 BEM 修饰符；`.hit/.cmt/.btn` 为单一语义组件。
 - 实现：`web/app.js` 的 `clauseSpans()` 由 `class="seg"` 改为专属 `class="clause"`；`web/styles.css` 选择器 `.poem-sheet-lines .l .seg` 改为 `.l .clause`，去掉 `font-size:inherit;color:inherit` 补丁（专属类名天然继承父级），保留 `display:inline-block;white-space:nowrap` 的整体换行功能。分段栏 `.seg` 保持独立不动。
-- 验证：`node --check` 通过；`pytest` 89 例全过（改为锁 `class="clause"`、无 `.poem-sheet-lines .l .seg`、无裸 `.clause` 规则）；浏览器实测弹层高亮真文字朱砂 rgb(168,80,58) 加粗 14px、普通句灰色 rgb(107,98,90) 14px、分段栏按钮仍 11.5px 独立正常、无 console 错误。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.4。交付图 `类名隔离根治效果.png`。
+- 验证：`node --check` 通过；`pytest` 89 例全过（改为锁 `class="clause"`、无 `.poem-sheet-lines .l .seg`、无裸 `.clause` 规则）；浏览器实测弹层高亮真文字朱砂 rgb(168,80,58) 加粗 14px、普通句灰色 rgb(107,98,90) 14px、分段栏按钮仍 11.5px 独立正常、无 console 错误。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.4。
 
 ### v0.25.3（修复弹层高亮句显示为黑字，纯前端）
 
 - 需求：用户指出截图里弹层那句高亮诗句看着还是黑色，怀疑有其他样式影响。
 - 根因：弹层诗句经 `clauseSpans()` 拆成 `<span class="seg">`，真正显示文字的是 `.seg`；全局 `.seg{color:var(--ink-2)}`（分段栏按钮用的灰色 rgb(107,98,90)）盖掉了父级 `.l.hi` 的朱砂色。v0.25.2 只改了父级 `.l.hi` 与 `.seg` 的字号继承，漏了颜色继承。
 - 实现：`styles.css` 的 `.poem-sheet-lines .l .seg` 由 `font-size:inherit` 改为 `font-size:inherit;color:inherit`，让分句跟随父级颜色（普通行仍灰、高亮行朱砂）。
-- 验证：`node --check` 通过；`pytest` 89 例全过（seg 断言补锁 color:inherit）；浏览器实测弹层高亮真文字 `.l.hi .seg` color rgb(168,80,58)、加粗 600，与树卡高亮真文字逐项一致。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.3。交付图 `高亮颜色一致效果.png`。
+- 验证：`node --check` 通过；`pytest` 89 例全过（seg 断言补锁 color:inherit）；浏览器实测弹层高亮真文字 `.l.hi .seg` color rgb(168,80,58)、加粗 600，与树卡高亮真文字逐项一致。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.3。
 
 ### v0.25.2（弹层高亮与树卡完全一致，纯前端）
 
 - 需求：用户澄清——弹层里标红诗句的格式要和树卡标红诗句**完全一样**，两个地方完全一致；v0.25.1 恢复淡红底+竖线是对需求的误读。
 - 实现：`styles.css` 把 `.poem-sheet-lines .l.hi` 改回与 `.root-poem .l.hi` 逐字一致的单行写法 `.l.hi{color:var(--accent);font-weight:600}`，去掉淡红底 `#f7ebe6`、朱砂竖线、padding/margin/border-radius。其余统一排版不动。
-- 验证：`node --check` 通过；`pytest` 89 例全过（`test_web_poem_sheet_layout_matches_root_card` 高亮断言改为锁两处逐字一致）；浏览器实测树卡与弹层高亮 color rgb(168,80,58)、加粗 600、背景透明、竖线 0px、内边距 0px 逐项一致。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.2。交付图 `高亮样式一致效果.png`。
+- 验证：`node --check` 通过；`pytest` 89 例全过（`test_web_poem_sheet_layout_matches_root_card` 高亮断言改为锁两处逐字一致）；浏览器实测树卡与弹层高亮 color rgb(168,80,58)、加粗 600、背景透明、竖线 0px、内边距 0px 逐项一致。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.2。
 
 ### v0.25.1（弹层标红保留，纯前端）
 
 - 需求：v0.25.0 把弹层高亮句改成和树卡一样的纯朱砂加粗、去掉了淡红底+朱砂竖线；用户当时要求排版统一归统一，但弹层里那句原本标红的诗句要保持标红（**后经澄清，v0.25.2 已改为与树卡完全一致**）。
 - 实现：`styles.css` 把 `.poem-sheet-lines .l.hi` 从 `color:var(--accent);font-weight:600` 恢复为朱砂加粗 + 淡红底 `#f7ebe6` + 左侧 2px 朱砂竖线 + padding/margin/border-radius。其余排版（居中朱砂诗名、无书名号、署名居中、虚线分隔、行距 1.8）不动。
-- 验证：`node --check` 通过；`pytest` 89 例全过（`test_web_poem_sheet_layout_matches_root_card` 高亮断言反转为锁住标红底纹）；浏览器实测高亮句 color rgb(168,80,58)、底色 rgb(247,235,230)、2px 朱砂竖线、9px 左内边距均到位。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.1。交付图 `标红保留效果.png`。
+- 验证：`node --check` 通过；`pytest` 89 例全过（`test_web_poem_sheet_layout_matches_root_card` 高亮断言反转为锁住标红底纹）；浏览器实测高亮句 color rgb(168,80,58)、底色 rgb(247,235,230)、2px 朱砂竖线、9px 左内边距均到位。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.1。
 
 ### v0.25.0（诗卡排版统一 · 诗名去书名号，纯前端）
 
@@ -142,26 +142,26 @@
   - 高亮 `.l.hi` 去淡红底 `#f7ebe6` 与朱砂竖线、改纯色加粗（与树卡一致）。v0.25.1 曾一度恢复标红底纹，v0.25.2 又改回与树卡完全一致。
   - 树卡标题渲染 `titleText` 去书名号：`《${disp(poemTitle)}》` → `disp(poemTitle)`；弹层标题本就是纯诗名，无需改。署名行「作者《诗名》」属引用格式，非标题，保留。
   - 保留：长句整体换行的 `.seg`、正文滚动 `max-height:54vh`、起树/关闭按钮。
-- 验证：`node --check` 通过；`pytest` 89 例全过（新增 `test_web_poem_sheet_layout_matches_root_card` 锁排版对齐与去书名号）；浏览器实测两处标题均为「石壕吏」居中朱砂 18px、正文行距均 25.2px（14×1.8）、弹层正文无底色+虚线分隔。高亮底纹在 v0.25.1 恢复。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.0。交付图 `排版统一效果.png`。
+- 验证：`node --check` 通过；`pytest` 89 例全过（新增 `test_web_poem_sheet_layout_matches_root_card` 锁排版对齐与去书名号）；浏览器实测两处标题均为「石壕吏」居中朱砂 18px、正文行距均 25.2px（14×1.8）、弹层正文无底色+虚线分隔。高亮底纹在 v0.25.1 恢复。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.25.0。
 
 ### v0.24.9（同类字号统一 · 修复弹层诗句偏小，纯前端）
 
 - 需求：用户发现截图里全诗弹层正文看着比树页诗卡更小，尽管代码上弹层 16px > 诗卡 14px。要求排查原因，随后确认「诗正文统一 14px、诗名标题统一 18px」。
 - 根因：`clauseSpans()` 把弹层每句拆成 `<span class="seg">`，而分段栏按钮的全局 `.seg` 定义了 `font-size:11.5px`，层叠覆盖了父级 `.l` 的 16px——眼睛实际看到的是 11.5px 分句。浏览器 getComputedStyle 实测确认：父级 16px、`.seg` 实际 11.5px。
 - 实现：`styles.css` 给 `.poem-sheet-lines .l .seg` 加 `font-size:inherit` 跟随父级；诗正文类（`.root-poem .l`/`.poem-sheet-lines .l`/`.poem .l`/`.vc-line`）统一 `calc(14px * var(--font-scale))`；诗名标题类（`.poem-sheet h3`/`.root-card .poem-title`/`.poem .t`/`.sheet h3`/`.sheet-head b`）统一 18px；署名/来源行（`.poem .a`/`.vc-meta`/`.poem .from`）统一 11px。未动顶栏站名、主题大标题、分组小标题等功能层级字号。
-- 验证：`node --check` 通过；`pytest` 88 例全过（`test_web_poem_font_sizes_bumped` 改为锁 14px/18px/inherit）；浏览器实测弹层 `.seg` 从 11.5px→14px、树页诗卡 14px、两处诗名均 18px，分句整体换行与高亮竖线正常。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.9。交付图 `字号统一效果.png`。
+- 验证：`node --check` 通过；`pytest` 88 例全过（`test_web_poem_font_sizes_bumped` 改为锁 14px/18px/inherit）；浏览器实测弹层 `.seg` 从 11.5px→14px、树页诗卡 14px、两处诗名均 18px，分句整体换行与高亮竖线正常。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.9。
 
 ### v0.24.8（全诗正文字号再放大，纯前端）
 
 - 需求：用户截图接力里点开的全诗弹层，要求正文再大一点点。
 - 实现：`styles.css` 的 `.poem-sheet-lines .l` 基准 `font-size` 由 `calc(15px * var(--font-scale))` 改为 `calc(16px * var(--font-scale))`，仍接入全局缩放系数。
-- 验证：`node --check` 通过；`pytest` 88 例全过（`test_web_poem_font_sizes_bumped` 断言改为 16px）；浏览器实测弹层正文 16px、分句整体换行正常、高亮朱砂竖线正常。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.8。交付图 `接力全诗字号效果.png`。
+- 验证：`node --check` 通过；`pytest` 88 例全过（`test_web_poem_font_sizes_bumped` 断言改为 16px）；浏览器实测弹层正文 16px、分句整体换行正常、高亮朱砂竖线正常。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.8。
 
 ### v0.24.7（我的页新增字号调整，纯前端）
 
 - 需求：在「我的」页增加字号调整，可手动用加号/减号整体调整，注意同比例增减。
 - 实现：`styles.css` 的 `:root` 增加 `--font-scale:1`，115 处 `font-size:Npx` 全部批量改为 `font-size:calc(Npx * var(--font-scale))`（含 `!important` 一处保留）；行高多为倍数自动随字号缩放，两处图标固定 px 行高不动。`app.js` 顶部加 `FONT_SCALES=[0.85,0.92,1,1.08,1.16,1.25]` 与 `FONT_LABELS`，`session.fontStep` 读 `shici.fontStep`（默认第 2 档=1），`applyFontScale()` 写根变量并刷新档位标签、`adjustFontScale()` 边界夹取 + 持久化 + toast；「我的」页登录/未登录态都插入 `fontScaleRow()`（图标 + 字号/全站同比例增减 + 减号/档位/加号），`bindFontScale()` 绑事件并即时应用。字号缩放只改字号、不动间距布局。
-- 验证：`node --check` 通过；`pytest` 88 例全过（新增 `test_web_font_scale_control` 锁住所有 font-size 走缩放系数 + 控件存在，`test_web_poem_font_sizes_bumped` 改为 calc 形式断言）；浏览器实测档位 1→1.16 时 me-label 字号 14px→16.24px（同比例）、刷新持久化、减到底停 0.85、无 console 错误。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.7。临时截图 `字号调整效果.png` 为交付图。
+- 验证：`node --check` 通过；`pytest` 88 例全过（新增 `test_web_font_scale_control` 锁住所有 font-size 走缩放系数 + 控件存在，`test_web_poem_font_sizes_bumped` 改为 calc 形式断言）；浏览器实测档位 1→1.16 时 me-label 字号 14px→16.24px（同比例）、刷新持久化、减到底停 0.85、无 console 错误。VERSION / changelog / 两处版本断言 / docs/API.md / HANDOFF 同步为 0.24.7。
 
 ### v0.24.6（补全对仗上半句 · 全诗字号放大，纯前端）
 
@@ -392,7 +392,7 @@
   git remote set-url origin "https://oauth2:${GITHUB_TOKEN}@github.com/skea-liao/ShiCi.git"
   ```
   若 `/workspace/.gh_token` 不存在（换环境），需要用户重新提供 PAT 写入该文件（权限 600），不要复用只读的连接器 OAuth token（它 push 会 403）。
-- 版本标签：`git tag` 已打到 `v0.10.0`（历史）；当前 `v0.23.0`；发版流程见 `RULES.md`。
+- 版本标签：`git tag` 历史打到 `v0.24.5`（之后各版未逐一打 tag，以 commit message + `VERSION` 为准）；当前 `v0.32.2`（commit `69b53cc`）；发版流程见 `RULES.md`。
 
 ## 已完成
 
@@ -469,14 +469,14 @@
 # 0. 取代码：clone 到你当前的工作目录（公开仓库，无需授权）
 git clone https://github.com/skea-liao/ShiCi.git && cd ShiCi
 # 若该目录已有 .git，改为：cd ShiCi && git pull
-git log --oneline -1   # 最新版本 v0.24.5（手账页精简 · 半句补全）
+git log --oneline -1   # 最新版本 v0.32.2（索引卡断句修正）
 
 # 1. 建虚拟环境 + 装依赖（系统 Python 有 externally-managed 保护，必须用 venv）
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # 2. 跑测试：测试用自带临时数据夹具，无需 poetry.db
-.venv/bin/python -m pytest -q     # 期望 65 passed
+.venv/bin/python -m pytest -q     # 期望 135 passed（自带临时数据夹具，无需 poetry.db）
 ```
 
 **跑测试不需要数据库**。只有要起完整应用（诗词检索）时才构建数据：
@@ -495,7 +495,7 @@ curl http://127.0.0.1:8000/api/v1/health
 
 数据来源：两个导入脚本在缓存缺失时会自动稀疏克隆（chinese-poetry → `~/.cache/shici/chinese-poetry`；Werneror → `~/.cache/shici/werneror-poetry`），需联网。古典底座 + Werneror 全量导入后约 93.2 万首 / 992.7 万句，库约 4GB（v0.19.0；只想快速搭小库可只导近现代，见 `docs/POETRY_SOURCES.md`）。数据源缓存和 `data/poetry.db` 都不随仓库走。**不要在换环境后直接重建空库——先尝试从线上旧实例迁移账号数据（见下节），或用备份恢复。** 自定义加诗、更多数据源、备份恢复详见 `docs/POETRY_SOURCES.md`；定期备份用 `scripts/backup_db.py`。
 
-**线上应用**（已发布，手机可访问）：`https://a2f64ff3343264f1a.app.workbuddy.host/?sharecode=JV4CB4CAZP`（2026-12-18 v0.10.1 修复上线后重新发布，含用字规范化 + 账号/两棵树完整迁移；同日 v0.11.0 的 PWA 图标与安装引导为纯静态改动，已在该链接实时生效、未换链接）。用手机浏览器打开后，可通过菜单「添加到主屏幕 / 安装应用」装成全屏 App，桌面图标为自绘「诗」字印章。若用「添加到桌面」快捷方式打开仍带浏览器 ≡ 悬浮球（浏览器原生控件，网页无法移除），想完全无痕请用支持 PWA 的浏览器走「安装应用」；「添加到桌面」提示卡片现可点右上角 × 永久关闭（v0.11.1）。微信/QQ 内置浏览器打开时，卡片会改为「方法」并弹出「点右上角···在浏览器中打开」引导（v0.11.2）；已注册 `web/sw.js` 补齐 PWA 完整性（网络透传、不缓存）。任何显示诗句的地方（引诗节点/树根/诗库卡片/主题与首页树卡片/手账）现可点击弹出全诗，高亮当前句、简繁适配、可「以此句起树」（v0.12.0）。「我的」页已改为微信式简洁列表；版本记录/检查更新接口禁缓存 + GET 时间戳，解决移动端停留在旧 v0.10.1 的问题（v0.13.0）。树根卡片显示《诗名》、接力改为微信视频号评论式扁平列表（头像 + 昵称 + 正文 + 图标操作，引诗仍可看全文），v0.14.0；顶栏只留「诗词互联」标题、接力评论排版进一步收紧（缩进/头像/行距缩小、昵称标签时间同排），v0.15.0；接力去掉类型标签与看全文文字、回复/删除等操作收进「···」浮层，v0.16.0；接力弹层精简为「接一句」短标题 + 单输入框引导、去掉长说明与冗余按钮，v0.17.0；全站去冗余提示——手账卡片去公开/私密与「进入树页」提示（整卡可点）、公开私密集中到「我的」统一管理、顶栏昵称改账号图标、清理各页副标题与引导箭头，v0.18.0；诗词库扩至 93.2 万首全朝代、检索提速与异文别名，v0.19.0；树根标题区只留《诗名》、去掉重复大字引用句（查看全诗入口移到标题），v0.19.1；整诗全文 FTS5 检索——跨句组合（「兴百姓苦」）、带标点写法、诗名/作者/朝代/全诗多字段自动分类命中，v0.20.0；修正跨句命中标红句（「兴，百姓苦」不再错标首句而改标「百姓苦」句），v0.20.1；一段话里逐句关联全诗（写文字停笔识别多位诗人名句、朱砂虚线标出点看全诗、长按改挂/手动关联），v0.21.0；接力可在「···」编辑改写正文与诗句关联、全站输入收敛为顶栏一处搜索、页面间距字号收紧更紧凑，v0.22.0；诗库页改为入口大厅——可订阅诗人（如苏轼）与意象、「今日为你而选」直接展示经典名篇诗笺、写一段没有诗句的想法也能「意念相合」联想到相通的诗并说明缘由（复用顶栏单一搜索，不加输入框）、诗笺大字排版一键看全文/起树/看讨论，v0.23.0。历史链接 `aab6ddba912d968cf.../2TWZZ23C4K` 是上一沙箱实例，仍在线但停留在 v0.10.0（异体字未修复），勿用；更早的 `a6feea180d4ebfbfa.../EVLY7U5KY2` 停留在 v0.8.0 时代，亦勿用。
+**线上应用**（已发布，手机可访问）：`https://a2f64ff3343264f1a.app.workbuddy.host/?sharecode=JV4CB4CAZP`（2026-12-18 v0.10.1 修复上线后重新发布，含用字规范化 + 账号/两棵树完整迁移；同日 v0.11.0 的 PWA 图标与安装引导为纯静态改动，已在该链接实时生效、未换链接）。用手机浏览器打开后，可通过菜单「添加到主屏幕 / 安装应用」装成全屏 App，桌面图标为自绘「诗」字印章。若用「添加到桌面」快捷方式打开仍带浏览器 ≡ 悬浮球（浏览器原生控件，网页无法移除），想完全无痕请用支持 PWA 的浏览器走「安装应用」；「添加到桌面」提示卡片现可点右上角 × 永久关闭（v0.11.1）。微信/QQ 内置浏览器打开时，卡片会改为「方法」并弹出「点右上角···在浏览器中打开」引导（v0.11.2）；已注册 `web/sw.js` 补齐 PWA 完整性（网络透传、不缓存）。任何显示诗句的地方（引诗节点/树根/诗库卡片/主题与首页树卡片/手账）现可点击弹出全诗，高亮当前句、简繁适配、可「以此句起树」（v0.12.0）。「我的」页已改为微信式简洁列表；版本记录/检查更新接口禁缓存 + GET 时间戳，解决移动端停留在旧 v0.10.1 的问题（v0.13.0）。树根卡片显示《诗名》、接力改为微信视频号评论式扁平列表（头像 + 昵称 + 正文 + 图标操作，引诗仍可看全文），v0.14.0；顶栏只留「诗词互联」标题、接力评论排版进一步收紧（缩进/头像/行距缩小、昵称标签时间同排），v0.15.0；接力去掉类型标签与看全文文字、回复/删除等操作收进「···」浮层，v0.16.0；接力弹层精简为「接一句」短标题 + 单输入框引导、去掉长说明与冗余按钮，v0.17.0；全站去冗余提示——手账卡片去公开/私密与「进入树页」提示（整卡可点）、公开私密集中到「我的」统一管理、顶栏昵称改账号图标、清理各页副标题与引导箭头，v0.18.0；诗词库扩至 93.2 万首全朝代、检索提速与异文别名，v0.19.0；树根标题区只留《诗名》、去掉重复大字引用句（查看全诗入口移到标题），v0.19.1；整诗全文 FTS5 检索——跨句组合（「兴百姓苦」）、带标点写法、诗名/作者/朝代/全诗多字段自动分类命中，v0.20.0；修正跨句命中标红句（「兴，百姓苦」不再错标首句而改标「百姓苦」句），v0.20.1；一段话里逐句关联全诗（写文字停笔识别多位诗人名句、朱砂虚线标出点看全诗、长按改挂/手动关联），v0.21.0；接力可在「···」编辑改写正文与诗句关联、全站输入收敛为顶栏一处搜索、页面间距字号收紧更紧凑，v0.22.0；诗库页改为入口大厅——可订阅诗人（如苏轼）与意象、「今日为你而选」直接展示经典名篇诗笺、写一段没有诗句的想法也能「意念相合」联想到相通的诗并说明缘由（复用顶栏单一搜索，不加输入框）、诗笺大字排版一键看全文/起树/看讨论，v0.23.0；诗笺弹层多轮视觉收敛（清爽读本→去书名号→高亮与树卡完全一致→根治 .seg 类名污染），v0.24.x；正文合句排版「不漏一两个字单独成行」、标题识别与小序保留/展示，v0.25~v0.29；朝代/作者成为可点天然索引（总数+名篇优先+滚动加载/诗人榜），v0.30.0；索引卡合句、按首句去重、展示 2~3 句，v0.31.x；接力正文里的朝代/作者/意象自动成为可点线索（# 淡朱砂标签）+ 意象索引页 + 输入实时预览，v0.32.0；索引卡诗句收敛到接近一行且意象/情感索引卡带作者，v0.32.1；断句改为按完整语义句收尾、不留逗号半句，v0.32.2。历史链接 `aab6ddba912d968cf.../2TWZZ23C4K` 是上一沙箱实例，仍在线但停留在 v0.10.0（异体字未修复），勿用；更早的 `a6feea180d4ebfbfa.../EVLY7U5KY2` 停留在 v0.8.0 时代，亦勿用。
 
 发布走 `sites` skill 的 `publish.js`，用 `--start-cmd` 显式读 `$PORT`、绑定 `0.0.0.0`、`DEV_AUTH=1`、`SHICI_DB` 指向含数据的库；发布前务必停掉同端口的手动 uvicorn，否则发布实例端口冲突。
 
