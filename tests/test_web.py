@@ -307,7 +307,7 @@ def test_web_poem_font_sizes_bumped(client):
 
 
 def test_web_poem_sheet_layout_matches_root_card(client):
-    """接力弹层的行距/排版与树卡一致：题头居中朱砂、正文虚线分隔；高亮句保留标红底纹。"""
+    """接力弹层的行距/排版与树卡完全一致：题头居中朱砂、正文虚线分隔、高亮句同为纯朱砂加粗。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
     # 弹层题头与树卡一致：居中 + 朱砂诗名 + 下间距 8px
@@ -316,11 +316,11 @@ def test_web_poem_sheet_layout_matches_root_card(client):
     # 正文：去掉独立底色卡片，改虚线分隔（与 .root-poem 一致）
     assert ".poem-sheet-lines{\n  border-top:1px dashed var(--line);" in styles
     assert "background:#fffdf9" not in styles  # 不再有独立底色卡片
-    # 高亮句：排版统一后仍保留标红——朱砂加粗 + 淡红底 + 朱砂竖线
-    assert ".poem-sheet-lines .l.hi{\n  color:var(--accent);font-weight:600;" in styles
-    assert "#f7ebe6" in styles
-    assert "border-left:2px solid var(--accent)" in styles
-    assert "padding-left:9px;margin:3px -9px 3px 0" in styles
+    # 高亮句：与树卡逐字一致——纯朱砂加粗，无淡红底 / 朱砂竖线
+    assert ".root-poem .l.hi{color:var(--accent);font-weight:600}" in styles
+    assert ".poem-sheet-lines .l.hi{color:var(--accent);font-weight:600}" in styles
+    assert "#f7ebe6" not in styles  # 弹层高亮不再有淡红底（全站已无此色）
+    assert "padding-left:9px;margin:3px -9px 3px 0" not in styles  # 弹层高亮特有的竖线组合已移除
     # 诗名标题统一不加书名号：树卡标题渲染去《》
     assert "? disp(poemTitle)" in app
     assert "`《${disp(poemTitle)}》`" not in app

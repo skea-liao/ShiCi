@@ -550,12 +550,8 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:inherit;
   display:inline-block;white-space:nowrap;
 }
-/* 当前句：保留标红——朱砂加粗 + 淡红底 + 朱砂竖线（排版其余与树卡一致，唯独标红保留） */
-.poem-sheet-lines .l.hi{
-  color:var(--accent);font-weight:600;
-  background:#f7ebe6;border-left:2px solid var(--accent);
-  padding-left:9px;margin:3px -9px 3px 0;border-radius:0 3px 3px 0;
-}
+/* 当前句：与树卡高亮完全一致——纯朱砂加粗，无底色竖线 */
+.poem-sheet-lines .l.hi{color:var(--accent);font-weight:600}
 .poem-sheet-acts{display:flex;gap:9px;margin-top:14px}
 .poem-sheet-acts .btn{flex:1;margin-top:0}
 
