@@ -130,13 +130,13 @@ input,textarea{font:inherit;color:inherit}
   content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
   background:linear-gradient(var(--accent-soft),transparent);
 }
-.poem .t{font-size:calc(14px * var(--font-scale));font-weight:600;letter-spacing:.5px}
-.poem .a{font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);margin:2px 0 6px}
-.poem .l{font-size:calc(13px * var(--font-scale));line-height:1.7;color:#3d3630}
+.poem .t{font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:.5px}
+.poem .a{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin:2px 0 6px}
+.poem .l{font-size:calc(14px * var(--font-scale));line-height:1.7;color:#3d3630}
 .poem .l.hi{color:var(--accent);font-weight:600}
 .poem .from{
   margin-top:7px;padding-top:6px;border-top:1px dashed var(--line);
-  font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);display:flex;justify-content:space-between;gap:8px;
+  font-size:calc(11px * var(--font-scale));color:var(--ink-3);display:flex;justify-content:space-between;gap:8px;
 }
 .poem .from em{font-style:normal;color:var(--accent)}
 
@@ -160,12 +160,12 @@ input,textarea{font:inherit;color:inherit}
   padding:10px 14px 9px;margin-bottom:7px;box-shadow:var(--shadow);position:relative;
 }
 .vc-line{
-  font-size:calc(15px * var(--font-scale));line-height:1.6;color:var(--ink);letter-spacing:.5px;font-weight:600;
+  font-size:calc(14px * var(--font-scale));line-height:1.6;color:var(--ink);letter-spacing:.5px;font-weight:600;
   white-space:pre-line;
 }
 .vc-line::before{content:"「";color:var(--accent-soft)}
 .vc-line::after{content:"」";color:var(--accent-soft)}
-.vc-meta{font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);margin:5px 0 0}
+.vc-meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin:5px 0 0}
 
 .sub-sheet .sub-group-t{font-size:calc(11px * var(--font-scale));color:var(--ink-3);letter-spacing:1px;margin:12px 0 7px}
 .sub-sheet .sub-group-t:first-child{margin-top:2px}
@@ -198,7 +198,7 @@ input,textarea{font:inherit;color:inherit}
   text-align:center;box-shadow:var(--shadow);
 }
 .root-card .poem-title{
-  font-size:calc(13px * var(--font-scale));color:var(--accent);letter-spacing:1px;font-weight:600;
+  font-size:calc(18px * var(--font-scale));color:var(--accent);letter-spacing:1px;font-weight:600;
   margin-bottom:8px;opacity:.9;
 }
 .root-card .meta{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin-top:8px;line-height:1.6}
@@ -475,7 +475,7 @@ a.me-item:active{background:var(--accent-soft)}
   max-height:92vh;overflow:auto;
 }
 .sheet-overlay.on .sheet{transform:none}
-.sheet h3{font-size:calc(16px * var(--font-scale));margin-bottom:4px;letter-spacing:.5px}
+.sheet h3{font-size:calc(18px * var(--font-scale));margin-bottom:4px;letter-spacing:.5px}
 .sheet .hint{font-size:calc(11px * var(--font-scale));color:var(--ink-3);margin-bottom:12px;line-height:1.6}
 .sheet .btn{margin-top:8px}
 /* 接力弹层：标题行 + 精简字段，去掉冗余说明后更清爽 */
@@ -542,11 +542,12 @@ a.me-item:active{background:var(--accent-soft)}
   padding:13px 13px;max-height:54vh;overflow:auto;
 }
 .poem-sheet-lines .l{
-  font-size:calc(16px * var(--font-scale));line-height:1.95;color:#4a433d;letter-spacing:.3px;
+  font-size:calc(14px * var(--font-scale));line-height:1.95;color:#4a433d;letter-spacing:.3px;
   text-align:left;
 }
 /* 每个分句作为整体：一行放不下就整句挪到下一行，不拆散字词 */
 .poem-sheet-lines .l .seg{
+  font-size:inherit;
   display:inline-block;white-space:nowrap;
 }
 /* 当前句：朱砂竖线 + 淡底，去掉生硬括号 */
@@ -609,7 +610,7 @@ a.me-item:active{background:var(--accent-soft)}
   border-radius:50%;background:var(--gold);
 }
 .sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.sheet-head b{font-size:calc(16px * var(--font-scale))}
+.sheet-head b{font-size:calc(18px * var(--font-scale))}
 .sheet-x{font-size:calc(22px * var(--font-scale));color:var(--ink-3);line-height:1;padding:0 4px}
 
 /* ── 添加到桌面（PWA，微信式行内） ── */

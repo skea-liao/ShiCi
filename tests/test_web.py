@@ -281,7 +281,8 @@ def test_web_font_scale_control(client):
     # 所有 font-size 声明都接入缩放系数，并定义默认变量
     import re
     decls = re.findall(r"font-size:([^;}]+)", styles)
-    assert decls and all("var(--font-scale)" in d for d in decls)
+    # font-size:inherit 用于弹层诗句分句跟随父级，父级已含缩放系数
+    assert decls and all("var(--font-scale)" in d or d.strip() == "inherit" for d in decls)
     assert "--font-scale:1" in styles
     # 等比档位与加减控件、本地持久化
     assert "const FONT_SCALES" in app and "const FONT_LABELS" in app
@@ -291,10 +292,18 @@ def test_web_font_scale_control(client):
 
 
 def test_web_poem_font_sizes_bumped(client):
-    """树页诗卡与全诗弹层字号已调大（缩放系数形式）。"""
+    """诗正文统一 14px、诗名标题统一 18px，弹层分句继承字号不再被 .seg 覆盖。"""
     styles = client.get("/app/styles.css").text
+    # 诗正文：树页诗卡 / 全诗弹层 / 发现页诗卡 / 诗库卡片 / 手账种子 全部 14px
     assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
-    assert "font-size:calc(16px * var(--font-scale));line-height:1.95" in styles
+    assert "font-size:calc(14px * var(--font-scale));line-height:1.95" in styles
+    assert ".poem .l{font-size:calc(14px * var(--font-scale))" in styles
+    # 弹层诗句分句必须继承父级字号，避免被分段栏 .seg 的 11.5px 覆盖
+    assert ".poem-sheet-lines .l .seg{\n  font-size:inherit;" in styles
+    # 诗名标题：弹层 / 树页诗名 / 发现页诗名 / 通用弹层 全部 18px
+    assert "font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:1px" in styles
+    assert ".poem .t{font-size:calc(18px * var(--font-scale))" in styles
+    assert ".sheet h3{font-size:calc(18px * var(--font-scale))" in styles
 
 
 def test_web_unknown_asset_returns_404(client):
