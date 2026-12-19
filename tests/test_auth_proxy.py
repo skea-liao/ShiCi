@@ -36,9 +36,20 @@ def test_cookie_token_works(client):
 
 
 def test_bad_header_without_fallback_still_rejected(client):
-    """没有合法 token 来源时，非 dev_ 头仍应 401。"""
+    """没有合法 token 来源时，非 dev_ 头在需登录端点仍应 401。"""
     response = client.get(
         "/api/v1/me/trees",
         headers={"Authorization": "Bearer sit_platform_token"},
     )
     assert response.status_code == 401
+
+
+def test_bad_header_degrades_to_anonymous_on_open_endpoints(client):
+    """网关注入的非 dev_ 头不应让匿名端点 401：降级为访客即可。"""
+    # discover 是匿名可用的首页流
+    r = client.get("/api/v1/discover", headers={"Authorization": "Bearer sit_platform_token"})
+    assert r.status_code == 200, r.text
+    assert r.json()["items"]
+    # 公开树读取同理
+    r2 = client.get("/api/v1/trees/t_missing", headers={"Authorization": "Bearer sit_platform_token"})
+    assert r2.status_code == 404  # 降级为匿名后按“树不存在”处理，而非 401

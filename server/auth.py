@@ -37,9 +37,10 @@ def _extract_token(
     # 3) Cookie: shici_token=dev_xxx
     if token_cookie and token_cookie.startswith("dev_"):
         return token_cookie
-    # 有头但都不是合法 dev_ token，且没有其它来源 -> 无效
-    if authorization and not (token_query or token_cookie):
-        raise ApiError("UNAUTHORIZED", 401, "token 无效")
+    # 头存在但不是合法 dev_ token，也没有 query/cookie 兜底：
+    # 多半是发布网关注入的平台头（非本应用的凭证）。此时降级为匿名，
+    # 让 discover / get_tree 等匿名端点可用；需登录端点经 require_user 仍会 401。
+    # 注意：真正形状为 dev_xxx 但用户不存在的 token，仍在 resolve_token 里判 401。
     return None
 
 

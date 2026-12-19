@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.24.4",
+        "date": "2026-12-19",
+        "title": "发布网关鉴权兼容修复",
+        "changes": [
+            "修复重新发布后诗库首页流 401：网关注入的平台 Authorization 头不再被误判为无效 token，匿名端点降级为访客访问",
+            "需登录端点仍严格鉴权，真实无效 dev token 仍返回 401"
+        ]
+    },
+    {
         "version": "0.24.3",
         "date": "2026-12-19",
         "title": "诗库卡片极简 · 一屏看更多",
