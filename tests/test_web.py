@@ -274,6 +274,43 @@ def test_web_complete_verse_backward(client):
     assert lines == ["兴，百姓苦，亡，百姓苦。"] * 3
 
 
+def test_web_group_into_lines(client):
+    """正文分段归一化：分句段合并成语义句，分号不断句，不漏一两个字孤行。"""
+    app = client.get("/app/app.js").text
+    assert "function groupIntoLines" in app
+    assert "const netLen" in app
+    # 抽取 netLen 与 groupIntoLines 源码，在 node 中真实执行
+    net_src = app[app.index("const netLen"):app.index("\n", app.index("const netLen"))]
+    start = app.index("function groupIntoLines(")
+    depth, started = 0, False
+    for i in range(start, len(app)):
+        ch = app[i]
+        if ch == "{":
+            depth += 1
+            started = True
+        elif ch == "}":
+            depth -= 1
+            if started and depth == 0:
+                fn_src = app[start:i + 1]
+                break
+    cases = {
+        "xue": ["北国风光，", "千里冰封，", "万里雪飘。", "望长城内外，", "惟余莽莽；", "大河上下，", "顿失滔滔。"],
+        "shi": ["暮投石壕村，", "有吏夜捉人。", "老翁踰墙走，", "老妇出门看。"],
+        "orphan": ["须知。", "系国安危。", "料节召、还趋浴凤池。"],
+    }
+    script = net_src + "\n" + fn_src + "\nconsole.log(JSON.stringify({"
+    script += ",".join(f'"{k}":groupIntoLines({json.dumps(v, ensure_ascii=False)})' for k, v in cases.items())
+    script += "}));\n"
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    result = json.loads(out.stdout.strip())
+    # 沁园春：分句段合并成 2 句，分号不断句
+    assert result["xue"] == ["北国风光，千里冰封，万里雪飘。", "望长城内外，惟余莽莽；大河上下，顿失滔滔。"]
+    # 石壕吏 24 段版：每两句合并成一句
+    assert result["shi"] == ["暮投石壕村，有吏夜捉人。", "老翁踰墙走，老妇出门看。"]
+    # 孤句「须知。」并入相邻，不留一两个字孤行
+    assert result["orphan"] == ["须知。系国安危。", "料节召、还趋浴凤池。"]
+
+
 def test_web_font_scale_control(client):
     """字号整体同比例缩放：全部 font-size 走 --font-scale，我的页有加减控件。"""
     styles = client.get("/app/styles.css").text

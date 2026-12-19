@@ -212,12 +212,46 @@ function completeVerse(seed, paragraphs) {
   return (head + tail) || raw;
 }
 
+// 把诗库 paragraphs 归一化成「语义句」。数据源分段粒度不统一：
+// 有的按整句分段（暮投石壕村，有吏夜捉人。），有的按分句分段（北国风光，/ 千里冰封，/ 万里雪飘。）
+// 统一按终止标点（。！？）合并成句，分号不断句，让每排容纳 2~3 个分句，
+// 避免「一句一行」把词拉成长列。高亮仍用 sameLine 判断，合并后整句一起标红。
+// 规则：不漏一两个字单独成行——净字数≤2 的孤句并入相邻句；叠字体（通篇皆短句）保留原样。
+const netLen = (s) => String(s || '').replace(/[，。！？；、：,.!?;:\s]/g, '').length;
+function groupIntoLines(paragraphs) {
+  const arr = Array.isArray(paragraphs) ? paragraphs : [];
+  if (!arr.length) return [];
+  const joined = arr.map((p) => String(p || '').trim()).join('');
+  const raw = (joined.match(/[^。！？]+[。！？]*/g) || [joined]).map((s) => s.trim()).filter(Boolean);
+  if (raw.length <= 1) return raw;
+  // 通篇都是短句（如叠字诗「雪，雪。/ 月，月。」）时保留原分段，不连成一行超长句
+  if (!raw.some((s) => netLen(s) > 2)) return raw;
+  const out = [];
+  for (const seg of raw) {
+    if (netLen(seg) <= 2 && out.length) out[out.length - 1] += seg; // 孤句并入前一句末尾
+    else out.push(seg);
+  }
+  // 首句若是孤句（前面无句可并），并入后一句开头
+  if (out.length > 1 && netLen(out[0]) <= 2) {
+    out[1] = out[0] + out[1];
+    out.shift();
+  }
+  return out;
+}
+
 // 把一行诗按中文标点切成若干「分句」，每句包成独立 inline-block。
 // 这样窄屏放不下时整句挪到下一行，不会把「高处不胜寒」这类分句拆散。
 // 先 disp 整行再做简繁/异文转换，避免拆开后破坏短语级异文归一化。
+// 规则：净字数≤1 的极短分句并入前一分句，避免换行时一两个字掉到下一行。
 function clauseSpans(line) {
   const html = disp(line);
-  const parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
+  let parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
+  const merged = [];
+  for (const part of parts) {
+    if (netLen(part) <= 1 && merged.length) merged[merged.length - 1] += part;
+    else merged.push(part);
+  }
+  parts = merged;
   return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
@@ -680,8 +714,9 @@ function drawTree(tree, viewMode) {
     ? disp(poemTitle)
     : disp(quote);
 
-  const poemLines = paragraphs.length
-    ? paragraphs.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${disp(line)}</div>`).join('')
+  const groupedLines = groupIntoLines(paragraphs);
+  const poemLines = groupedLines.length
+    ? groupedLines.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('')
     : `<div class="l">诗库中暂未找到原文。</div>`;
 
   const otherView = viewMode === 'owner' ? '' : '?view=owner';
@@ -1236,13 +1271,13 @@ function openSubscriptionSheet(onDone) {
 }
 
 function libraryCard(item, index) {
-  const paragraphs = (item.poem && item.poem.paragraphs) || [item.content];
+  const paragraphs = groupIntoLines((item.poem && item.poem.paragraphs) || [item.content]);
   const hitIndex = paragraphs.findIndex((line) => sameLine(line, item.content));
   const start = hitIndex > 5 ? Math.max(0, hitIndex - 2) : 0;
   const shown = paragraphs.slice(start, start + 6);
   const lines = shown.map((line) => {
     const hit = sameLine(line, item.content);
-    return `<div class="l${hit ? ' hi' : ''}">${disp(line)}</div>`;
+    return `<div class="l${hit ? ' hi' : ''}">${clauseSpans(line)}</div>`;
   }).join('');
   const clipped = [
     start > 0 ? '<div class="l" style="color:var(--ink-3)">…</div>' : '',
@@ -1838,7 +1873,7 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   }
 
   const focusLine = focus || verse.content || '';
-  const lines = (verse.paragraphs || []).map((line) =>
+  const lines = groupIntoLines(verse.paragraphs).map((line) =>
     `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
   const meta = [verse.dynasty, verse.author].filter(Boolean).join(' · ') || '佚名';
   content.innerHTML = `

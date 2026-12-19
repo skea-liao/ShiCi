@@ -87,7 +87,7 @@ def test_health_settled_date(client, db_file):
 
     settle_daily(db_path=str(db_file), date=DATE)
     body = client.get("/api/v1/health").json()
-    assert body["version"] == "0.25.4"
+    assert body["version"] == "0.26.0"
     assert body["settled_date"] == DATE
 
 
