@@ -284,21 +284,21 @@ function clauseSpans(line) {
   return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
-// 索引卡正文：所有诗句预览统一控制在一行内、且尽量接近一行。
-// 按完整分句逐个累加净字数，达到 LIMIT 就停——既不切断分句（保持原来的合句/分句节奏），
-// 也不会像两行那样过长，更不会退回「飞花成阵。」那种半行。CSS 侧 white-space:nowrap 兜底防折行。
+// 索引卡正文：所有诗句预览统一控制在一行内、且尽量接近一行，并保持原来的合句节奏。
+// 三条原则同时满足：①不超过一行 ②尽量接近一行 ③断在完整语义句边界，不留半句/逗号结尾。
+// 按 groupIntoLines 的「完整语义句」（。！？收尾）逐个累加净字数：加下一整句会超行就停在前一句，
+// 因此像「行歌春满路，坐歌春满园。花前人自乐，…」会停在两句完整句，而非断在「花前人自乐，」。
+// CSS 侧 white-space:nowrap 兜底防折行。
 function leadLines(paragraphs) {
   const grouped = groupIntoLines(paragraphs);
   if (!grouped.length) return '';
-  const text = grouped.join('');
-  const clauses = text.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [text];
   let out = '';
   let net = 0;
   const LIMIT = 16; // 接近一行的净字数（含标点约 18~19 显示字）
-  for (const clause of clauses) {
-    const step = netLen(clause);
-    if (out && net + step > LIMIT) break; // 加这句会超一行，停在完整分句边界
-    out += clause;
+  for (const line of grouped) {
+    const step = netLen(line);
+    if (out && net + step > LIMIT) break; // 加下一整句会超行 → 停在前一个完整语义句边界
+    out += line;
     net += step;
   }
   return out || grouped[0];

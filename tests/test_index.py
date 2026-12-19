@@ -140,18 +140,48 @@ def test_index_card_uses_tree_card_line_rules(client):
 
 
 def test_index_card_shows_about_one_line(client):
-    """所有索引卡的诗句预览统一控制在接近一行：按完整分句累加到净字数上限，不切断分句。"""
+    """所有索引卡的诗句预览：接近一行、按完整语义句累加、断在完整句边界。"""
     app = client.get("/app/app.js").text
     fn = app[app.index("function leadLines("):app.index("const MATCH_LABEL")]
     assert "groupIntoLines(paragraphs)" in fn
     assert "const LIMIT = 16" in fn              # 接近一行的净字数上限
-    assert "for (const clause of clauses)" in fn # 按完整分句逐个累加
-    assert "net + step > LIMIT" in fn            # 超一行即停在分句边界
-    assert "out += clause" in fn                 # 保留整句节奏，不切断
+    assert "for (const line of grouped)" in fn   # 按完整语义句逐个累加（非逗号分句）
+    assert "net + step > LIMIT" in fn            # 加下一整句会超行就停
+    assert "out += line" in fn                   # 整句拼接，不切断
+    assert "clauses" not in fn                   # 不再按逗号级 clause 累加（会停在半句）
 
     css = client.get("/app/styles.css").text
     assert ".idx-card .vc-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" in css  # 单行兜底
     assert ".poem-sheet-lines" in css  # 弹层看全文，不受单行约束
+
+
+def test_lead_lines_breaks_at_complete_sentence(client):
+    """行为测试：直接执行 leadLines，验证停在完整语义句而非逗号半句（用户反馈场景）。"""
+    import json
+    import subprocess
+
+    app = client.get("/app/app.js").text
+    netlen = app[app.index("const netLen ="):app.index("function groupIntoLines(")]
+    grouped = app[app.index("function groupIntoLines("):app.index("function clauseSpans(")]
+    lead = app[app.index("function leadLines("):app.index("const MATCH_LABEL")]
+    script = netlen + grouped + lead + r"""
+const cases = {
+  half: ['行歌春满路，','坐歌春满园。','花前人自乐，','林下自忘归。'],
+  five: ['国破山河在，','城春草木深。','感时花溅泪，','恨别鸟惊心。'],
+  seven: ['莫听穿林打叶声，','何妨吟啸且徐行。','竹杖芒鞋轻胜马，','谁怕？','一蓑烟雨任平生。'],
+};
+const out = {};
+for (const k of Object.keys(cases)) out[k] = leadLines(cases[k]);
+console.log(JSON.stringify(out));
+"""
+    proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    out = json.loads(proc.stdout)
+    # 用户图场景：必须停在两句完整句，结尾是句号，不能是「花前人自乐，」半句
+    assert out["half"] == "行歌春满路，坐歌春满园。"
+    assert not out["half"].endswith("，")
+    for key in ("half", "five", "seven"):
+        assert out[key], key
+        assert out[key][-1] in "。！？", (key, out[key])  # 都收在完整语义句边界
 
 
 def test_imagery_card_shows_author(client):
