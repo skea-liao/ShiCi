@@ -345,14 +345,16 @@ def test_web_font_scale_control(client):
 def test_web_poem_font_sizes_bumped(client):
     """诗正文统一 14px、诗名标题统一 18px。"""
     styles = client.get("/app/styles.css").text
+    # 字号在用户档位 --font-scale 之上叠加设备基准 --viewport-scale（桌面放大、手机为 1）
+    FS = "var(--font-scale) * var(--viewport-scale)"
     # 诗正文：树页诗卡 / 全诗弹层 / 发现页诗卡 / 诗库卡片 / 手账种子 全部 14px
-    assert ".root-poem .l{font-size:calc(14px * var(--font-scale))" in styles
-    assert "font-size:calc(14px * var(--font-scale));line-height:1.8;color:var(--ink-2)" in styles
-    assert ".poem .l{font-size:calc(14px * var(--font-scale))" in styles
+    assert f".root-poem .l{{font-size:calc(14px * {FS})" in styles
+    assert f"font-size:calc(14px * {FS});line-height:1.8;color:var(--ink-2)" in styles
+    assert f".poem .l{{font-size:calc(14px * {FS})" in styles
     # 诗名标题：弹层 / 树页诗名 / 发现页诗名 / 通用弹层 全部 18px
-    assert "font-size:calc(18px * var(--font-scale));font-weight:600;letter-spacing:1px" in styles
-    assert ".poem .t{font-size:calc(18px * var(--font-scale))" in styles
-    assert ".sheet h3{font-size:calc(18px * var(--font-scale))" in styles
+    assert f"font-size:calc(18px * {FS});font-weight:600;letter-spacing:1px" in styles
+    assert f".poem .t{{font-size:calc(18px * {FS})" in styles
+    assert f".sheet h3{{font-size:calc(18px * {FS})" in styles
 
 
 def test_web_poem_sheet_layout_matches_root_card(client):
@@ -403,7 +405,26 @@ def test_web_my_path_home(client):
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
     assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
     assert "color:var(--accent)" in styles
-    assert "calc(22px * var(--font-scale))" in styles  # 成就数字随全站字号缩放
+    assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles  # 成就数字随全站字号缩放
+
+
+def test_web_desktop_layout(client):
+    """桌面宽屏适配：字号叠加 --viewport-scale、内容加宽、导航置顶、弹层居中，手机端不受影响。"""
+    styles = client.get("/app/styles.css").text
+    # 设备基准变量：默认 1（手机），桌面档抬升；所有字号同时乘两个系数
+    assert "--viewport-scale:1" in styles
+    assert "--viewport-scale:1.18" in styles
+    assert "var(--font-scale) * var(--viewport-scale)" in styles
+    # 宽屏断点：加宽内容、导航由 fixed 底栏改为 sticky 顶栏、用 flex order 重排
+    assert "@media(min-width:820px)" in styles
+    assert "max-width:860px" in styles
+    assert "order:1" in styles and "order:2" in styles and "order:3" in styles
+    assert "position:sticky;top:var(--desk-head-h)" in styles
+    # 弹层由底部抽屉（flex-end）在桌面改为居中卡片（center）
+    assert ".sheet-overlay{align-items:center}" in styles
+    # 手机端原样：底部导航、底部抽屉仍在默认样式里
+    assert ".tabbar{" in styles and "bottom:0" in styles
+    assert "align-items:flex-end" in styles
 
 
 def test_web_unknown_asset_returns_404(client):
