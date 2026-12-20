@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+from pathlib import Path
 
 from server.themes import settle_daily
 from tests.helpers import create_tree, login, post_node
 
 DATE = "2026-12-12"
+VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
 
 
 def _active_tree(client):
@@ -87,7 +89,7 @@ def test_health_settled_date(client, db_file):
 
     settle_daily(db_path=str(db_file), date=DATE)
     body = client.get("/api/v1/health").json()
-    assert body["version"] == "0.33.1"
+    assert body["version"] == VERSION
     assert body["settled_date"] == DATE
 
 

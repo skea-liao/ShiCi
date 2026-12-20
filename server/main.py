@@ -436,6 +436,8 @@ def get_verse(verse_id: str, conn=Depends(get_db)):
         "content": verse["content"],
         "content_simple": verse["content_simple"],
         "fame": verse["fame"],
+        "kind": verse.get("kind", ""),
+        "genre": verse.get("genre", ""),
         "poem": {
             "poem_id": verse["poem_id"],
             "paragraphs": verse["paragraphs"],

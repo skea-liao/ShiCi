@@ -241,7 +241,8 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     row = conn.execute(
         """
         SELECT v.id AS verse_id, v.poem_id, v.dynasty, v.author, v.title,
-               v.line_no, v.content, v.content_simple, v.fame, p.paragraphs
+               v.line_no, v.content, v.content_simple, v.fame,
+               p.paragraphs, p.kind AS kind, p.rhythmic AS genre
         FROM verse v
         JOIN poem p ON p.id = v.poem_id
         WHERE v.id = ?
@@ -266,6 +267,8 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
         "content": row["content"],
         "content_simple": row["content_simple"],
         "fame": row["fame"] or 0.0,
+        "kind": row["kind"] if "kind" in row.keys() else "",
+        "genre": (row["genre"] if "genre" in row.keys() else "") or "",
         "paragraphs": paragraphs,
     }
 

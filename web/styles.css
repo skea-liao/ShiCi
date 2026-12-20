@@ -178,6 +178,13 @@ input,textarea{font:inherit;color:inherit}
 }
 .idx-chip:active{opacity:.6}
 .idx-sep{color:var(--ink-3)}
+/* 古文体裁标记（赋/记/说/序/论/表/铭）：与诗名同处题头，淡朱砂小字，不引新色。 */
+.genre-tag{
+  display:inline-block;margin-left:7px;vertical-align:middle;
+  font-size:calc(10px * var(--font-scale));font-weight:400;letter-spacing:0;
+  color:var(--accent);border:1px solid var(--accent-soft);
+  border-radius:4px;padding:0 5px;line-height:1.5;
+}
 
 /* 内容衍生线索 chip：用户接力正文里提到的朝代/作者/意象，自动成为索引。
    与诗句高亮（朱砂加粗，无底）区分：淡朱砂底 + # 前缀小标签；仍是同一套朱砂色系。 */

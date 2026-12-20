@@ -2188,9 +2188,12 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   const prologueHtml = prologue
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
     : '';
+  // 古文（赋/记/说/序/论/表/铭）加一个淡色体裁标记，与诗词区分；不引新颜色。
+  const genreTag = verse.kind === 'wen' && verse.genre
+    ? `<span class="genre-tag">${disp(verse.genre)}</span>` : '';
   content.innerHTML = `
     <div class="ps-head">
-      <h3>${disp(verse.title || '未题')}</h3>
+      <h3>${disp(verse.title || '未题')}${genreTag}</h3>
       <div class="poem-sheet-meta">${bylineChips(verse.dynasty, verse.author)}</div>
     </div>
     ${prologueHtml}

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from tests.helpers import create_tree, login
+
+VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
 
 
 def node_map(tree_payload):
@@ -15,7 +19,7 @@ def test_health(client):
     assert "no-store" in response.headers.get("cache-control", "")  # 版本状态禁缓存
     body = response.json()
     assert body["status"] == "ok"
-    assert body["version"] == "0.33.1"
+    assert body["version"] == VERSION
     assert body["db"] == {"poems": 1, "verses": 2}
     assert body["settled_date"] is None
 
