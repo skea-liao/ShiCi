@@ -212,3 +212,52 @@ def test_imagery_card_shows_author(client):
     fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
     assert "withAuthor && item.author" in fn
     assert '${disp(item.author)} · ${disp(title)}' in fn
+
+
+def test_author_alias_merges_courtesy_name(client, db_file):
+    """v0.34.2：点「陶渊明」能合并「陶潜」的作品，不再只显示 1 篇散文。"""
+    # 夹具库默认只有李白；给「陶潜」补两首，模拟真实库以字行署名
+    _add_verse(db_file, "v_taoqian_1", "p_tao_1", "魏晋", "陶潜", "归园田居", 0, "种豆南山下，草盛豆苗稀。")
+    _add_verse(db_file, "v_taoqian_2", "p_tao_2", "魏晋", "陶潜", "饮酒", 0, "结庐在人境，而无车马喧。")
+    # 补一篇以号行署名的散文（复现用户看到的「陶渊明 共1首」）
+    _add_verse(db_file, "v_taoyuanming", "p_tao_3", "魏晋", "陶渊明", "桃花源记", 0, "晋太元中，武陵人捕鱼为业。")
+
+    resp = client.get("/api/v1/authors/%E9%99%B6%E6%B8%8A%E6%98%8E")  # 陶渊明
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["author"] == "陶渊明"
+    # 陶潜 2 首 + 陶渊明 1 首，共 3 首（不再只有 1 首）
+    assert body["total"] == 3
+    titles = {it["title"] for it in body["items"]}
+    assert {"归园田居", "饮酒", "桃花源记"} <= titles
+
+    # 从「陶潜」进入也归一到同一规范名、同样 3 首
+    resp2 = client.get("/api/v1/authors/%E9%99%B6%E6%BD%9C")  # 陶潜
+    assert resp2.json()["total"] == 3
+    assert resp2.json()["author"] == "陶渊明"
+
+
+def test_author_alias_merges_traditional(client, db_file):
+    """v0.34.2：繁简双署名（王维/王維）合并到同一作者页，显示简体规范名。"""
+    _add_verse(db_file, "v_wang_s", "p_wang_1", "唐", "王维", "山居秋暝", 0, "空山新雨后，天气晚来秋。")
+    _add_verse(db_file, "v_wang_t", "p_wang_2", "唐", "王維", "相思", 0, "紅豆生南國，春來發幾枝。")
+
+    # 从简体进入
+    r = client.get("/api/v1/authors/%E7%8E%8B%E7%BB%B4").json()  # 王维
+    assert r["author"] == "王维"
+    assert r["total"] == 2
+    # 从繁体进入
+    r2 = client.get("/api/v1/authors/%E7%8E%8B%E7%B6%AD").json()  # 王維
+    assert r2["author"] == "王维"
+    assert r2["total"] == 2
+
+
+def test_author_map_uses_t2s_not_s2t(client, db_file):
+    """繁体查询走 t2s 归一到简体规范名，返回数据不依赖猜测繁体写法。"""
+    idx = VerseIndex(db_file)
+    try:
+        canon, variants = idx.author_variants("劉禹錫")
+        assert canon == "刘禹锡"
+        assert "刘禹锡" in variants and "劉禹錫" in variants
+    finally:
+        idx.close()

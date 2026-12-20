@@ -65,6 +65,24 @@ def fold_key(text: str) -> str:
     return KEEP.sub("", PUNCT.sub("", s))
 
 
+# 作者字号/本名别名：同一人的不同署名合并到同一规范名。
+# 数据源既有以字行（陶潜）也有以号行（陶渊明），繁简双版本又各存一套，
+# 作者页精确匹配会把同一人拆成几页，故查询时把这些写法一并展开。
+AUTHOR_ALIAS_GROUPS = [
+    ("陶渊明", "陶潜"),
+]
+
+
+def _conv(text: str) -> str:
+    """繁转简（复用全局 OpenCC 实例），供作者名归一一处调用。"""
+    global _T2S_CONVERTER
+    if not OpenCC:
+        return text
+    if _T2S_CONVERTER is None:
+        _T2S_CONVERTER = OpenCC("t2s")
+    return _T2S_CONVERTER.convert(text)
+
+
 # 数据源（chinese-poetry 校勘本）常把「词牌/正题」与「词前小序 / 版本校记」
 # 直接拼进 title 字段，例如：
 #   桂枝香 寄扬州马观复。时新旧侯交恶，甚思去年中秋泛月，感恨难言
@@ -231,6 +249,67 @@ class VerseIndex:
             self._fts_table = FTS_TABLE if fts_exists(self.conn) else None
         except Exception:
             self._fts_table = None
+
+    # 作者名归一映射：{任意写法(简/繁/字号) -> (规范显示名, [库内所有等价写法])}
+    # 按 db_path 缓存，进程内只建一次（DISTINCT author 约数万行）。
+    _AUTHOR_MAP_CACHE: dict[str, dict] = {}
+
+    def _author_map(self) -> dict:
+        key = self.db_path
+        cached = VerseIndex._AUTHOR_MAP_CACHE.get(key)
+        if cached is not None:
+            return cached
+
+        def simple_of(s: str) -> str:
+            return self.t2s.convert(s) if self.t2s else (s or "")
+
+        rows = self.conn.execute("SELECT DISTINCT author FROM verse").fetchall()
+        authors = sorted({(r[0] or "").strip() for r in rows if (r[0] or "").strip()})
+        # 别名组里每个成员的简体写法归一到同一个规范名（取组首）
+        canonical_of: dict[str, str] = {}
+        for group in AUTHOR_ALIAS_GROUPS:
+            canon = group[0]
+            for member in group:
+                canonical_of[simple_of(member)] = canon
+        # 按「简体名」聚合库内所有写法
+        by_simple: dict[str, list[str]] = {}
+        for a in authors:
+            by_simple.setdefault(simple_of(a), []).append(a)
+        mapping: dict[str, tuple[str, list[str]]] = {}
+        for s, variants in by_simple.items():
+            # 规范名默认用简体写法（点繁体也显示简体）；别名组强制用组首
+            canon = canonical_of.get(s, s)
+            entry = (canon, variants)
+            for v in variants:
+                mapping[v] = entry
+                mapping[simple_of(v)] = entry
+        # 别名组之间没有出现在库里的写法也登记，保证点「陶渊明」能展开到「陶潜」
+        for group in AUTHOR_ALIAS_GROUPS:
+            canon = group[0]
+            all_variants = []
+            for member in group:
+                all_variants.extend(by_simple.get(simple_of(member), []))
+                all_variants.append(member)
+                all_variants.append(simple_of(member))
+            entry = (canon, sorted(set(all_variants)))
+            for member in group:
+                mapping[member] = entry
+                mapping[simple_of(member)] = entry
+        VerseIndex._AUTHOR_MAP_CACHE[key] = mapping
+        return mapping
+
+    def author_variants(self, name: str) -> tuple[str, list[str]]:
+        """返回 (规范显示名, 库内等价写法列表)；无记录时原样返回。"""
+        name = (name or "").strip()
+        if not name:
+            return "", []
+        entry = self._author_map().get(name) or self._author_map().get(
+            self.t2s.convert(name) if self.t2s else name
+        )
+        if entry:
+            return entry
+        simple = self.t2s.convert(name) if self.t2s else name
+        return simple, [name, simple] if simple != name else [name]
 
     def close(self) -> None:
         self.conn.close()
@@ -866,15 +945,21 @@ class VerseIndex:
         }
 
     def author_poems(self, author: str, offset: int = 0, limit: int = 30) -> dict:
-        """某作者全部诗词，名篇优先排序后分页。返回 total + items。"""
+        """某作者全部诗词，名篇优先排序后分页。返回 total + items。
+
+        作者名按繁简 + 字号别名归一：点「陶渊明」能看到「陶潜」的 151 首诗，
+        点「王维」同时合并繁体署名的「王維」，不再把同一人拆成几页。
+        """
         name = (author or "").strip()
         if not name:
             return {"author": name, "total": 0, "items": []}
+        canonical, variants = self.author_variants(name)
+        placeholders = ",".join("?" for _ in variants)
         rows = self.conn.execute(
-            """SELECT id, poem_id, dynasty, author, title, line_no,
-                      content, content_simple
-               FROM verse WHERE author = ? ORDER BY poem_id, line_no""",
-            (name,),
+            f"""SELECT id, poem_id, dynasty, author, title, line_no,
+                       content, content_simple
+                FROM verse WHERE author IN ({placeholders}) ORDER BY poem_id, line_no""",
+            tuple(variants),
         ).fetchall()
         # 每首诗取开头若干行（line_no 最小）：数据源分段粒度不一，有的首行
         # 就是完整句、有的只是半句（「细草微风岸，」），多取几行让前端按终止
@@ -891,7 +976,8 @@ class VerseIndex:
         total = len(ordered)
         page = ordered[offset: offset + limit]
         return {
-            "author": name,
+            "author": canonical,
+            "aliases": variants if canonical != name else [],
             "total": total,
             "items": [
                 self._poem_repr(g[0], g[0], [x["content"] for x in g])
@@ -910,12 +996,17 @@ class VerseIndex:
         poet_rows = self.conn.execute(
             """SELECT author, COUNT(*) AS c FROM poem
                WHERE dynasty = ? AND author IS NOT NULL AND author != ''
-               GROUP BY author ORDER BY c DESC, author LIMIT 40""",
+               GROUP BY author ORDER BY c DESC, author""",
             (name,),
         ).fetchall()
+        # 同一人的繁简双署名/字号按规范名合并计数，避免诗人榜出现「王维」「王維」两行
+        poet_count: dict[str, int] = {}
+        for r in poet_rows:
+            canon, _ = self.author_variants(r["author"])
+            poet_count[canon] = poet_count.get(canon, 0) + r["c"]
         poets = [
-            {"author": r["author"], "count": r["c"]}
-            for r in poet_rows
+            {"author": a, "count": c}
+            for a, c in sorted(poet_count.items(), key=lambda x: (-x[1], x[0]))[:40]
         ]
         # 名篇精选：与作者页共用 _fame_key 规整度排序（剔除残句/校记噪文）。
         # 取该朝代首句行，排序后按诗人去重（每位诗人最多 2 首，避免一家独占）。
@@ -934,7 +1025,7 @@ class VerseIndex:
             # 首句互为前缀视为同一首，跳过重复版本（繁简双版本也归一）
             if any(nf.startswith(s) or s.startswith(nf) for s in seen_firsts):
                 continue
-            a = r["author"] or ""
+            a, _ = self.author_variants(r["author"] or "")
             if per_author.get(a, 0) >= 2:
                 continue
             featured_rows.append(r)
