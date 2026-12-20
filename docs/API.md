@@ -274,6 +274,7 @@
 | 8 | GET | `/api/v1/trees/{tree_id}` | 树页（含可见祖先链） |
 | 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
 | 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
+| 10b | GET | `/api/v1/me/overview` | 我的诗路：一次聚合成就数/最近写的/牵涉诗词/意象版图 |
 | 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
 | 11b | PATCH | `/api/v1/nodes/{node_id}` | 作者编辑自己的接力（正文 + 诗句关联） |
 | 12 | DELETE | `/api/v1/nodes/{node_id}` | 作者删除自己的节点 |
@@ -350,9 +351,9 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 ```json
 {
-  "current_version": "0.32.2",
-  "latest_version": "0.32.2",
-  "releases": [ { "version": "0.32.2", "date": "2026-12-19", "title": "...", "changes": ["..."] } ]
+  "current_version": "0.33.0",
+  "latest_version": "0.33.0",
+  "releases": [ { "version": "0.33.0", "date": "2026-12-20", "title": "...", "changes": ["..."] } ]
 }
 ```
 
@@ -633,6 +634,33 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
 { "items": [ { "id": "tre_01J...", "root": { "...": "..." }, "visibility": "public", "stats": { "...": "..." } } ], "next_cursor": null }
 ```
 
+#### GET `/api/v1/me/overview`
+
+「我的诗路」成就首页：一次聚合成就与三块内容，只读当前用户自己的数据（含起树之外的接力），不改原始库。需登录。
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `recent_limit` | 6 | 我最近写的节点条数（1–20） |
+| `poems_limit` | 12 | 牵涉的诗词条数（1–40） |
+| `imagery_limit` | 12 | 意象版图标签数（1–40） |
+
+```json
+{
+  "stats": { "nodes": 11, "trees": 6, "poems": 21 },
+  "recent": [
+    { "node_id": "nod_...", "tree_id": "tre_...", "content": "我写的接力正文", "created_at": "...", "tree_title": "静夜思", "tree_author": "李白", "tree_verse_id": "v_..." }
+  ],
+  "poems": [
+    { "verse_id": "v_...", "poem_id": "p_...", "dynasty": "唐", "author": "李白", "title": "静夜思", "content": "床前明月光，", "first_line": "床前明月光，", "paragraphs": ["..."], "last_at": "..." }
+  ],
+  "imagery": [ { "kind": "imagery", "value": "月", "count": 3 }, { "kind": "author", "value": "李白", "count": 2 } ]
+}
+```
+
+- `stats.nodes`：有效接力数（排除 `deleted`）；`stats.poems`：牵涉诗词按 `poem_id` 去重数。
+- `recent` 按时间倒序，带所属树根诗名，供「点此续写」；`poems` 按最近互动倒序、带段落供一行化卡片。
+- `imagery` 只从「我写的接力正文」用线索提取聚合（朝代/作者/意象），计数降序。
+
 ### 5.4 接力
 
 #### POST `/api/v1/trees/{tree_id}/nodes`
@@ -828,6 +856,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.33.0`：我的诗路 · 成就首页——登录后第一屏改为「我的诗路」：成就条显示真实数字（接力/起树/诗词），三块内容形成飞轮（我最近写的点此回树续写、我牵涉的诗词看全文、我的意象版图点进索引继续发散）；新增 `GET /me/overview` 一次聚合成就数/最近写的/牵涉诗词/意象，只读用户自己的数据、不改原始库。后端聚合 + 前端 + 测试。
 - `0.32.2`：索引卡断句修正——诗句预览改按完整语义句（。！？收尾）累加净字数，加下一整句会超行就停在前一句边界，避免停在「花前人自乐，」这类逗号半句；同时满足不超过一行、接近一行、保持原节奏三条原则。纯前端 + 测试。
 - `0.32.1`：索引卡一行化 · 意象卡带作者——作者页/朝代/意象页诗句预览统一收敛到接近一行（按完整分句累加 + CSS 单行兜底），意象/情感索引卡署名带作者。纯前端 + 测试。
 - `0.32.0`：内容线索 · 自生长索引——接力正文里提到的朝代/作者/意象自动成为可点线索（`#` 前缀淡朱砂标签），意象维度宽泛归一；新增 `POST /api/v1/clues/extract`（线索预览）与 `GET /api/v1/clues/{kind}/{value}`（意象/情感索引页），输入实时预览线索。后端提取 + 前端 + 测试。

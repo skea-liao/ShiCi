@@ -104,6 +104,7 @@ function readJSON(key) {
 function clearSession() {
   session.token = '';
   session.user = null;
+  homeSegment = null; // 重置分段，避免登出前的手账/诗路分段残留到下次登录
   localStorage.removeItem('shici.token');
   localStorage.removeItem('shici.user');
   syncHeader();
@@ -469,7 +470,8 @@ async function route(options = {}) {
   try {
     if (path === '/' || path === '') {
       const tab = query.get('tab');
-      await renderHome(myEpoch, tab === 'journal' || tab === 'discover' ? tab : undefined);
+      const allowed = ['path', 'discover', 'journal'];
+      await renderHome(myEpoch, allowed.includes(tab) ? tab : undefined);
     } else if (path === '/journal') {
       // 兼容旧链接：手账已并入灵感页的「我的手账」分段
       await renderHome(myEpoch, 'journal');
@@ -515,12 +517,17 @@ async function refreshCurrent() {
 /* ---------- 首页 · 今日主题榜 ---------- */
 
 async function renderHome(myEpoch, forceSegment) {
-  const segment = forceSegment || homeSegment || (session.token ? 'journal' : 'discover');
+  // 登录后第一屏 = 「我的诗路」成就首页；未登录仍进发现。
+  const logged = !!session.token;
+  const first = logged ? 'path' : 'discover';
+  const segment = forceSegment || homeSegment || first;
   homeSegment = segment;
+  const segs = logged
+    ? [['path', '我的诗路'], ['discover', '发现'], ['journal', '我的手账']]
+    : [['discover', '发现']];
   viewEl.innerHTML = `<section class="page">
     <div class="segbar" role="tablist" aria-label="灵感分段">
-      <button class="seg${segment === 'discover' ? ' on' : ''}" data-seg="discover" role="tab">发现</button>
-      <button class="seg${segment === 'journal' ? ' on' : ''}" data-seg="journal" role="tab">我的手账</button>
+      ${segs.map(([key, label]) => `<button class="seg${segment === key ? ' on' : ''}" data-seg="${key}" role="tab">${label}</button>`).join('')}
     </div>
     <div id="home-body"></div>
   </section>`;
@@ -540,8 +547,109 @@ async function renderHome(myEpoch, forceSegment) {
 
 async function renderHomeBody(segment, myEpoch) {
   if (epoch !== myEpoch) return;
-  if (segment === 'journal') await renderJournal(myEpoch);
+  if (segment === 'path') await renderMyPath(myEpoch);
+  else if (segment === 'journal') await renderJournal(myEpoch);
   else await renderDiscover(myEpoch);
+}
+
+/* ---------- 我的诗路 · 成就首页 ---------- */
+
+// 成就首页：把「我写的东西」放第一屏，形成「写得更多→展示更多→更愿写」的正循环。
+// 数据源 /me/overview 一次聚合：成就数、最近写的、牵涉的诗词、意象版图。
+async function renderMyPath(myEpoch) {
+  const body = $('#home-body');
+  if (!body) return;
+  viewEl.onclick = null;
+  body.innerHTML = `<div class="mypath">${loading('整理你的诗路…')}</div>`;
+
+  try {
+    const data = await api('/me/overview');
+    if (epoch !== myEpoch) return;
+    const stats = data.stats || {};
+    const recent = data.recent || [];
+    const poems = data.poems || [];
+    const imagery = data.imagery || [];
+
+    // 空状态：还没写过，给一个明确的「起树」入口，飞轮从第一步转起来。
+    if (!stats.nodes && !stats.trees) {
+      body.innerHTML = `<div class="mypath">
+        ${pathHero(stats, session.user && session.user.nickname)}
+        ${emptyState({
+          title: '你的诗路还没开始',
+          text: '去诗库挑一句诗，写下第一句，这里就会慢慢长出你的足迹。',
+          cta: '去诗库起树', href: '#/library',
+        })}
+      </div>`;
+      return;
+    }
+
+    body.innerHTML = `<div class="mypath">
+      ${pathHero(stats, session.user && session.user.nickname)}
+
+      <div class="mp-sec">
+        <div class="sec-title"><span>我最近写的</span><a class="mp-more" href="#/?tab=journal">全部手账 ›</a></div>
+        <div id="mp-recent">${recent.length ? recent.map(pathRecentCard).join('') : '<div class="empty">还没有写过接力</div>'}</div>
+      </div>
+
+      <div class="mp-sec">
+        <div class="sec-title"><span>我牵涉的诗词</span><em>去重 · 按最近</em></div>
+        <div class="mp-poems">${poems.length ? poems.map((it) => idxPoemCard(it)).join('') : '<div class="empty">还没有关联到诗词</div>'}</div>
+      </div>
+
+      <div class="mp-sec">
+        <div class="sec-title"><span>我的意象版图</span><em>来自你写过的内容</em></div>
+        <div class="mp-imagery">${imagery.length ? imagery.map(pathClueChip).join('') : '<div class="empty">写点什么，这里会长出你的意象</div>'}</div>
+      </div>
+    </div>`;
+
+    // 「我最近写的」→ 回到这棵树续写（view=owner）。
+    body.onclick = (event) => {
+      const openBtn = event.target.closest('[data-open-tree]');
+      if (openBtn) {
+        event.preventDefault();
+        navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=owner`);
+      }
+    };
+  } catch (error) {
+    if (epoch === myEpoch) body.innerHTML = `<div class="mypath">${errorView(error.message)}</div>`;
+  }
+}
+
+// 成就条：真实数字（接力/起树/诗词），底部一句回馈语串起飞轮。
+function pathHero(stats, nickname) {
+  const nodes = Number(stats.nodes || 0);
+  const trees = Number(stats.trees || 0);
+  const poems = Number(stats.poems || 0);
+  const who = nickname ? `${esc(nickname)} · ` : '';
+  const feedback = nodes
+    ? `你已经写下 ${nodes} 句心事，与 ${poems} 首诗词相遇。再写一句，就多一处印记。`
+    : '从一句诗开始，写下你的第一句。';
+  return `<div class="mp-hero">
+    <div class="mp-hero-name">${who}我的诗路</div>
+    <div class="mp-stats">
+      <div class="mp-stat"><b>${nodes}</b><span>接力</span></div>
+      <div class="mp-stat"><b>${trees}</b><span>起树</span></div>
+      <div class="mp-stat"><b>${poems}</b><span>诗词</span></div>
+    </div>
+    <div class="mp-feedback">${feedback}</div>
+  </div>`;
+}
+
+// 「我最近写的」卡片：显示我的接力正文 + 所属树根诗名，点卡片回树续写。
+function pathRecentCard(item) {
+  const tree = [item.tree_title, item.tree_author].filter(Boolean).join(' · ');
+  return `<article class="mp-recent" data-open-tree="${esc(item.tree_id)}">
+    <div class="mp-recent-text">${disp(item.content)}</div>
+    <div class="mp-recent-meta">${tree ? `《${disp(tree)}》 · ` : ''}${fmtTime(item.created_at)} · <span class="mp-continue">续写 ›</span></div>
+  </article>`;
+}
+
+// 意象版图 chip：朝代/作者进现有索引页，意象进意象索引页（复用全局委托）。
+function pathClueChip(clue) {
+  const kind = clue.kind === 'dynasty' || clue.kind === 'author' ? clue.kind : 'imagery';
+  const attr = kind === 'imagery' ? 'data-clue-kind' : 'data-idx-kind';
+  const valAttr = kind === 'imagery' ? 'data-clue-val' : 'data-idx-val';
+  return `<a class="mp-clue" ${attr}="${kind}" ${valAttr}="${esc(clue.value)}" title="查看相关诗词">#${disp(clue.value)}<i>${clue.count}</i></a>`;
 }
 
 async function renderDiscover(myEpoch) {

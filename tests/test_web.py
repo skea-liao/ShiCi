@@ -382,6 +382,30 @@ def test_web_poem_sheet_layout_matches_root_card(client):
     assert "`《${disp(poemTitle)}》`" not in app
 
 
+def test_web_my_path_home(client):
+    """我的诗路成就首页：登录后首屏、三块内容、飞轮点击闭环、朱砂一色。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 成就首页渲染与分段
+    assert "function renderMyPath(" in app
+    assert "['path', '我的诗路']" in app          # 分段栏第一项是成就首页
+    assert "const first = logged ? 'path' : 'discover'" in app  # 登录进成就、未登录进发现
+    assert "segment === 'path'" in app
+    # 三块内容都从 /me/overview 聚合
+    assert "api('/me/overview')" in app
+    assert "我最近写的" in app and "我牵涉的诗词" in app and "我的意象版图" in app
+    # 成就条用真实数字
+    assert "function pathHero(" in app
+    assert "<b>${nodes}</b>" in app and "<b>${trees}</b>" in app and "<b>${poems}</b>" in app
+    # 飞轮闭环：最近写的→回树续写，诗词→诗笺，意象/作者→索引页
+    assert "data-open-tree=\"${esc(item.tree_id)}\"" in app
+    assert "data-clue-kind" in app and "data-idx-kind" in app  # 索引 chip 复用全局委托
+    # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
+    assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
+    assert "color:var(--accent)" in styles
+    assert "calc(22px * var(--font-scale))" in styles  # 成就数字随全站字号缩放
+
+
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404

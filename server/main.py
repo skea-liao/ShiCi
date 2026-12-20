@@ -24,7 +24,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from scripts.poetry_search import VerseIndex, prologue_for
 from server import accounts
-from server.clues import build_context, clue_overview, extract_clues, extract_clues_from_path
+from server.clues import (
+    build_context,
+    clue_overview,
+    extract_clues,
+    extract_clues_from_path,
+    my_overview,
+)
 from server.auth import dev_auth_enabled, optional_user, require_user
 from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
 from server.db import (
@@ -317,6 +323,22 @@ def my_account(user: dict = Depends(require_user), conn=Depends(get_db)):
         "bound": bool(row["phone"]),
         "created_at": row["created_at"],
     }
+
+
+@app.get("/api/v1/me/overview")
+def my_path_overview(
+    recent_limit: int = Query(default=6, ge=1, le=20),
+    poems_limit: int = Query(default=12, ge=1, le=40),
+    imagery_limit: int = Query(default=12, ge=1, le=40),
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """我的诗路首页：一次返回成就数、最近写的、牵涉的诗词与意象版图。"""
+    return my_overview(
+        conn, user["id"], db_path(),
+        recent_limit=recent_limit, poems_limit=poems_limit,
+        imagery_limit=imagery_limit,
+    )
 
 
 @app.get("/api/v1/changelog")

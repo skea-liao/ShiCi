@@ -11,10 +11,11 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 
-from scripts.poetry_search import VerseIndex
+from scripts.poetry_search import VerseIndex, clean_title
 from server.discover import IMAGERY_ANCHORS, IMAGERY_LEXICON, _anchored_verses
 
 # ---------------- 朝代别名 → 库内 dynasty 规范值 ----------------
@@ -303,3 +304,160 @@ def clue_overview(db_path: str, kind: str, value: str, limit: int = 24) -> dict:
         return {"kind": kind, "value": value, "total": len(items), "items": items[:limit]}
     finally:
         index.close()
+
+
+# ---------------- 我的诗路 · 成就聚合 ----------------
+
+def _poem_paragraphs(conn: sqlite3.Connection, poem_id: str | None) -> list[str]:
+    if not poem_id:
+        return []
+    row = conn.execute("SELECT paragraphs FROM poem WHERE id = ?", (poem_id,)).fetchone()
+    if row is None:
+        return []
+    try:
+        data = json.loads(row["paragraphs"])
+        return data if isinstance(data, list) else []
+    except (ValueError, TypeError):
+        return []
+
+
+def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
+                recent_limit: int = 6, poems_limit: int = 12,
+                imagery_limit: int = 12) -> dict:
+    """一次聚合「我的诗路」首页所需数据，不改原始库、只读 user 自己的数据。
+
+    - stats：我的接力数（有效节点）、起树数、牵涉诗词去重数。
+    - recent：我最近写的节点，带所属树根诗名/作者，供「点此续写」。
+    - poems：我牵涉过的诗词，按 poem_id 去重、带段落供一行化卡片。
+    - imagery：从「我写的接力正文」提取的线索聚合计数（朝代/作者/意象）。
+    """
+    # 我写的有效节点（含我起树之外的接力），按时间倒序。
+    nodes = conn.execute(
+        """SELECT id, tree_id, anchor_verse_id, content, created_at, verse_links
+           FROM node
+           WHERE author_id = ? AND status != 'deleted'
+           ORDER BY created_at DESC, id DESC""",
+        (user_id,),
+    ).fetchall()
+
+    tree_count = conn.execute(
+        "SELECT COUNT(*) FROM tree WHERE owner_id = ?", (user_id,)
+    ).fetchone()[0]
+
+    # 树 id → 根诗（title/author/verse_id），供 recent 显示「《诗名》· 作者」。
+    tree_meta: dict[str, dict] = {}
+    # 我牵涉的诗词：poem_id 去重，记录首个 verse_id/content 与最近互动时间。
+    poem_map: dict[str, dict] = {}
+
+    ctx = build_context(db_path)
+    imagery_counts: dict[tuple[str, str], int] = {}
+
+    for row in nodes:
+        # 意象版图：只取我写的接力正文（不掺诗正文）。
+        for clue in extract_clues(row["content"] or "", ctx):
+            key = (clue["kind"], clue["value"])
+            imagery_counts[key] = imagery_counts.get(key, 0) + 1
+
+        # 树根诗元数据（缓存；我的接力可能落在别人树里）。
+        tid = row["tree_id"]
+        if tid and tid not in tree_meta:
+            root = conn.execute(
+                """SELECT v.id AS verse_id, v.title, v.author
+                   FROM tree t LEFT JOIN verse v ON v.id = t.root_verse_id
+                   WHERE t.id = ?""",
+                (tid,),
+            ).fetchone()
+            tree_meta[tid] = {
+                "verse_id": root["verse_id"] if root else "",
+                "title": clean_title(root["title"]) if root and root["title"] else "",
+                "author": root["author"] if root and root["author"] else "",
+            }
+
+        # 牵涉的诗词：anchor + verse_links 两个来源。
+        candidates: list[tuple[str | None, str, str]] = []
+        anchor_vid = row["anchor_verse_id"]
+        if anchor_vid:
+            candidates.append((anchor_vid, "", ""))
+        try:
+            links = json.loads(row["verse_links"] or "[]")
+        except (ValueError, TypeError):
+            links = []
+        if isinstance(links, list):
+            for link in links:
+                if isinstance(link, dict) and link.get("poem_id"):
+                    candidates.append((link.get("verse_id", ""), link.get("content", ""), link["poem_id"]))
+
+        for verse_id, content, poem_id in candidates:
+            if not poem_id and verse_id:
+                p = conn.execute(
+                    "SELECT poem_id FROM verse WHERE id = ?", (verse_id,)
+                ).fetchone()
+                poem_id = p["poem_id"] if p else None
+            if not poem_id:
+                continue
+            prev = poem_map.get(poem_id)
+            if prev is None:
+                poem_map[poem_id] = {
+                    "verse_id": verse_id or "",
+                    "content": content or "",
+                    "poem_id": poem_id,
+                    "last_at": row["created_at"] or "",
+                }
+            elif (row["created_at"] or "") > prev["last_at"]:
+                prev["last_at"] = row["created_at"] or ""
+
+    # 我最近写的（打头区块）：节点正文 + 所属树根诗。
+    recent = []
+    for row in nodes[:recent_limit]:
+        meta = tree_meta.get(row["tree_id"], {})
+        recent.append({
+            "node_id": row["id"],
+            "tree_id": row["tree_id"],
+            "content": row["content"] or "",
+            "created_at": row["created_at"] or "",
+            "tree_title": meta.get("title", ""),
+            "tree_author": meta.get("author", ""),
+            "tree_verse_id": meta.get("verse_id", ""),
+        })
+
+    # 牵涉的诗词：按最近互动倒序，附段落供前端合句成一行。
+    sorted_poems = sorted(
+        poem_map.values(), key=lambda x: x["last_at"], reverse=True
+    )[:poems_limit]
+    poems = []
+    for item in sorted_poems:
+        pid = item["poem_id"]
+        info = conn.execute(
+            "SELECT dynasty, author, title FROM poem WHERE id = ?", (pid,)
+        ).fetchone()
+        paragraphs = _poem_paragraphs(conn, pid)
+        poems.append({
+            "verse_id": item["verse_id"],
+            "poem_id": pid,
+            "dynasty": info["dynasty"] if info else "",
+            "author": info["author"] if info else "",
+            "title": clean_title(info["title"]) if info and info["title"] else "",
+            "content": item["content"] or (paragraphs[0] if paragraphs else ""),
+            "first_line": item["content"] or (paragraphs[0] if paragraphs else ""),
+            "paragraphs": paragraphs,
+            "last_at": item["last_at"],
+        })
+
+    # 意象版图：计数降序、稳定按标签名排序。
+    imagery = [
+        {"kind": kind, "value": value, "count": count}
+        for (kind, value), count in sorted(
+            imagery_counts.items(), key=lambda kv: (-kv[1], kv[0][1])
+        )[:imagery_limit]
+    ]
+
+    return {
+        "stats": {
+            "nodes": len(nodes),
+            "trees": tree_count,
+            "poems": len(poem_map),
+        },
+        "recent": recent,
+        "poems": poems,
+        "imagery": imagery,
+    }
