@@ -2386,8 +2386,19 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
     }
     html += esc(text.slice(cursor));
     detectPreviewEl.innerHTML = html;
-    detectBarEl.innerHTML = `<span class="detect-count">已识别 ${st.links.length} 句 · 点诗句看全诗，长按改挂</span>`
-      + st.links.map((link) => `<span class="detect-chip" data-vlink-remove="${esc(link.verse_id)}" data-vstart="${esc(link.start)}">${esc([link.author, `《${link.title}》`].filter(Boolean).join(''))}<button type="button" aria-label="取消关联">×</button></span>`).join('')
+    // 按诗去重合并：同一首的多句叠成一个 chip（如杜甫《春望》8 句→1 个），
+    // 避免 limit 提升后几十个 chip 撑爆弹层、把写作输入框挤窄。
+    const groups = new Map();
+    for (const link of st.links) {
+      const key = link.poem_id || link.verse_id;
+      if (!groups.has(key)) {
+        groups.set(key, { key, verse_id: link.verse_id, author: link.author, title: link.title, n: 0 });
+      }
+      groups.get(key).n += 1;
+    }
+    const chips = [...groups.values()];
+    detectBarEl.innerHTML = `<span class="detect-count">已识别 ${st.links.length} 句 · ${chips.length} 首 · 点诗句看全诗，长按改挂</span>`
+      + chips.map((g) => `<span class="detect-chip" data-verse-id="${esc(g.verse_id)}" data-focus="${esc(st.links.find((x) => (x.poem_id || x.verse_id) === g.key)?.content || '')}" data-vlink-remove="${esc(g.key)}">${esc([g.author, `《${g.title}》`].filter(Boolean).join(''))}${g.n > 1 ? `<i class="chip-n">×${g.n}</i>` : ''}<button type="button" aria-label="取消关联">×</button></span>`).join('')
       + `<button type="button" class="detect-add" data-detect-add>+ 手动关联</button>`;
   }
 
@@ -2461,11 +2472,15 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
   detectBarEl.addEventListener('click', (event) => {
     const rm = event.target.closest('[data-vlink-remove]');
     if (rm) {
-      st.links = st.links.filter((x) => !(x.verse_id === rm.dataset.vlinkRemove && String(x.start) === rm.dataset.vstart));
+      event.stopPropagation();
+      // chip 已按诗合并，× 删除整首诗的全部识别句
+      const key = rm.dataset.vlinkRemove;
+      st.links = st.links.filter((x) => (x.poem_id || x.verse_id) !== key);
       renderDetect();
       return;
     }
     if (event.target.closest('[data-detect-add]')) {
+      event.stopPropagation();
       openManualLink({ onPick });
     }
   });
@@ -2658,6 +2673,8 @@ globalQ.addEventListener('keydown', (event) => {
 
 // 捕获阶段拦截「看全文」：优先于卡片自身的起树/进树页点击。
 document.addEventListener('click', (event) => {
+  // 按钮点击（如识别 chip 的 × 删除）不触发「看全诗」
+  if (event.target.closest('button')) return;
   const link = event.target.closest('[data-verse-id], [data-verse-q]');
   if (!link) return;
   if (link.dataset.held) { event.preventDefault(); event.stopPropagation(); return; } // 长按改挂后抑制弹层

@@ -63,3 +63,56 @@ def test_verse_links_roundtrip(client):
     assert len(links) == 1  # 非法 verse_id 被过滤
     assert links[0]["verse_id"] == "v_test_1"
     assert links[0]["start"] == 0 and links[0]["end"] == 5
+
+
+def _build_many_verse_db(path, count=18):
+    """构造含 count 个独立诗的库，每句一个可精确命中的短句。"""
+    import json
+    import sqlite3
+    from tests.conftest import POEM_SCHEMA
+
+    conn = sqlite3.connect(path)
+    conn.executescript(POEM_SCHEMA)
+    poems, verses = [], []
+    for i in range(count):
+        line = f"测试诗句第{i}句甲乙丙"  # 9~10 字，落在 detect 滑窗内
+        pid, vid = f"p_many_{i}", f"v_many_{i}"
+        paras = [f"{line}，。"]
+        poems.append((pid, "唐", "shi", "某作者", f"测试第{i}首", json.dumps(paras, ensure_ascii=False), "某作者", f"测试第{i}首", 0.5))
+        verses.append((vid, pid, "唐", "shi", "某作者", f"测试第{i}首", 0, paras[0], line, len(line), paras[0], line, 0.5))
+    conn.executemany(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) VALUES (?,?,?,?,?,?,?,?,?)",
+        poems,
+    )
+    conn.executemany(
+        "INSERT INTO verse (id,poem_id,dynasty,kind,author,title,line_no,content,normalized,char_len,content_simple,normalized_simple,fame) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        verses,
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_detect_default_limit_no_truncation(tmp_path, monkeypatch):
+    """v0.34.1：默认 limit 提升到 30，靠后诗句不再被前 12 句截断。"""
+    from scripts.poetry_search import VerseIndex
+
+    path = tmp_path / "many.db"
+    _build_many_verse_db(path, count=18)
+    text = "，".join(f"测试诗句第{i}句甲乙丙" for i in range(18))
+    idx = VerseIndex(str(path))
+    try:
+        # 不传 limit → 默认 30，18 句全部识别（旧默认 12 会截断）
+        items = idx.detect(text)
+        assert len(items) == 18, f"应识别全部 18 句，实际 {len(items)}"
+        # 最后一句（排在第 18 位，旧实现会被 limit=12 截掉）必须命中
+        assert any(it["title"] == "测试第17首" for it in items)
+    finally:
+        idx.close()
+
+
+def test_detect_api_limit_allows_50(client):
+    """v0.34.1：detect 端点 limit 上限放宽到 50，前端可请求更多句。"""
+    resp = client.post("/api/v1/verses/detect", json={"text": "床前明月光疑是地上霜", "limit": 50})
+    assert resp.status_code == 200
+    resp2 = client.post("/api/v1/verses/detect", json={"text": "床前明月光疑是地上霜", "limit": 51})
+    assert resp2.status_code == 400  # 超过上限仍被拒绝（统一错误码 400）

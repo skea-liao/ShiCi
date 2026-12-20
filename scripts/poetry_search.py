@@ -627,7 +627,7 @@ class VerseIndex:
             return (-author_rank, noise, len(title), row["verse_id"])
         return min(rows, key=score)
 
-    def detect(self, text: str, limit: int = 12) -> list[dict]:
+    def detect(self, text: str, limit: int = 30) -> list[dict]:
         """从一段文字里识别引用的诗句，逐句溯源到全诗。
 
         返回 `[{start, end, text, verse_id, poem_id, dynasty, author,

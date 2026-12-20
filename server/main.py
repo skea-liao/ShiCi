@@ -186,7 +186,7 @@ class NodePatchBody(BaseModel):
 
 class DetectBody(BaseModel):
     text: str
-    limit: int = Field(default=12, ge=1, le=30)
+    limit: int = Field(default=30, ge=1, le=50)
 
 
 class SuggestionsBody(BaseModel):
