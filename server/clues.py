@@ -15,7 +15,7 @@ import json
 import sqlite3
 import threading
 
-from scripts.poetry_search import VerseIndex, clean_title
+from scripts.poetry_search import VerseIndex, clean_title, fold_key
 from server.discover import IMAGERY_ANCHORS, IMAGERY_LEXICON, _anchored_verses
 
 # ---------------- 朝代别名 → 库内 dynasty 规范值 ----------------
@@ -295,13 +295,27 @@ def clue_overview(db_path: str, kind: str, value: str, limit: int = 24) -> dict:
                     continue
                 seen.add(more["verse_id"])
                 items.append(more)
-        for item in items:
+        # 按前端实际展示的「诗文开头」去重：同一首诗的繁体刻本版与简体整理版
+        # poem_id/verse_id 不同，但 disp() 转简后渲染成同一行，属重复卡片。
+        # 用 fold_key 归一开头，多取候选补足到 limit，保证精选数量不因去重缩水。
+        pool = items
+        extra = index.associate(value, terms, limit=limit * 3)
+        deduped: list[dict] = []
+        seen_open: set[str] = set()
+        for item in pool + extra:
             poem = index.get_poem(item.get("poem_id")) if item.get("poem_id") else None
             paragraphs = (poem or {}).get("paragraphs") or [item.get("content", "")]
+            opening = fold_key("".join(paragraphs))[:14] or fold_key(item.get("content", ""))[:14]
+            if not opening or opening in seen_open:
+                continue
+            seen_open.add(opening)
             item["paragraphs"] = paragraphs
             item["first_line"] = item.get("content", "")
             item["first_line_simple"] = item.get("content_simple", "") or item.get("content", "")
-        return {"kind": kind, "value": value, "total": len(items), "items": items[:limit]}
+            deduped.append(item)
+            if len(deduped) >= limit:
+                break
+        return {"kind": kind, "value": value, "total": len(deduped), "items": deduped[:limit]}
     finally:
         index.close()
 
@@ -421,16 +435,22 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
         })
 
     # 牵涉的诗词：按最近互动倒序，附段落供前端合句成一行。
+    # 同一首诗的繁简双版本 poem_id 不同，按诗文开头 fold_key 再去重一层。
     sorted_poems = sorted(
         poem_map.values(), key=lambda x: x["last_at"], reverse=True
-    )[:poems_limit]
+    )
     poems = []
+    seen_open: set[str] = set()
     for item in sorted_poems:
         pid = item["poem_id"]
         info = conn.execute(
             "SELECT dynasty, author, title FROM poem WHERE id = ?", (pid,)
         ).fetchone()
         paragraphs = _poem_paragraphs(conn, pid)
+        opening = fold_key("".join(paragraphs))[:14]
+        if not opening or opening in seen_open:
+            continue
+        seen_open.add(opening)
         poems.append({
             "verse_id": item["verse_id"],
             "poem_id": pid,
@@ -442,6 +462,8 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
             "paragraphs": paragraphs,
             "last_at": item["last_at"],
         })
+        if len(poems) >= poems_limit:
+            break
 
     # 意象版图：计数降序、稳定按标签名排序。
     imagery = [

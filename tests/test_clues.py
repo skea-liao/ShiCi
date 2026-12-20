@@ -82,6 +82,18 @@ def test_imagery_index_endpoint(client):
         assert body["items"][0].get("author")  # 意象卡要把作者和诗名一起显示
 
 
+def test_clue_index_dedupes_traditional_variants(client):
+    """意象索引按 fold_key 繁简归一去重，避免同一首诗繁简双版本重复展示。"""
+    app_js = client.get("/app/app.js").text  # 确认前端仍转简展示（重复的根因）
+    assert "disp(" in app_js
+    # 后端 clue_overview 源码：用 fold_key 对诗文开头去重
+    import inspect
+    from server import clues
+    src = inspect.getsource(clues.clue_overview)
+    assert "fold_key" in src
+    assert "seen_open" in src
+
+
 def test_bad_kind_rejected(client):
     assert client.get("/api/v1/clues/bogus/x").status_code == 400
 

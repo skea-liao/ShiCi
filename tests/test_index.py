@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from scripts.poetry_search import VerseIndex
+from scripts.poetry_search import VerseIndex, fold_key
 
 
 def _add_verse(path, vid, pid, dynasty, author, title, line_no, content):
@@ -107,6 +107,24 @@ def test_dedupe_first_rows_by_prefix():
     kept = VerseIndex._dedupe_first_rows(rows)
     assert set(kept) == {"full", "other"}       # half 被去重
     assert "大江东去" in kept["full"]["content"]  # 保留首句更完整的版本
+
+
+def test_fold_key_traditional_simplified_same():
+    """繁简归一指纹：繁体刻本版与简体整理版应归一为同一键。"""
+    assert fold_key("單車欲問邊，屬國過居延。") == fold_key("单车欲问边，属国过居延。")
+
+
+def test_dedupe_first_rows_traditional_variant():
+    """同一首诗的繁简双版本（poem_id 不同）应按归一指纹去重，不重复展示。"""
+    rows = [
+        {"poem_id": "trad", "title": "使至塞上", "content": "單車欲問邊，屬國過居延。", "author": "王维"},
+        {"poem_id": "simp", "title": "使至塞上", "content": "单车欲问边，属国过居延。", "author": "王维"},
+        {"poem_id": "other", "title": "凉州词", "content": "黄河远上白云间。", "author": "王之涣"},
+    ]
+    kept = VerseIndex._dedupe_first_rows(rows)
+    assert "other" in kept
+    # trad / simp 只保留一个（繁简归一后互为前缀）
+    assert ("trad" in kept) != ("simp" in kept)
 
 
 def test_web_index_chips_and_routes(client):

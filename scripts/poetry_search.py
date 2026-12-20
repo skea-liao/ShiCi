@@ -48,6 +48,23 @@ def normalize(text: str) -> str:
     return KEEP.sub("", text)
 
 
+# 繁简归一指纹：同一首诗在库里常同时存繁体刻本版与简体整理版（poem_id 不同），
+# 前端 disp() 会统一转简，若按 normalize() 去重则两版被视为两首，展示时重复。
+# 去重键一律先 t2s 转简再归一。OpenCC 实例复用，避免逐次构造。
+_T2S_CONVERTER = None
+
+
+def fold_key(text: str) -> str:
+    """去重用指纹：繁转简 + NFKC + 去标点空白。供所有索引去重路径共用。"""
+    global _T2S_CONVERTER
+    s = unicodedata.normalize("NFKC", text or "")
+    if OpenCC:
+        if _T2S_CONVERTER is None:
+            _T2S_CONVERTER = OpenCC("t2s")
+        s = _T2S_CONVERTER.convert(s)
+    return KEEP.sub("", PUNCT.sub("", s))
+
+
 # 数据源（chinese-poetry 校勘本）常把「词牌/正题」与「词前小序 / 版本校记」
 # 直接拼进 title 字段，例如：
 #   桂枝香 寄扬州马观复。时新旧侯交恶，甚思去年中秋泛月，感恨难言
@@ -812,7 +829,7 @@ class VerseIndex:
         """
         buckets: dict[str, list] = {}
         for r in rows:
-            nf = normalize(r["content"] or "")
+            nf = fold_key(r["content"] or "")
             bk = nf[:4] or nf or "_"
             buckets.setdefault(bk, []).append((nf, r))
         kept: dict = {}
@@ -913,8 +930,8 @@ class VerseIndex:
         per_author: dict[str, int] = {}
         seen_firsts: list[str] = []
         for r in ordered:
-            nf = normalize(r["content"] or "")
-            # 首句互为前缀视为同一首，跳过重复版本（保序，保留排前的完整版）
+            nf = fold_key(r["content"] or "")
+            # 首句互为前缀视为同一首，跳过重复版本（繁简双版本也归一）
             if any(nf.startswith(s) or s.startswith(nf) for s in seen_firsts):
                 continue
             a = r["author"] or ""

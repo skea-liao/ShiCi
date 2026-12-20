@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from scripts.poetry_search import VerseIndex, clean_title
+from scripts.poetry_search import VerseIndex, clean_title, fold_key
 
 # 意象词典：把白话里的常见词映射到诗句意象标签（与 server.themes 的 THEME_RULES 呼应）。
 # 命中后用标签作为检索词，命中结果带 reason，供前端解释「为什么想到这首」。
@@ -260,8 +260,17 @@ def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
                     seen.add(item["verse_id"])
                 if len(items) >= limit:
                     break
+        # 繁简同句去重：disp() 转简后同一句的两个刻本版本会显示成同一行。
+        deduped: list[dict] = []
+        seen_open: set[str] = set()
         for item in items:
+            opening = fold_key(item.get("content", ""))[:14]
+            if opening and opening in seen_open:
+                continue
+            if opening:
+                seen_open.add(opening)
             item["reason_kind"] = "imagery"
-        return {"items": items[:limit], "imagery": tags}
+            deduped.append(item)
+        return {"items": deduped[:limit], "imagery": tags}
     finally:
         index.close()
