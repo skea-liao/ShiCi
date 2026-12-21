@@ -461,9 +461,11 @@ function setActiveTab(path) {
     ? 'home'
     : path.startsWith('/library') || path === '/new'
       ? 'library'
-      : path === '/me' || path === '/changelog'
-        ? 'me'
-        : '';
+      : path === '/discover' || path.startsWith('/theme/')
+        ? 'discover'
+        : path === '/me' || path === '/changelog'
+          ? 'me'
+          : '';
   $$('.tab').forEach((el) => {
     el.classList.toggle('on', el.dataset.tab === tab);
   });
@@ -489,8 +491,15 @@ async function route(options = {}) {
   try {
     if (path === '/' || path === '') {
       const tab = query.get('tab');
-      const allowed = ['path', 'discover', 'journal'];
+      // 发现已独立成 tab；旧的 tab=discover 迁过去，避免首页与发现重复。
+      if (tab === 'discover') {
+        navigate('/discover');
+        return;
+      }
+      const allowed = ['path', 'journal'];
       await renderHome(myEpoch, allowed.includes(tab) ? tab : undefined);
+    } else if (path === '/discover') {
+      await renderDiscoverPage(myEpoch);
     } else if (path === '/journal') {
       // 兼容旧链接：手账已并入灵感页的「我的手账」分段
       await renderHome(myEpoch, 'journal');
@@ -542,7 +551,7 @@ async function renderHome(myEpoch, forceSegment) {
   const segment = forceSegment || homeSegment || first;
   homeSegment = segment;
   const segs = logged
-    ? [['path', '我的诗路'], ['discover', '发现'], ['journal', '我的手账']]
+    ? [['path', '我的诗路'], ['journal', '我的手账']]
     : [['discover', '发现']];
   viewEl.innerHTML = `<section class="page">
     <div class="segbar" role="tablist" aria-label="灵感分段">
@@ -589,48 +598,95 @@ async function renderMyPath(myEpoch) {
     const poems = data.poems || [];
     const imagery = data.imagery || [];
 
-    // 空状态：还没写过，给一个明确的「起树」入口，飞轮从第一步转起来。
-    if (!stats.nodes && !stats.trees) {
-      body.innerHTML = `<div class="mypath">
-        ${pathHero(stats, session.user && session.user.nickname)}
-        ${emptyState({
-          title: '你的诗路还没开始',
-          text: '去诗库挑一句诗，写下第一句，这里就会慢慢长出你的足迹。',
-          cta: '去诗库起树', href: '#/library',
-        })}
-      </div>`;
-      return;
-    }
-
+    // 首页 = 引导去写的四层收敛：一个小的「写一句」引导 + ②接着自己 + ③接着别人。
+    // 成就数、牵涉诗词、意象版图作为副产品放在下方，不再抢首屏。
     body.innerHTML = `<div class="mypath">
-      ${pathHero(stats, session.user && session.user.nickname)}
+      <button class="write-prompt" data-write-prompt>
+        <span class="wp-ico">✎</span>
+        <span class="wp-text"><b>此刻，你想说什么？</b><small>写下感想，诗句会自己浮现</small></span>
+        <span class="wp-go">写一句 ›</span>
+      </button>
 
-      <div class="mp-sec">
-        <div class="sec-title"><span>我最近写的</span><a class="mp-more" href="#/?tab=journal">全部手账 ›</a></div>
-        <div id="mp-recent">${recent.length ? recent.map(pathRecentCard).join('') : '<div class="empty">还没有写过接力</div>'}</div>
+      <div class="mp-sec mp-primary">
+        <div class="sec-title"><span>接着自己写</span><a class="mp-more" href="#/?tab=journal">全部手账 ›</a></div>
+        <div id="mp-recent">${recent.length ? recent.map(pathRecentCard).join('') : '<div class="empty">写下第一句，这里就能接着写</div>'}</div>
       </div>
 
-      <div class="mp-sec">
-        <div class="sec-title"><span>我牵涉的诗词</span><em>去重 · 按最近</em></div>
-        <div class="mp-poems">${poems.length ? poems.map((it) => idxPoemCard(it)).join('') : '<div class="empty">还没有关联到诗词</div>'}</div>
+      <div class="mp-sec mp-primary">
+        <div class="sec-title"><span>接着别人评</span><a class="mp-more" href="#/discover">更多发现 ›</a></div>
+        <div id="mp-public">${loading('读取公共接力…')}</div>
       </div>
 
+      ${(stats.nodes || stats.trees) ? `
       <div class="mp-sec">
-        <div class="sec-title"><span>我的意象版图</span><em>来自你写过的内容</em></div>
-        <div class="mp-imagery">${imagery.length ? imagery.map(pathClueChip).join('') : '<div class="empty">写点什么，这里会长出你的意象</div>'}</div>
-      </div>
+        <div class="sec-title"><span>我的诗路</span><em>走过的足迹</em></div>
+        ${pathHero(stats, session.user && session.user.nickname)}
+        <div class="mp-poems">${poems.length ? poems.map((it) => idxPoemCard(it)).join('') : ''}</div>
+        <div class="mp-imagery">${imagery.length ? imagery.map(pathClueChip).join('') : ''}</div>
+      </div>` : ''}
     </div>`;
 
-    // 「我最近写的」→ 回到这棵树续写（view=owner）。
+    // 副产物异步加载：公共接力树（③接着别人评）。
+    loadHomePublic(myEpoch);
+
     body.onclick = (event) => {
+      // 顶部「写一句」引导 → 从零写
+      if (event.target.closest('[data-write-prompt]')) {
+        openWriteSheet({ mode: 'free' });
+        return;
+      }
+      // 「接着自己写」→ 回到这棵树续写（view=owner）
       const openBtn = event.target.closest('[data-open-tree]');
       if (openBtn) {
         event.preventDefault();
-        navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=owner`);
+        const view = openBtn.dataset.view === 'public' ? 'public' : 'owner';
+        navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=${view}`);
       }
     };
   } catch (error) {
     if (epoch === myEpoch) body.innerHTML = `<div class="mypath">${errorView(error.message)}</div>`;
+  }
+}
+
+// ③接着别人评：取最近活跃的公共接力树，点进去即可评论。
+async function loadHomePublic(myEpoch) {
+  const box = $('#mp-public');
+  if (!box) return;
+  try {
+    const rank = await api('/rank/daily?limit=8');
+    const items = (rank && rank.items) || [];
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">公共接力还在发芽，去发现看看</div>';
+      return;
+    }
+    const details = await Promise.all(
+      items.slice(0, 3).map((it) => api(`/themes/${encodeURIComponent(it.theme.id)}`).catch(() => null)),
+    );
+    if (epoch !== myEpoch) return;
+    const seen = new Set();
+    const trees = [];
+    for (const detail of details) {
+      if (!detail) continue;
+      for (const tree of detail.trees || []) {
+        if (seen.has(tree.tree_id)) continue;
+        seen.add(tree.tree_id);
+        trees.push(tree);
+      }
+    }
+    trees.sort((a, b) => String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
+    if (!trees.length) {
+      box.innerHTML = '<div class="empty">公共接力还在发芽，去发现看看</div>';
+      return;
+    }
+    box.innerHTML = trees.slice(0, 3).map((tree) => {
+      const root = tree.root || {};
+      return `<article class="mp-public" data-open-tree="${esc(tree.tree_id)}" data-view="public">
+        <div class="mp-recent-text">${disp(root.content || root.title || '未题')}</div>
+        <div class="mp-recent-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · <span class="mp-continue">去评 ›</span></div>
+      </article>`;
+    }).join('');
+  } catch {
+    if (epoch === myEpoch) box.innerHTML = '<div class="empty">暂时读不到公共接力</div>';
   }
 }
 
@@ -669,6 +725,19 @@ function pathClueChip(clue) {
   const attr = kind === 'imagery' ? 'data-clue-kind' : 'data-idx-kind';
   const valAttr = kind === 'imagery' ? 'data-clue-val' : 'data-idx-val';
   return `<a class="mp-clue" ${attr}="${kind}" ${valAttr}="${esc(clue.value)}" title="查看相关诗词">#${disp(clue.value)}<i>${clue.count}</i></a>`;
+}
+
+// 发现独立页（底栏「发现」tab）：复用发现流渲染逻辑，套一层独立 page 容器。
+async function renderDiscoverPage(myEpoch) {
+  viewEl.onclick = null;
+  viewEl.innerHTML = `<section class="page">
+    <div class="page-head">
+      <h2>发现</h2>
+      <p class="page-sub">顺着好诗与同好，遇见下一句</p>
+    </div>
+    <div id="home-body"></div>
+  </section>`;
+  await renderDiscover(myEpoch);
 }
 
 async function renderDiscover(myEpoch) {
@@ -1535,11 +1604,11 @@ async function renderLibrary(q, myEpoch) {
         .catch((e) => toast(e.message));
       return;
     }
-    // 「以此起树」与卡片空白共用同一 index；看全文由全局捕获委托处理。
+    // 卡片空白 → 以这句诗起写（写完自动成树）；看全文由全局捕获委托处理。
     const card = event.target.closest('[data-start-verse]');
     if (card && !event.target.closest('[data-verse-id]')) {
       const item = libraryResults[Number(card.dataset.startVerse)];
-      if (item) openStartTreeSheet(item);
+      if (item) openWriteSheet({ mode: 'verse', verse: item });
     }
   };
 
@@ -2225,7 +2294,7 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
     ${prologueHtml}
     <div class="poem-sheet-lines">${lines}</div>
     <div class="poem-sheet-acts">
-      <button class="btn" data-poem-start>以此句起树</button>
+      <button class="btn" data-poem-start>用这句写</button>
       <button class="btn ghost" data-close>关闭</button>
     </div>`;
 
@@ -2233,7 +2302,7 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   if (startBtn) {
     startBtn.onclick = () => {
       close();
-      openStartTreeSheet(verse);
+      openWriteSheet({ mode: 'verse', verse });
     };
   }
   // 底部「关闭」是异步注入的，手动补绑（顶部 × 已由 openSheet 绑定）。
@@ -2306,52 +2375,69 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
   setTimeout(() => inputEl.focus(), 60);
 }
 
-function openReplySheet({ tree, parent, onDone, editNode = null }) {
+// 统一写作内核：四种入口（从零写 / 续自己 / 评别人 / 因诗写）都走这里。
+// mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）。
+function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, onDone, editNode = null, presetText = '' } = {}) {
   if (!session.token) {
-    toast('登录后才能接力');
+    toast('登录后才能写');
     navigate('/me');
     return;
   }
 
-  const root = tree.root || {};
-  const rootAnchor = {
-    verse_id: root.verse_id,
-    content: (tree.__rootVerse && tree.__rootVerse.content)
+  const root = (tree && tree.root) || {};
+  // 因诗写：预填的诗即主诗（anchor），也是新树的根。
+  const verseAnchor = verse ? {
+    verse_id: verse.verse_id || '',
+    content: verse.content || (Array.isArray(verse.paragraphs) && verse.paragraphs[0]) || '',
+    author: verse.author || '',
+    title: verse.title || '',
+    dynasty: verse.dynasty || '',
+  } : null;
+  const fallbackAnchor = {
+    verse_id: root.verse_id || '',
+    content: (tree && tree.__rootVerse && tree.__rootVerse.content)
       || (Array.isArray(root.paragraphs) && root.paragraphs[0])
       || '',
     author: root.author || '',
     title: root.title || '',
   };
+  const rootAnchor = verseAnchor || fallbackAnchor;
 
   const parentLabel = parent
     ? `${parent.author ? parent.author.nickname : '匿名'}「${truncate(parent.content || (parent.anchor && parent.anchor.content) || '引诗', 14)}」`
     : '诗根';
 
+  const title = editNode ? '编辑接力' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写一句' : '接一句';
   const st = {
+    mode, tree, verse,
     parentId: parent ? parent.id : null,
     anchor: editNode ? (editNode.anchor || rootAnchor) : (parent ? parent.anchor : rootAnchor),
-    explicit: null,
+    // 因诗写预填主诗；其余模式由识别/推荐/自动匹配决定。
+    explicit: mode === 'verse' && verseAnchor ? verseAnchor : null,
     token: makeToken(),
     busy: false,
     results: [],
     links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
     detectSeq: 0,       // 识别请求序号，防竞态
+    suggestSeq: 0,      // 联想推荐序号，防竞态
+    suggestions: [],    // 识别不到诗时的 1–2 首联想候选
   };
 
-  const { el, close } = openSheet(`<div class="sheet-head"><b>${editNode ? '编辑接力' : '接一句'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+  const { el, close } = openSheet(`<div class="sheet-head"><b>${title}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     ${parent && !editNode ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
-    <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…">${editNode ? esc(editNode.content || '') : ''}</textarea></div>
+    <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…">${editNode ? esc(editNode.content || '') : esc(presetText || '')}</textarea></div>
     <div class="clue-preview" data-clue-preview hidden></div>
     <div class="verse-detect" data-detect hidden>
       <div class="detect-preview" data-detect-preview></div>
       <div class="detect-bar" data-detect-bar></div>
     </div>
+    <div class="suggest-box" data-suggest hidden></div>
     <div class="field">
       <input type="text" data-poem maxlength="60" placeholder="搜诗句（选填）">
       <div class="hits" data-hits hidden></div>
       <div class="anchor-note" data-anchor-note></div>
     </div>
-    <button class="btn" data-submit>${editNode ? '保存修改' : '接到树上'}</button>`);
+    <button class="btn" data-submit>${editNode ? '保存修改' : (mode === 'reply' ? '接到树上' : '写下')}</button>`);
 
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
@@ -2362,6 +2448,7 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
   const detectPreviewEl = $('[data-detect-preview]', el);
   const detectBarEl = $('[data-detect-bar]', el);
   const cluePreviewEl = $('[data-clue-preview]', el);
+  const suggestEl = $('[data-suggest]', el);
 
   function currentAnchor() {
     return st.explicit || st.anchor || rootAnchor;
@@ -2428,14 +2515,49 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
       + `<button type="button" class="detect-add" data-detect-add>+ 手动关联</button>`;
   }
 
+  // 联想推荐：识别不到诗时给 1–2 首候选，点选即设为主诗；不选则提交时自动取第一首。
+  function renderSuggest(items) {
+    st.suggestions = items || [];
+    if (!st.suggestions.length) {
+      suggestEl.hidden = true;
+      suggestEl.innerHTML = '';
+      return;
+    }
+    suggestEl.hidden = false;
+    suggestEl.innerHTML = `<div class="suggest-label">没认出诗句？为你想到——点一句作为这首诗的线索</div>`
+      + st.suggestions.map((it, i) => `<div class="suggest-item" data-suggest-idx="${i}">
+          <b>${disp(it.content)}</b><small>${disp([it.dynasty, it.author].filter(Boolean).join(' · ') || '佚名')}《${disp(it.title || '')}》</small>
+        </div>`).join('');
+  }
+
+  suggestEl.addEventListener('click', (event) => {
+    const row = event.target.closest('[data-suggest-idx]');
+    if (!row) return;
+    const picked = st.suggestions[Number(row.dataset.suggestIdx)];
+    if (!picked) return;
+    st.explicit = {
+      verse_id: picked.verse_id,
+      content: picked.content,
+      author: picked.author || '',
+      title: picked.title || '',
+      dynasty: picked.dynasty || '',
+    };
+    renderAnchor();
+    suggestEl.querySelectorAll('.suggest-item').forEach((n) => n.classList.toggle('on', n === row));
+    toast('已选为这首诗的线索');
+  });
+
   let detectTimer = 0;
   noteEl.addEventListener('input', () => {
     clearTimeout(detectTimer);
     const text = noteEl.value.trim();
     if (!text) {
       st.links = [];
+      st.explicit = mode === 'verse' && verseAnchor ? verseAnchor : null;
       renderDetect();
       renderCluePreview([]);
+      renderSuggest([]);
+      renderAnchor();
       return;
     }
     const seq = ++st.detectSeq;
@@ -2450,6 +2572,20 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
         renderDetect();
         // 线索预览与诗句识别同一节奏；形态与树卡 chip 完全一致（所见即所得）。
         renderCluePreview(clueData.items || []);
+
+        // 没有识别到诗句时（且未预填主诗）→ 联想推荐候选。
+        if (!st.links.length && !(st.explicit) && mode !== 'reply') {
+          const sseq = ++st.suggestSeq;
+          api('/verses/associate', { method: 'POST', body: { text, limit: 2 } })
+            .then((res) => {
+              if (sseq !== st.suggestSeq || !el.isConnected) return;
+              renderSuggest(res.items || []);
+            })
+            .catch(() => renderSuggest([]));
+        } else {
+          ++st.suggestSeq;
+          renderSuggest([]);
+        }
       } catch {
         // 识别失败不影响写作，静默降级
       }
@@ -2598,41 +2734,93 @@ function openReplySheet({ tree, parent, onDone, editNode = null }) {
       return;
     }
 
-    const type = !note && st.explicit ? 'reference' : 'note';
+    // 主诗（anchor）：优先用户所选 → 预填 → 识别到的首句 → 自动匹配联想首首。
+    // 保证「必须挂诗」：哪怕只写了感想、没选没认出，也自动匹配一首作线索。
+    let primary = st.explicit || null;
+    if (!primary && st.links.length) {
+      const first = st.links[0];
+      primary = {
+        verse_id: first.verse_id, content: first.content,
+        author: first.author || '', title: first.title || '', dynasty: first.dynasty || '',
+      };
+    }
+    let autoMatched = false;
+    if (!primary && st.suggestions.length) {
+      const p = st.suggestions[0];
+      primary = {
+        verse_id: p.verse_id, content: p.content,
+        author: p.author || '', title: p.title || '', dynasty: p.dynasty || '',
+      };
+      autoMatched = true;
+    }
+
+    const type = !note && primary ? 'reference' : 'note';
     const button = $('[data-submit]', el);
     st.busy = true;
     button.disabled = true;
-    button.textContent = editNode ? '保存中…' : '接到树上…';
+    button.textContent = editNode ? '保存中…' : '写下…';
 
     try {
+      let targetTree = tree;
+      // 无树模式（从零写 / 因诗写）：先以主诗为根建树。
+      if (!editNode && !targetTree) {
+        if (!primary || !primary.verse_id) {
+          toast('还没找到可以依托的诗句，再写几句或手动挑一句');
+          st.busy = false;
+          button.disabled = false;
+          button.textContent = '写下';
+          return;
+        }
+        targetTree = await api('/trees', {
+          method: 'POST',
+          body: { root_verse_id: primary.verse_id, visibility: 'public' },
+        });
+      }
+
       if (editNode) {
         await api(`/nodes/${encodeURIComponent(editNode.id)}`, {
           method: 'PATCH',
           body: { content: note, verse_links: st.links },
         });
       } else {
-        await api(`/trees/${encodeURIComponent(tree.id)}/nodes`, {
+        // 主诗作 anchor（树根，完整呈现）；正文里识别到的其余诗句作 verse_links（简略高亮）。
+        const links = st.links.filter((x) => !primary || x.verse_id !== primary.verse_id);
+        await api(`/trees/${encodeURIComponent(targetTree.id)}/nodes`, {
           method: 'POST',
           body: {
             parent_id: st.parentId,
             type,
             content: note,
-            anchor_verse_id: st.explicit ? st.explicit.verse_id : null,
-            verse_links: st.links,
+            anchor_verse_id: primary ? primary.verse_id : null,
+            verse_links: links,
             client_token: st.token,
           },
         });
       }
       close();
-      toast(editNode ? '已保存修改' : (type === 'reference' ? '已引诗接力' : '已接到树上'));
+      const msg = editNode ? '已保存修改'
+        : autoMatched ? '已写下 · 为你匹配了一句诗作线索'
+        : (mode === 'reply' ? '已接到树上' : '已写下');
+      toast(msg);
       if (onDone) onDone();
+      else if (mode !== 'reply') navigate(`/tree/${encodeURIComponent(targetTree.id)}?view=owner`);
     } catch (error) {
       toast(error.message);
       st.busy = false;
       button.disabled = false;
-      button.textContent = editNode ? '保存修改' : '接到树上';
+      button.textContent = editNode ? '保存修改' : '写下';
     }
   };
+}
+
+// 兼容旧入口名：树卡内的回复 / 编辑继续可用。
+function openReplySheet(args) {
+  return openWriteSheet({ mode: 'reply', ...(args || {}) });
+}
+
+// 从首页「接着自己写 / 接着别人评」进入：带 tree 与 parent 的快捷封装。
+function openContinueSheet({ tree, parent, label }) {
+  return openWriteSheet({ mode: 'reply', tree, parent, presetText: '' , label });
 }
 
 function openStartTreeSheet(item) {
@@ -2674,6 +2862,12 @@ function openStartTreeSheet(item) {
 }
 
 /* ---------- 全局交互 ---------- */
+
+// 底栏正中「写一句」：从零写，无预填。
+const tabWrite = $('#tab-write');
+if (tabWrite) {
+  tabWrite.addEventListener('click', () => openWriteSheet({ mode: 'free' }));
+}
 
 globalQ.addEventListener('input', () => {
   clearTimeout(headerTimer);

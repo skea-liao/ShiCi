@@ -147,8 +147,8 @@ def test_web_reply_sheet_is_minimal(client):
     assert "可以只写想法，也可以再接一句诗" not in app  # 顶部长说明已移除
     assert "想到的诗句（选填" not in app          # 字段标签已移除
     assert "data-note" in app and "data-poem" in app and "data-submit" in app  # 功能钩子保留
-    # 接力弹层用 sheet-head + × 关闭，不再带「再想想」取消按钮
-    reply_fn = app.split("function openReplySheet")[1].split("function openStartTreeSheet")[0]
+    # 写作统一内核 openWriteSheet：sheet-head + × 关闭，不再带「再想想」取消按钮
+    reply_fn = app.split("function openWriteSheet")[1].split("function openReplySheet")[0]
     assert "sheet-head" in reply_fn and "data-close" in reply_fn
     assert "再想想" not in reply_fn
 
@@ -385,18 +385,22 @@ def test_web_poem_sheet_layout_matches_root_card(client):
 
 
 def test_web_my_path_home(client):
-    """我的诗路成就首页：登录后首屏、三块内容、飞轮点击闭环、朱砂一色。"""
+    """首页：引导去写的四层收敛——写一句引导 + 接着自己写 + 接着别人评 + 诗路副产品。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 成就首页渲染与分段
+    # 首页渲染与分段（发现已独立成 tab，首页只留 path/journal）
     assert "function renderMyPath(" in app
-    assert "['path', '我的诗路']" in app          # 分段栏第一项是成就首页
-    assert "const first = logged ? 'path' : 'discover'" in app  # 登录进成就、未登录进发现
+    assert "['path', '我的诗路']" in app          # 分段栏第一项是首页
+    assert "const first = logged ? 'path' : 'discover'" in app  # 登录进首页、未登录进发现
     assert "segment === 'path'" in app
-    # 三块内容都从 /me/overview 聚合
+    # 数据从 /me/overview 聚合
     assert "api('/me/overview')" in app
-    assert "我最近写的" in app and "我牵涉的诗词" in app and "我的意象版图" in app
-    # 成就条用真实数字
+    # 新的引导去写结构
+    assert "此刻，你想说什么？" in app and "data-write-prompt" in app  # 写一句引导
+    assert "接着自己写" in app and "接着别人评" in app              # ②③主展示
+    assert "loadHomePublic" in app                                  # 公共接力来源
+    assert "openWriteSheet({ mode: 'free' })" in app                # 引导直达从零写
+    # 成就条用真实数字（降为副产品）
     assert "function pathHero(" in app
     assert "<b>${nodes}</b>" in app and "<b>${trees}</b>" in app and "<b>${poems}</b>" in app
     # 飞轮闭环：最近写的→回树续写，诗词→诗笺，意象/作者→索引页
@@ -404,6 +408,7 @@ def test_web_my_path_home(client):
     assert "data-clue-kind" in app and "data-idx-kind" in app  # 索引 chip 复用全局委托
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
     assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
+    assert ".write-prompt{" in styles and ".mp-public{" in styles
     assert "color:var(--accent)" in styles
     assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles  # 成就数字随全站字号缩放
 
@@ -446,3 +451,42 @@ def test_assets_have_version_query(client):
     html = client.get("/app/").text
     assert re.search(r'app\.js\?v=\d+\.\d+\.\d+', html)
     assert re.search(r'styles\.css\?v=\d+\.\d+\.\d+', html)
+
+
+def test_web_write_first_refactor(client):
+    """v0.38.0 以写为核心重构：写一句居中 tab + 统一写作内核 + 挂诗机制 + 发现独立页。"""
+    html = client.get("/app/").text
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 底栏：5 tab，写一句居中凸起；顶栏搜索保持不动
+    assert 'data-tab="write"' in html and 'id="tab-write"' in html
+    assert 'data-tab="discover"' in html
+    assert html.index('data-tab="write"') > html.index('data-tab="library"')
+    assert html.index('data-tab="write"') < html.index('data-tab="discover"')
+    assert 'id="global-q"' in html  # 顶栏搜索未动
+    assert ".tab-write{" in styles and ".write-orb{" in styles
+
+    # 统一写作内核：四种模式
+    assert "function openWriteSheet(" in app
+    assert "mode === 'free'" in app and "mode === 'verse'" in app
+    assert "mode === 'reply'" in app
+    assert "openReplySheet" in app  # 兼容旧入口
+
+    # 挂诗机制：识别不到→联想推荐→自动匹配兜底；主诗作 anchor，其余作 verse_links
+    assert "'/verses/associate'" in app
+    assert "renderSuggest" in app and "data-suggest-idx" in app
+    assert "autoMatched" in app
+    assert "anchor_verse_id: primary ? primary.verse_id" in app
+    assert "const links = st.links.filter((x) => !primary || x.verse_id !== primary.verse_id)" in app
+
+    # 诗句涌现：看全文主按钮改为「用这句写」
+    assert "用这句写" in app
+    assert "openWriteSheet({ mode: 'verse', verse })" in app
+
+    # 发现独立页 + 路由
+    assert "function renderDiscoverPage(" in app
+    assert "path === '/discover'" in app
+
+    # 首页引导条与公共接力样式
+    assert ".write-prompt{" in styles and ".mp-public{" in styles

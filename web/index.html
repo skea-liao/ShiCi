@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
-  <link rel="stylesheet" href="./styles.css?v=0.37.2">
+  <link rel="stylesheet" href="./styles.css?v=0.38.0">
 </head>
 <body>
   <div class="app">
@@ -46,6 +46,14 @@
       <a class="tab" href="#/library" data-tab="library">
         <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"></path></svg></i><span>诗库</span>
       </a>
+      <!-- 正中凸起主入口：写一句（无预填，从零写） -->
+      <button class="tab tab-write" id="tab-write" type="button" data-tab="write" aria-label="写一句">
+        <i class="write-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5l3 3M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20z"></path></svg></i>
+        <span>写一句</span>
+      </button>
+      <a class="tab" href="#/discover" data-tab="discover">
+        <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"></path></svg></i><span>发现</span>
+      </a>
       <a class="tab" href="#/me" data-tab="me">
         <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"></path></svg></i><span>我的</span>
       </a>
@@ -53,6 +61,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.37.2"></script>
+  <script type="module" src="./app.js?v=0.38.0"></script>
 </body>
 </html>
