@@ -459,6 +459,7 @@ def get_verse(verse_id: str, conn=Depends(get_db)):
         "poem": {
             "poem_id": verse["poem_id"],
             "paragraphs": verse["paragraphs"],
+            "stanzas": verse.get("stanzas"),
         },
     }
 

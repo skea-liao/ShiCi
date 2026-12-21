@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
 from pathlib import Path
 
@@ -236,6 +237,74 @@ def remove_subscription(conn: sqlite3.Connection, user_id: str, kind: str, value
     return cur.rowcount > 0
 
 
+_CN_NUM = {
+    "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+    "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
+}
+_STANZA_NUM_RE = re.compile(r"([一二两三四五六七八九十]+)首$")
+_STANZA_QI_RE = re.compile(r"其([一二两三四五六七八九十]+)$")
+
+
+def _qi_order(title: str) -> int:
+    """从「…其二」标题取序号用于排序；取不到排末尾。"""
+    m = _STANZA_QI_RE.search(title or "")
+    return _CN_NUM.get(m.group(1), 999) if m else 999
+
+
+def _qi_label(title: str, fallback: int) -> str:
+    """取「其二」这类小标；取不到用「其+中文数字」兜底。"""
+    m = _STANZA_QI_RE.search(title or "")
+    if m and m.group(1) in _CN_NUM:
+        return "其" + m.group(1)
+    zh = {v: k for k, v in _CN_NUM.items() if k != "两"}
+    return "其" + zh.get(fallback, str(fallback))
+
+
+def group_stanzas(
+    conn: sqlite3.Connection, title: str, author: str, paragraphs: list[str]
+) -> list[dict] | None:
+    """把「合排组诗」拆成若干首，供前端在首与首之间空一行展示。
+
+    只信一种精确信号：同作者、同标题前缀的「其一/其二…」分首版按顺序拼接后
+    与合排版 paragraphs 逐句完全一致。此时用各分首版的真实句数当边界，
+    长短不等也能精确切分；切不出来一律返回 None（保持原样，绝不切坏）。
+
+    返回 [{"label": "其一", "paragraphs": [...]}, ...] 或 None。
+    """
+    if not isinstance(paragraphs, list) or len(paragraphs) < 2:
+        return None
+    m = _STANZA_NUM_RE.search(title or "")
+    if not m or _CN_NUM.get(m.group(1), 1) < 2:
+        return None
+    try:
+        rows = conn.execute(
+            "SELECT title, paragraphs FROM poem "
+            "WHERE author = ? AND title LIKE ? AND title LIKE '%其%' LIMIT 30",
+            (author, (title or "") + "%"),
+        ).fetchall()
+    except sqlite3.Error:
+        return None
+    parts: list[tuple[int, str, list[str]]] = []
+    for row in rows:
+        try:
+            para = json.loads(row["paragraphs"])
+        except (ValueError, TypeError):
+            continue
+        if isinstance(para, list) and para:
+            parts.append((_qi_order(row["title"]), row["title"], para))
+    if len(parts) < 2:
+        return None
+    parts.sort(key=lambda x: x[0])
+    # 拼接必须与合排版逐句一致，才认可这些边界
+    flat = [line for _, _, para in parts for line in para]
+    if flat != paragraphs:
+        return None
+    return [
+        {"label": _qi_label(t, i + 1), "paragraphs": para}
+        for i, (_, t, para) in enumerate(parts)
+    ]
+
+
 def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     """返回 verse 及所属 poem 的段落。"""
     row = conn.execute(
@@ -256,6 +325,7 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     prologue = split_title(row["title"])[1]
     if not prologue:
         prologue = prologue_for(db_path(), row["author"], paragraphs)
+    stanzas = group_stanzas(conn, row["title"], row["author"], paragraphs)
     return {
         "verse_id": row["verse_id"],
         "poem_id": row["poem_id"],
@@ -270,6 +340,7 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
         "kind": row["kind"] if "kind" in row.keys() else "",
         "genre": (row["genre"] if "genre" in row.keys() else "") or "",
         "paragraphs": paragraphs,
+        "stanzas": stanzas,
     }
 
 
@@ -291,6 +362,7 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
     prologue = split_title(row["title"])[1]
     if not prologue:
         prologue = prologue_for(db_path(), row["author"], paragraphs)
+    stanzas = group_stanzas(conn, row["title"], row["author"], paragraphs)
     return {
         "poem_id": row["id"],
         "dynasty": row["dynasty"],
@@ -299,6 +371,7 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
         "title": clean_title(row["title"]),
         "prologue": prologue,
         "paragraphs": paragraphs,
+        "stanzas": stanzas,
         "verses": [
             {
                 "verse_id": verse["id"],

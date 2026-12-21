@@ -24,6 +24,7 @@ def test_get_verse_detail(client):
     assert body["poem"] == {
         "poem_id": "p_test_jingyesi",
         "paragraphs": ["床前明月光，疑是地上霜。", "举头望明月，低头思故乡。"],
+        "stanzas": None,  # 非组诗不切分；字段为读取层新增
     }
     assert "match" not in body
 

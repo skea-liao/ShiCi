@@ -285,6 +285,25 @@ function clauseSpans(line) {
   return parts.map((part) => `<span class="clause">${part}</span>`).join('');
 }
 
+// 组诗（如「回乡偶书二首」）按首分段渲染：每首各自走 groupIntoLines 保持合句节奏，
+// 首与首之间插一个淡色「其一/其二」小标 + 空行。后端只在能用分首版逐句精确还原时才给 stanzas，
+// 拿不到就走单段逻辑，绝不会把诗切坏。focusLine 高亮仍在整诗范围内按 sameLine 判断。
+function stanzaLines(stanzas, focusLine) {
+  const groups = Array.isArray(stanzas) && stanzas.length > 1 ? stanzas : null;
+  if (!groups) return null;
+  return groups.map((st, idx) => {
+    const paras = Array.isArray(st && st.paragraphs) ? st.paragraphs : [];
+    const label = st && st.label ? disp(st.label) : '';
+    const head = label
+      ? `<div class="stanza-label">${label}</div>`
+      : '';
+    const gap = idx > 0 ? '<div class="stanza-gap"></div>' : '';
+    const lines = groupIntoLines(paras).map((line) =>
+      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
+    return gap + head + lines;
+  }).join('');
+}
+
 // 索引卡正文：所有诗句预览统一控制在一行内、且尽量接近一行，并保持原来的合句节奏。
 // 三条原则同时满足：①不超过一行 ②尽量接近一行 ③断在完整语义句边界，不留半句/逗号结尾。
 // 按 groupIntoLines 的「完整语义句」（。！？收尾）逐个累加净字数：加下一整句会超行就停在前一句，
@@ -877,10 +896,15 @@ function drawTree(tree, viewMode) {
     ? disp(poemTitle)
     : disp(quote);
 
+  const stanzasForTree = (rootVerse && rootVerse.poem && rootVerse.poem.stanzas)
+    || root.stanzas;
+  const stanzaHtml = stanzaLines(stanzasForTree, quote);
   const groupedLines = groupIntoLines(paragraphs);
-  const poemLines = groupedLines.length
-    ? groupedLines.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('')
-    : `<div class="l">诗库中暂未找到原文。</div>`;
+  const poemLines = stanzaHtml
+    ? stanzaHtml
+    : groupedLines.length
+      ? groupedLines.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('')
+      : `<div class="l">诗库中暂未找到原文。</div>`;
 
   // 词前小序：与弹层一致，放在署名与正文之间
   const prologue = ((rootVerse && rootVerse.prologue) || '').trim();
@@ -2182,8 +2206,10 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
   }
 
   const focusLine = focus || verse.content || '';
-  const lines = groupIntoLines(verse.paragraphs).map((line) =>
-    `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
+  const stanzas = verse.poem && verse.poem.stanzas;
+  const lines = stanzaLines(stanzas, focusLine)
+    || groupIntoLines(verse.paragraphs).map((line) =>
+      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
   const prologue = (verse.prologue || '').trim();
   const prologueHtml = prologue
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`

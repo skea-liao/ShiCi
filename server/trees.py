@@ -70,6 +70,7 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
             "author": root_verse["author"],
             "title": root_verse["title"],
             "paragraphs": root_verse["paragraphs"],
+            "stanzas": root_verse.get("stanzas"),
         }
 
     is_owner = viewer_id is not None and viewer_id == tree["owner_id"]

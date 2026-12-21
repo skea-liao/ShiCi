@@ -653,6 +653,13 @@ a.me-item:active{background:var(--accent-soft)}
 }
 /* 当前句：与树卡高亮完全一致——纯朱砂加粗，无底色竖线 */
 .poem-sheet-lines .l.hi{color:var(--accent);font-weight:600}
+/* 组诗分首：首与首之间空一行 + 淡色小标（其一/其二），树卡与弹层同款 */
+.stanza-gap{height:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.stanza-label{
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  line-height:1.7;color:var(--ink-3);letter-spacing:.3px;
+  text-align:left;margin-top:2px;
+}
 .poem-sheet-acts{display:flex;gap:9px;margin-top:14px}
 .poem-sheet-acts .btn{flex:1;margin-top:0}
 
