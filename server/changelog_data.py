@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.37.1",
+        "date": "2026-12-21",
+        "title": "搜索看全文也能分首 · 修复回乡偶书仍连排",
+        "changes": [
+            "修复：从搜索结果/诗句识别点「看全文」弹层时，组诗不再 8 句连排——此前只有 /verses/{id} 返回 stanzas，/verses/search 漏带",
+            "搜索接口 include=poem 现在与单句详情一致返回 stanzas，弹层统一按首分段展示",
+            "新增端到端测试覆盖搜索路径的组诗分首，性能与结果排序不变",
+        ],
+    },
+    {
         "version": "0.37.0",
         "date": "2026-12-21",
         "title": "组诗分首展示 · 二首不再连排",

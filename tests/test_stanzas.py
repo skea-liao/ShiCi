@@ -97,6 +97,44 @@ def test_verse_detail_exposes_stanzas(client, db_file):
     assert body["poem"]["stanzas"] is None
 
 
+def test_search_result_exposes_stanzas(client, db_file):
+    """搜索路径 include=poem 也带 stanzas——「看全文」弹层从搜索点开时能分段。
+
+    回归 v0.37.1：此前只有 /verses/{id} 带 stanzas，搜索结果漏带，
+    导致从搜索/识别点句子看《回乡偶书二首》仍是 8 句连排。
+    """
+    a = ["离别家乡岁月多，", "归来人事半消磨。", "惟有门前鉴湖水，", "春风不减旧时波。"]
+    b = ["少小离家老大回，", "乡音难改鬓毛衰。", "儿童相见不相识", "笑问客从何处来。"]
+    conn = sqlite3.connect(db_file)
+    rows = [
+        ("p_hx", "唐", "shi", "贺知章", "回乡偶书二首", json.dumps(a + b, ensure_ascii=False), "贺知章", "回乡偶书二首", 0.9),
+        ("p_hx1", "唐", "shi", "贺知章", "回乡偶书二首 其一", json.dumps(a, ensure_ascii=False), "贺知章", "回乡偶书二首 其一", 0.8),
+        ("p_hx2", "唐", "shi", "贺知章", "回乡偶书二首 其二", json.dumps(b, ensure_ascii=False), "贺知章", "回乡偶书二首 其二", 0.8),
+    ]
+    conn.executemany(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        rows,
+    )
+    conn.execute(
+        "INSERT INTO verse (id,poem_id,dynasty,kind,author,title,line_no,content,normalized,char_len,content_simple,normalized_simple,fame) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        ("v_hx", "p_hx", "唐", "shi", "贺知章", "回乡偶书二首", 0, b[0], "少小离家老大回", 7, b[0], "少小离家老大回", 0.9),
+    )
+    conn.commit()
+    conn.close()
+
+    body = client.post(
+        "/api/v1/verses/search",
+        json={"q": "少小离家老大回", "limit": 5, "include": "poem"},
+    ).json()
+    hit = next((it for it in body["items"] if (it.get("poem") or {}).get("stanzas")), None)
+    assert hit is not None, "搜索结果应有一条带 stanzas 的组诗"
+    st = hit["poem"]["stanzas"]
+    assert [s["label"] for s in st] == ["其一", "其二"]
+    assert [len(s["paragraphs"]) for s in st] == [4, 4]
+
+
 def test_web_has_stanza_renderer():
     """前端有分组渲染函数且弹层/树卡两处都接入。"""
     from pathlib import Path

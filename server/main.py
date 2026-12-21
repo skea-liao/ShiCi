@@ -43,6 +43,7 @@ from server.db import (
     fetch_user_by_phone,
     fetch_verse,
     get_db,
+    group_stanzas,
     init_schema,
     insert_account,
     list_subscriptions,
@@ -407,11 +408,22 @@ def _search_verses(q, limit, fuzzy, include):
             }
             if include == "poem":
                 poem = index.get_poem(result["poem_id"])
-                item["poem"] = (
-                    {"poem_id": poem["poem_id"], "paragraphs": poem["paragraphs"]}
-                    if poem
-                    else None
-                )
+                if poem:
+                    # 组诗分首：与 /verses/{id} 一致，搜索结果也带 stanzas，
+                    # 保证从「看全文」搜索路径点开的弹层同样能分段展示。
+                    stanzas = group_stanzas(
+                        index.conn,
+                        result.get("title", "") or poem.get("title", ""),
+                        result.get("author", "") or poem.get("author", ""),
+                        poem["paragraphs"],
+                    )
+                    item["poem"] = {
+                        "poem_id": poem["poem_id"],
+                        "paragraphs": poem["paragraphs"],
+                        "stanzas": stanzas,
+                    }
+                else:
+                    item["poem"] = None
             # 词前小序：按作者 + 首句补齐，供诗笺弹层展示
             pro = result.get("prologue", "")
             if not pro:
