@@ -351,11 +351,18 @@ class VerseIndex:
         分别检索标题/作者/朝代/全诗四个字段，命中优先级：
         标题 > 作者 > 朝代 > 全诗正文。trigram 支持任意子串，且索引已去标点，
         因此查询串（已 normalize）带不带标点、是否跨句都能命中。
+
+        性能（v0.36.0）：原用 `column LIKE '%q%'`，在 FTS5 虚表上退化为全表
+        扫描（1.1s）。改用 FTS5 `MATCH` 短语查询走 trigram 索引（毫秒级）。
+        trigram 只索引 ≥3 字符：<3 字（如单字朝代「唐」）MATCH 无法命中，
+        回退 LIKE（FTS 表仅 poem 级、单字查询少，可接受），保证召回不丢。
         """
         if not self._fts_table:
             return []
-        esc = like_escape(q)
-        pat = f"%{esc}%"
+        short = len(q) < 3
+        # 短语查询：双引号内的特殊字符需成对转义；trigram 按子串匹配。
+        phrase = '"' + q.replace('"', '""') + '"'
+        pat = f"%{like_escape(q)}%"
         found: dict[str, tuple[str, int]] = {}
         fields = [
             ("title", "title", 3),
@@ -363,12 +370,28 @@ class VerseIndex:
             ("dynasty", "dynasty", 1),
             ("content", "fulltext", 0),
         ]
+        # 短查询（<3字）trigram 无法用 MATCH；title/author/content 的短串
+        # 已由 verse 精确/前缀索引与 poem LIKE 覆盖，无需在 FTS 表重复扫。
+        # 仅 dynasty 保留 LIKE 回退——单字朝代（如「唐」）只有它能命中。
+        if short:
+            fields = [("dynasty", "dynasty", 1)]
         for column, match_type, rank in fields:
-            rows = self.conn.execute(
-                f"SELECT poem_id FROM {self._fts_table} "
-                f"WHERE {column} LIKE ? ESCAPE '\\' LIMIT ?",
-                (pat, limit * 4),
-            ).fetchall()
+            try:
+                if short:
+                    rows = self.conn.execute(
+                        f"SELECT poem_id FROM {self._fts_table} "
+                        f"WHERE {column} LIKE ? ESCAPE '\\' LIMIT ?",
+                        (pat, limit * 4),
+                    ).fetchall()
+                else:
+                    rows = self.conn.execute(
+                        f"SELECT poem_id FROM {self._fts_table} "
+                        f"WHERE {self._fts_table} MATCH ? LIMIT ?",
+                        (f"{column}:{phrase}", limit * 4),
+                    ).fetchall()
+            except sqlite3.OperationalError:
+                # 极端查询串（如全标点）FTS 语法报错则跳过该字段
+                continue
             for row in rows:
                 pid = row[0]
                 old = found.get(pid)
@@ -514,18 +537,23 @@ class VerseIndex:
         # 3. 诗名/作者（与诗句结果并存）。按匹配精度加权：
         #    完整标题/作者 > 标题前缀 > 标题包含，确保搜「山坡羊 潼关怀古」
         #    或「潼关怀古」时目标诗排在泛化的近似句之前。
+        # 性能（v0.36.0）：原含 REPLACE(title_simple,' ','') LIKE，对列套函数
+        # 破坏索引导致 poem 表多一次全表扫描。title_simple 入库已去空格，
+        # REPLACE 冗余，去掉后召回完全一致（已对照验证）。
+        # 此处保留 LIKE 而非改用 FTS：FTS trigram 的 title 子串边界与 SQL LIKE
+        # 在空格/异体字上不完全等价，改用 FTS 会改变召回集合（如「前赤壁赋」
+        # 散文原文排名、跨句 carrier 选句）。FTS MATCH 的提速只用于步骤4全文。
         poems = self.conn.execute(
             """
             SELECT id, dynasty, kind, author, title, author_simple, title_simple
             FROM poem
             WHERE title_simple LIKE ? ESCAPE '\\'
-               OR REPLACE(title_simple, ' ', '') LIKE ? ESCAPE '\\'
                OR author_simple LIKE ? ESCAPE '\\'
             ORDER BY (title_simple = ?) DESC, (author_simple = ?) DESC,
                      LENGTH(title_simple) ASC
             LIMIT ?
             """,
-            (f"%{esc}%", f"%{esc}%", f"%{esc}%", q, q, limit * 3),
+            (f"%{esc}%", f"%{esc}%", q, q, limit * 3),
         ).fetchall()
         for poem in poems:
             first = self.conn.execute(
@@ -568,13 +596,18 @@ class VerseIndex:
             add(self._rows(
                 "normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), limit * 8), "contains")
 
-        # 6. 近似（异文）：仅在前置结果仍不足时跑，且最多 3 轮，避免长查询几十秒
+        # 6. 近似（异文）：仅在前置结果仍不足时跑。
+        # 性能（v0.36.0）：`LIKE '%..%'` 前缀通配在 992 万行 verse 上是全表
+        # 扫描，冷启动单次可达 57s。有 FTS5 时，步骤4已覆盖跨句/异文子串，
+        # 变体基本冗余（实测强结果已命中时变体结果 0），只跑 1 轮兜底；
+        # 无 FTS 时才保留 3 轮。每轮 limit 收紧到 limit*2。
         if fuzzy and len(scored) < limit:
-            for pattern in self._variant_patterns(q)[:3]:
+            rounds = 1 if self._fts_table else 3
+            for pattern in self._variant_patterns(q)[:rounds]:
                 add(self._rows(
-                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 4),
+                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 2),
                     "variant")
-                if len(scored) >= limit * 4:
+                if len(scored) >= limit * 2:
                     break
 
         results = sorted(

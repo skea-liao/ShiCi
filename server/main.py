@@ -11,6 +11,7 @@ import json
 import os
 import re
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -212,12 +213,29 @@ class ClueExtractBody(BaseModel):
 # ---------- 系统 ----------
 
 
+@lru_cache(maxsize=4)
+def _db_counts(db: str) -> tuple[int, int]:
+    """诗/句总数是静态的，进程内只 COUNT 一次（v0.36.0）。
+
+    原来 health 每次请求都 `SELECT COUNT(*)` 扫 992 万行 verse（0.1s+），
+    移动端每次进「我的」页刷新「服务状态」都会触发。总数只在导入数据时变化，
+    进程重启后自然重算，故按 db 路径缓存即可。
+    """
+    import sqlite3
+    conn = sqlite3.connect(db)
+    try:
+        poems = conn.execute("SELECT COUNT(*) FROM poem").fetchone()[0]
+        verses = conn.execute("SELECT COUNT(*) FROM verse").fetchone()[0]
+        return poems, verses
+    finally:
+        conn.close()
+
+
 @app.get("/api/v1/health")
 def health(response: Response, conn=Depends(get_db)):
     # 版本/服务状态必须实时，禁止中间缓存（移动端浏览器会启发式缓存 GET）。
     response.headers["Cache-Control"] = "no-store, max-age=0"
-    poems = conn.execute("SELECT COUNT(*) FROM poem").fetchone()[0]
-    verses = conn.execute("SELECT COUNT(*) FROM verse").fetchone()[0]
+    poems, verses = _db_counts(str(db_path()))
     return {
         "status": "ok",
         "version": app_version(),

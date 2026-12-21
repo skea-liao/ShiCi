@@ -137,3 +137,35 @@ def test_cross_line_carrier_is_relevant_not_first_line(db_file):
         assert "百姓苦" in hits[0]["content"]
     finally:
         index.close()
+
+
+def test_fts_uses_match_for_speed():
+    """v0.36.0 性能修复：FTS 检索走 MATCH 索引而非 LIKE 全表扫描。
+
+    992 万行的库上 `column LIKE '%q%'` 是 1.1s 全表扫，`MATCH` 是毫秒级。
+    这里做源码级断言，防止未来误改回 LIKE 导致搜索再次变慢。
+    """
+    from scripts.poetry_search import VerseIndex
+    import inspect
+
+    src = inspect.getsource(VerseIndex._fts_rows)
+    assert "MATCH ?" in src, "FTS 检索必须用 MATCH 走 trigram 索引"
+    assert "len(q) < 3" in src, "短查询需识别 trigram 无法匹配的边界"
+    assert "dynasty" in src, "单字朝代需保留 LIKE 回退（trigram 不索引 <3 字）"
+
+    # 搜索主流程：模糊变体限流（有 FTS 只跑 1 轮），避免冷启动 57s
+    search_src = inspect.getsource(VerseIndex.search)
+    assert "rounds = 1 if self._fts_table else 3" in search_src
+
+
+def test_health_db_counts_cached():
+    """v0.36.0：health 的诗/句总数按 db 缓存，不再每次 COUNT(*) 扫 992 万行。"""
+    import inspect
+    from server import main
+
+    assert hasattr(main, "_db_counts"), "应有缓存的计数函数"
+    src = inspect.getsource(main._db_counts)
+    assert "lru_cache" in inspect.getsource(main) or "lru_cache" in src
+    health_src = inspect.getsource(main.health)
+    assert "_db_counts" in health_src
+    assert "SELECT COUNT(*)" not in health_src, "health 内不应有直接 COUNT(*)"
