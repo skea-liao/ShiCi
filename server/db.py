@@ -98,12 +98,21 @@ def db_path() -> Path:
 def connect() -> sqlite3.Connection:
     # FastAPI 的同步依赖与端点可能落在不同线程，连接按请求独享，
     # 因此关闭线程归属检查。
-    conn = sqlite3.connect(db_path(), check_same_thread=False)
+    # timeout=30 给写操作足够的等锁时间：93 万首库上检索/识别等读操作
+    # 会占共享锁较久，默认 5s 常常等不到排他锁而抛 database is locked
+    # （线上建树时曾报 500「服务端异常」）。真正的读写并发由 WAL 解决，
+    # 这里再兜一层等待，双保险。
+    conn = sqlite3.connect(db_path(), check_same_thread=False, timeout=30)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout=30000")
     return conn
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
+    # 启用 WAL：读不阻塞写、写不阻塞读。93 万首大库上检索/识别等查询
+    # 会长时间持有读锁，rollback journal 模式下建树/写节点的 commit
+    # 会与读锁冲突而抛 database is locked。WAL 是持久设置，一次生效。
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(node)")}
     if "client_token" not in columns:

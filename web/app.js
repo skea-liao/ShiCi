@@ -2416,7 +2416,6 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     explicit: mode === 'verse' && verseAnchor ? verseAnchor : null,
     token: makeToken(),
     busy: false,
-    results: [],
     links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
     detectSeq: 0,       // 识别请求序号，防竞态
     suggestSeq: 0,      // 联想推荐序号，防竞态
@@ -2432,17 +2431,11 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       <div class="detect-bar" data-detect-bar></div>
     </div>
     <div class="suggest-box" data-suggest hidden></div>
-    <div class="field">
-      <input type="text" data-poem maxlength="60" placeholder="搜诗句（选填）">
-      <div class="hits" data-hits hidden></div>
-      <div class="anchor-note" data-anchor-note></div>
-    </div>
+    <div class="anchor-note" data-anchor-note></div>
     <button class="btn" data-submit>${editNode ? '保存修改' : (mode === 'reply' ? '接到树上' : '写下')}</button>`);
 
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
-  const poemEl = $('[data-poem]', el);
-  const hitsEl = $('[data-hits]', el);
   const anchorNoteEl = $('[data-anchor-note]', el);
   const detectEl = $('[data-detect]', el);
   const detectPreviewEl = $('[data-detect-preview]', el);
@@ -2668,60 +2661,9 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     renderDetect();
   }
 
-  let searchTimer = 0;
-  poemEl.addEventListener('input', () => {
-    clearTimeout(searchTimer);
-    const q = poemEl.value.trim();
-    st.explicit = null;
-    renderAnchor();
-    if (!q) {
-      st.results = [];
-      hitsEl.hidden = true;
-      return;
-    }
-    searchTimer = setTimeout(() => searchVerses(q), 320);
-  });
-
-  async function searchVerses(q) {
-    try {
-      const data = await api('/verses/search', {
-        method: 'POST',
-        body: { q, limit: 6 },
-      });
-      st.results = data.items || [];
-      if (!st.results.length) {
-        hitsEl.hidden = true;
-        return;
-      }
-      hitsEl.hidden = false;
-      hitsEl.innerHTML = st.results.map((item, index) => `<div class="hit" data-verse-idx="${index}">
-        <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
-      </div>`).join('');
-    } catch {
-      hitsEl.hidden = true;
-    }
-  }
-
-  hitsEl.onclick = (event) => {
-    const hit = event.target.closest('[data-verse-idx]');
-    if (!hit) return;
-    const item = st.results[Number(hit.dataset.verseIdx)];
-    if (!item) return;
-    st.explicit = {
-      verse_id: item.verse_id,
-      content: item.content,
-      author: item.author,
-      title: item.title,
-    };
-    hitsEl.hidden = true;
-    poemEl.value = item.content;
-    renderAnchor();
-  };
-
   anchorNoteEl.onclick = (event) => {
     if (!event.target.closest('[data-reset]')) return;
     st.explicit = null;
-    poemEl.value = '';
     renderAnchor();
   };
 
