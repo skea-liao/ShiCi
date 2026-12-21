@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.37.2",
+        "date": "2026-12-21",
+        "title": "修复组诗分段不更新 · 静态资源破缓存",
+        "changes": [
+            "修复：部分手机/内置浏览器缓存了旧版 app.js，导致反复发布后《回乡偶书二首》等组诗仍 8 句连排、看不到其一/其二小标",
+            "静态前端资源（app.js/styles.css/index.html 等）统一加 Cache-Control: no-cache 强制重新校验，配合 etag 命中返回 304 不浪费流量",
+            "index.html 的 app.js/styles.css 引用加版本号参数作为破缓存双保险；新增缓存头与版本号测试",
+        ],
+    },
+    {
         "version": "0.37.1",
         "date": "2026-12-21",
         "title": "搜索看全文也能分首 · 修复回乡偶书仍连排",

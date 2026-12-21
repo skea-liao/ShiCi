@@ -430,3 +430,19 @@ def test_web_desktop_layout(client):
 def test_web_unknown_asset_returns_404(client):
     response = client.get("/app/not-a-real-file.js")
     assert response.status_code == 404
+
+
+def test_static_assets_disable_browser_cache(client):
+    """静态前端资源必须强制重新校验，避免移动端缓存旧版 JS/CSS（v0.37.2）。"""
+    for path in ("/app/", "/app/app.js", "/app/styles.css", "/app/index.html"):
+        resp = client.get(path)
+        assert resp.status_code == 200, path
+        cc = resp.headers.get("cache-control", "").lower()
+        assert "no-cache" in cc or "no-store" in cc, (path, cc)
+
+
+def test_assets_have_version_query(client):
+    """index.html 引用带版本号，作为破缓存双保险（v0.37.2）。"""
+    html = client.get("/app/").text
+    assert re.search(r'app\.js\?v=\d+\.\d+\.\d+', html)
+    assert re.search(r'styles\.css\?v=\d+\.\d+\.\d+', html)

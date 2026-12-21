@@ -100,6 +100,25 @@ if WEB_DIR.is_dir():
     app.mount("/app", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
 
 
+@app.middleware("http")
+async def no_cache_static(request, call_next):
+    """静态前端资源强制重新校验，避免移动端/内置浏览器启发式缓存旧版 JS/CSS。
+
+    曾导致用户长期看到旧版界面（如组诗分段、版本记录不更新）：app.js 无版本号、
+    响应又只有 etag/last-modified，浏览器在新鲜期内直接用缓存不再校验。
+    这里只对 /app/ 静态资源加 no-cache（配合 etag 命中返回 304，不浪费流量），
+    API 响应不受影响。
+    """
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/app/") or path == "/app":
+        # 只处理静态资源（js/css/html/manifest/json 图标配置），api 路径不走这里
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 @app.get("/", include_in_schema=False)
 def index():
     """页面原型入口：静态站点挂载在 /app/，根路径做重定向。"""
