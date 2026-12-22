@@ -943,3 +943,24 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:calc(15px * var(--font-scale) * var(--viewport-scale));
   display:flex;align-items:center;justify-content:center;
 }
+
+/* 进入应用时的新版本提醒弹层（v0.44.0） */
+.ver-sheet{padding:6px 4px 4px}
+.ver-badge{
+  display:inline-block;padding:3px 10px;border-radius:20px;
+  background:var(--accent-soft);color:var(--accent);font-weight:600;letter-spacing:1px;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+}
+.ver-head{
+  font-size:calc(24px * var(--font-scale) * var(--viewport-scale));
+  color:var(--accent);font-weight:700;margin-top:10px;letter-spacing:1px;
+}
+.ver-title{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);margin:4px 0 10px;font-weight:600}
+.ver-changes{list-style:none;padding:0;margin:2px 0 6px}
+.ver-changes li{
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);
+  line-height:1.55;padding-left:14px;position:relative;margin:5px 0;
+}
+.ver-changes li::before{content:"·";position:absolute;left:2px;color:var(--accent);font-weight:700}
+.ver-actions{display:flex;gap:9px;margin-top:14px}
+.ver-actions .btn{flex:1;margin-top:0}

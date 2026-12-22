@@ -1181,13 +1181,57 @@ function buildBranches(nodes, tree) {
   return renderLevel('root');
 }
 
-// 阅读态：按 verse_links 把正文里的诗句片段包成可点的朱砂色 span。
-function renderLinkedText(content, links) {
+// 去掉标点与空白，仅保留可比对的汉字（繁简归一后比较位置）。
+function foldedChars(value) {
+  const out = [];
+  for (const ch of String(value == null ? '' : value)) {
+    if (/[\s，。！？、；：,.!?;:"'“”‘’（）()《》（）]/.test(ch)) continue;
+    out.push(toSimple(ch));
+  }
+  return out;
+}
+
+// 历史数据兜底：主诗句虽未存进 verse_links，但只要正文里出现了这句，就补一个可点链接。
+// 例如「自有万语千言不可说」里的「万语千言」，anchor 是《行香子》「万语千言。」。
+function anchorLinkInText(content, anchor) {
+  if (!anchor || !anchor.verse_id || !anchor.content) return null;
   const text = String(content || '');
-  if (!Array.isArray(links) || !links.length) return esc(text);
+  const raw = String(text);
+  const folded = foldedChars(raw);
+  const needle = foldedChars(anchor.content).join('');
+  if (!needle) return null;
+  const at = folded.join('').indexOf(needle);
+  if (at < 0) return null;
+  // folded 去除了标点，需要一个从「归一字符下标」映射回「原文下标」的表。
+  const map = [];
+  let k = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (/[\s，。！？、；：,.!?;:"'“”‘’（）()《》（）]/.test(raw[i])) continue;
+    map.push(i);
+    k++;
+  }
+  const start = map[at];
+  const end = map[at + needle.length - 1] + 1;
+  if (start == null || !isFinite(end)) return null;
+  return { start, end, verse_id: anchor.verse_id, content: anchor.content };
+}
+
+// 阅读态：按 verse_links 把正文里的诗句片段包成可点的朱砂色 span。
+function renderLinkedText(content, links, anchor) {
+  const text = String(content || '');
+  let ordered = Array.isArray(links) ? [...links] : [];
+  // 正文已提到的主诗句若不在 links 里（老数据被过滤过），补一条，保证能点开看全诗。
+  if (anchor) {
+    const extra = anchorLinkInText(text, anchor);
+    if (extra) {
+      const covered = ordered.some((l) => extra.start >= (l.start || 0) && extra.end <= (l.end || 0));
+      if (!covered) ordered.push(extra);
+    }
+  }
+  if (!ordered.length) return esc(text);
   let html = '';
   let cursor = 0;
-  const ordered = [...links].sort((a, b) => (a.start || 0) - (b.start || 0));
+  ordered.sort((a, b) => (a.start || 0) - (b.start || 0));
   for (const link of ordered) {
     const s = Math.max(cursor, link.start || 0);
     const e = Math.min(text.length, link.end || 0);
@@ -1202,6 +1246,7 @@ function renderLinkedText(content, links) {
 
 function leafCard(node, tree) {
   const folded = Boolean(node.folded);
+  const anchor = node.anchor || {};
   const perms = node.permissions || {};
 
   // 接力回复一律不显示挂诗引用框：回复本就在某棵树的诗语境里，
@@ -1234,7 +1279,7 @@ function leafCard(node, tree) {
         <time>${fmtTime(node.created_at)}</time>
         ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
       </div>
-      ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links)}</div>` : ''}
+      ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links, anchor)}</div>` : ''}
       ${clueChips(node.clues)}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
@@ -2231,6 +2276,39 @@ async function checkForUpdate(myEpoch) {
   }
 }
 
+// 进入应用时：若已有新版本（且不是首次安装），弹一次对话框提醒。
+// 与「我的」页检查更新卡片共用 shici.seenVersion；「稍后」不改已读，下次进来仍提醒。
+let updatePrompted = false;
+async function promptNewVersionOnLaunch() {
+  if (updatePrompted) return;
+  updatePrompted = true;
+  const seen = localStorage.getItem('shici.seenVersion') || '';
+  if (!seen) return; // 首次安装：checkForUpdate 会记当前版本，不打扰
+  try {
+    const info = await api('/changelog', { token: '' });
+    const latest = info.latest_version || info.current_version;
+    if (!latest || seen === latest) return;
+    const rel = (info.releases || []).find((r) => r.version === latest) || {};
+    const changes = (rel.changes || []).slice(0, 3).map((c) => `<li>${disp(c)}</li>`).join('');
+    const { el, close } = openSheet(`<div class="ver-sheet">
+      <div class="ver-badge">发现新版本</div>
+      <div class="ver-head">v${esc(latest)}</div>
+      ${rel.title ? `<div class="ver-title">${esc(rel.title)}</div>` : ''}
+      ${changes ? `<ul class="ver-changes">${changes}</ul>` : ''}
+      <div class="ver-actions">
+        <button class="btn ghost" data-ver-later>稍后</button>
+        <button class="btn" data-ver-go>去看看</button>
+      </div>
+    </div>`);
+    $('[data-ver-later]', el).addEventListener('click', close);
+    $('[data-ver-go]', el).addEventListener('click', () => {
+      localStorage.setItem('shici.seenVersion', latest);
+      close();
+      navigate('/changelog');
+    });
+  } catch { /* 离线不打扰，静默跳过 */ }
+}
+
 async function fillHealth(myEpoch) {
   try {
     const health = await api('/health', { token: '' });
@@ -2905,8 +2983,8 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
           body: { content: note, verse_links: st.links },
         });
       } else {
-        // 主诗作 anchor（树根，完整呈现）；正文里识别到的其余诗句作 verse_links（简略高亮）。
-        const links = st.links.filter((x) => !primary || x.verse_id !== primary.verse_id);
+        // 主诗既作 anchor，也要留进 verse_links：正文里识别到的诗句（含主诗）都要能标红点开看全诗。
+        const links = st.links;
         await api(`/trees/${encodeURIComponent(targetTree.id)}/nodes`, {
           method: 'POST',
           body: {
@@ -3074,3 +3152,4 @@ initPWA();
 syncHeader();
 syncScript();
 route();
+promptNewVersionOnLaunch();

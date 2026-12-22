@@ -480,7 +480,8 @@ def test_web_write_first_refactor(client):
     assert "renderSuggest" in app and "data-suggest-idx" in app
     assert "autoMatched" in app
     assert "anchor_verse_id: primary ? primary.verse_id" in app
-    assert "const links = st.links.filter((x) => !primary || x.verse_id !== primary.verse_id)" in app
+    # v0.44.0 起主诗也保留进 verse_links，保证正文里提到的诗句能标红可点开。
+    assert "const links = st.links;" in app
 
     # 诗句涌现：看全文主按钮改为「用这句写」
     assert "用这句写" in app
@@ -593,13 +594,39 @@ def test_web_no_anchor_quote_in_replies_v0432(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # leafCard 里彻底移除引用块：无 showAnchor / quoteBlock / anchor 渲染。
+    # leafCard 里彻底移除引用块：无 showAnchor / quoteBlock 渲染。
     assert "showAnchor" not in app
     assert "quoteBlock" not in app
-    assert "const anchor = node.anchor" not in app
     assert "parentAnchorId" not in app
     # 接力卡片正文仍保留朱砂标红的关联诗句（可点开看全诗）。
-    assert "renderLinkedText(node.content, node.verse_links)" in app
+    assert "renderLinkedText(node.content, node.verse_links, anchor)" in app
     # 死样式一并清掉。
     assert ".cmt-quote" not in styles
     assert ".q-head" not in styles and ".q-line" not in styles
+
+
+def test_web_anchor_verse_highlight_and_update_prompt_v0440(client):
+    """v0.44.0 主诗句正文标红（含历史数据兜底）+ 进入应用新版本弹窗。"""
+    from pathlib import Path
+
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+
+    # 主诗句标红：写入保留主诗 link + 历史数据按 anchor 在正文定位补链。
+    assert "const links = st.links;" in app
+    assert "function anchorLinkInText(" in app
+    assert "function foldedChars(" in app
+    assert "renderLinkedText(node.content, node.verse_links, anchor)" in app
+    assert "data-verse-id" in app and 'class="vlink poem-look"' in app
+
+    # 进入应用新版本弹窗：拉取 changelog、对比 seenVersion、稍后/去看看两按钮。
+    assert "function promptNewVersionOnLaunch(" in app
+    assert "promptNewVersionOnLaunch();" in app
+    assert "shici.seenVersion" in app
+    assert "data-ver-later" in app and "data-ver-go" in app
+    assert ".ver-sheet{" in styles and ".ver-badge{" in styles
+
+    # 资源版本号与 VERSION 一致
+    html = client.get("/app/index.html").text
+    assert f"app.js?v={version}" in html and f"styles.css?v={version}" in html
