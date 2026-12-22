@@ -586,3 +586,15 @@ def test_web_reply_pop_overlay_v043(client):
     # 资源版本号与 VERSION 一致
     assert f"app.js?v={version}" in html
     assert f"styles.css?v={version}" in html
+
+
+def test_web_no_duplicate_anchor_quote_v0431(client):
+    """v0.43.1 接力回复正文已标红关联诗句时，不再重复显示主诗引用块。"""
+    app = client.get("/app/app.js").text
+
+    # 正文有 verse_links（标红可点开看全诗）时隐藏引用块；纯引用/无标红时保留。
+    assert "const hasLinkedVerse = Array.isArray(node.verse_links)" in app
+    assert "Boolean(anchor.content) && (isRef || !hasLinkedVerse)" in app
+    # 旧的「anchor 与父节点不同就显示」逻辑已移除，避免正文标红 + 引用块重复。
+    assert "parentAnchorId" not in app
+    assert "anchor.verse_id !== " not in app

@@ -1173,7 +1173,7 @@ function buildBranches(nodes, tree) {
     const html = list.map((node) => {
       if (seen.has(node.id)) return '';
       seen.add(node.id);
-      return `<div class="leaf-wrap">${leafCard(node, tree, parentId)}${renderLevel(node.id)}</div>`;
+      return `<div class="leaf-wrap">${leafCard(node, tree)}${renderLevel(node.id)}</div>`;
     }).join('');
     return html ? `<div class="branch">${html}</div>` : '';
   };
@@ -1200,18 +1200,16 @@ function renderLinkedText(content, links) {
   return html;
 }
 
-function leafCard(node, tree, parentId) {
+function leafCard(node, tree) {
   const folded = Boolean(node.folded);
   const anchor = node.anchor || {};
   const perms = node.permissions || {};
   const isRef = node.type === 'reference';
 
-  let parentAnchorId = tree.root && tree.root.verse_id;
-  if (parentId && parentId !== 'root') {
-    const parent = (tree.nodes || []).find((item) => item.id === parentId);
-    if (parent && parent.anchor) parentAnchorId = parent.anchor.verse_id;
-  }
-  const showAnchor = Boolean(anchor.content) && (isRef || anchor.verse_id !== parentAnchorId);
+  // 正文已把关联诗句朱砂标红（点开即全诗）时，不再重复显示主诗引用块；
+  // 纯引用节点、或正文没有标红诗句（仅靠自动匹配挂诗）时保留，避免丢失挂诗线索。
+  const hasLinkedVerse = Array.isArray(node.verse_links) && node.verse_links.length > 0;
+  const showAnchor = Boolean(anchor.content) && (isRef || !hasLinkedVerse);
 
   // 操作收进「···」浮层，主内容区不再常驻按钮；data-act 钩子不变。
   const menu = [];
