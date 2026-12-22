@@ -518,7 +518,7 @@ def test_web_page_architecture_v041(client):
     assert ".vc-write{" in styles
 
     # 发现页承接「接着别人评」：公共树为主展示、带接着评提示
-    assert "接着别人评" in app and "公共接力树" in app
+    assert "接着别人评" in app and "全部公共树" in app
     assert "接着评 ›" in app
     assert "function renderDiscoverPage(" in app
 
@@ -630,3 +630,14 @@ def test_web_anchor_verse_highlight_and_update_prompt_v0440(client):
     # 资源版本号与 VERSION 一致
     html = client.get("/app/index.html").text
     assert f"app.js?v={version}" in html and f"styles.css?v={version}" in html
+
+
+def test_web_public_trees_all_v0450(client):
+    """v0.45.0 发现页直接列出全部公共树，不再依赖主题榜单与 6 条截断。"""
+    app = client.get("/app/app.js").text
+    assert "api('/public/trees?limit=100')" in app
+    assert "loadPublicTrees(myEpoch);" in app
+    assert "全部公共树" in app
+    assert "rankItems.slice(0, 3)" not in app
+    assert "trees.slice(0, 6)" not in app
+    assert "renderDemoPublicTrees" not in app

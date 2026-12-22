@@ -62,7 +62,7 @@ from server.themes import (
     theme_detail,
     theme_page,
 )
-from server.trees import build_nodes, serialize_tree
+from server.trees import build_nodes, public_stats, serialize_tree
 
 VERSION_FILE = Path(__file__).resolve().parent.parent / "VERSION"
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -1188,6 +1188,43 @@ def list_my_trees(
         "items": [serialize_tree(conn, tree, user["id"]) for tree in page],
         "next_cursor": next_cursor,
     }
+
+
+@app.get("/api/v1/public/trees")
+def list_public_trees(
+    limit: int = Query(default=100, ge=1, le=100),
+    conn=Depends(get_db),
+):
+    """发现页：列出全部公共树，按最近活跃降序（匿名可用）。"""
+    rows = conn.execute(
+        "SELECT * FROM tree WHERE visibility = 'public'"
+    ).fetchall()
+    items = []
+    for tree in rows:
+        stats = public_stats(conn, tree)
+        verse = fetch_verse(conn, tree["root_verse_id"])
+        owner = fetch_user(conn, tree["owner_id"])
+        items.append(
+            {
+                "tree_id": tree["id"],
+                "owner": {
+                    "id": tree["owner_id"],
+                    "nickname": owner["nickname"] if owner else "匿名",
+                },
+                "root": {
+                    "verse_id": tree["root_verse_id"],
+                    "author": verse["author"] if verse else "",
+                    "title": verse["title"] if verse else "",
+                    "content": verse["content"] if verse else "",
+                },
+                "public_nodes": stats["public_nodes"],
+                "participants": stats["participants"],
+                "last_active_at": stats["last_active_at"],
+                "created_at": tree["created_at"],
+            }
+        )
+    items.sort(key=lambda x: (x["last_active_at"] or "", x["tree_id"]), reverse=True)
+    return {"items": items[:limit], "total": len(items)}
 
 
 # ---------- 主题 / 日榜 ----------

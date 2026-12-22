@@ -75,18 +75,12 @@ let libraryResults = [];
 let homeSegment = null; // 'discover' | 'journal'；灵感页内分段，null 表示按登录态自动决定
 
 // 发现页预置示例数据：榜单/公共树尚未结算时用来自填充，避免空页体验。
-// 卡片的 href 指向诗库（#/library），点击即进入检索起树流程，不产生失效的详情链接。
+// 榜单暂不可用时的示例主题；卡片 href 指向诗库（#/library），不产生失效的详情链接。
 const DEMO_HOME = {
   rank: [
     { rank: 1, theme: { id: 'demo-yue', name: '月下怀人' }, tags: ['月', '思乡'], participants: 12, score: 9.2 },
     { rank: 2, theme: { id: 'demo-bie', name: '折柳送别' }, tags: ['柳', '离别'], participants: 8, score: 6.8 },
     { rank: 3, theme: { id: 'demo-shan', name: '山水闲居' }, tags: ['山', '田园'], participants: 5, score: 4.6 },
-  ],
-  trees: [
-    { content: '床前明月光，疑是地上霜。', title: '静夜思', author: '李白', public_nodes: 7, themeName: '月下怀人' },
-    { content: '举杯邀明月，对影成三人。', title: '月下独酌', author: '李白', public_nodes: 4, themeName: '月下怀人' },
-    { content: '劝君更尽一杯酒，西出阳关无故人。', title: '送元二使安西', author: '王维', public_nodes: 3, themeName: '折柳送别' },
-    { content: '空山新雨后，天气晚来秋。', title: '山居秋暝', author: '王维', public_nodes: 2, themeName: '山水闲居' },
   ],
 };
 
@@ -882,11 +876,13 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="sec-title"><span>接着别人评</span><em>公共接力树</em></div>
+    <div class="sec-title"><span>接着别人评</span><em>全部公共树</em></div>
     <div id="public-list">${loading('读取公共树…')}</div>
     <div class="sec-title"><span>今日热门脉络</span></div>
     <div id="theme-list">${loading('读取榜单…')}</div>`;
 
+  // 公共树列表与主题榜单相互独立：即使榜单未结算/为空，也要显示所有公共树。
+  loadPublicTrees(myEpoch);
   try {
     const [rank, themes] = await Promise.all([
       api('/rank/daily?limit=20'),
@@ -901,18 +897,15 @@ async function renderDiscover(myEpoch) {
 
     if (!rank.items || rank.items.length === 0) {
       list.innerHTML = demoThemeRows();
-      renderDemoPublicTrees();
       return;
     }
     list.innerHTML = rank.items
       .map((item, index) => themeRow(item, tagsById.get(item.theme.id) || [], index))
       .join('');
-    loadPublicTrees(rank.items || [], myEpoch);
   } catch {
     if (epoch !== myEpoch) return;
     // 榜单暂不可用也用示例内容兜底，避免首页空白
     $('#theme-list').innerHTML = demoThemeRows();
-    renderDemoPublicTrees();
   }
 }
 
@@ -924,16 +917,6 @@ function demoThemeRows() {
         <small>${esc(item.tags.slice(0, 3).join(' · '))} · ${fmtNumber(item.participants)} 人参与</small>
       </div>
       <div class="heat">热度 ${Number(item.score || 0).toFixed(1)}</div>
-    </a>`).join('');
-}
-
-function renderDemoPublicTrees() {
-  const box = $('#public-list');
-  if (!box) return;
-  box.innerHTML = DEMO_HOME.trees.map((tree) => `<a class="node" href="#/library">
-      <div class="seed">${disp(tree.content)}</div>
-      <div class="cnt">${disp(tree.title)} · ${disp(tree.author)}｜${fmtNumber(tree.public_nodes)} 条接力</div>
-      <div class="prev">来自主题「${esc(tree.themeName)}」 · <span class="mp-continue">接着评 ›</span></div>
     </a>`).join('');
 }
 
@@ -951,45 +934,26 @@ function themeRow(item, tags, index) {
   </a>`;
 }
 
-async function loadPublicTrees(rankItems, myEpoch) {
+async function loadPublicTrees(myEpoch) {
   const box = $('#public-list');
   if (!box) return;
 
-  if (!rankItems.length) {
-    box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始，种下第一棵。', cta: '去诗库起树', href: '#/library' });
-    return;
-  }
-
   try {
-    const details = await Promise.all(
-      rankItems.slice(0, 3).map((item) =>
-        api(`/themes/${encodeURIComponent(item.theme.id)}`).catch(() => null)),
-    );
+    const data = await api('/public/trees?limit=100');
     if (epoch !== myEpoch) return;
-
-    const seen = new Set();
-    const trees = [];
-    for (const detail of details) {
-      if (!detail) continue;
-      for (const tree of detail.trees || []) {
-        if (seen.has(tree.tree_id)) continue;
-        seen.add(tree.tree_id);
-        trees.push({ ...tree, themeName: detail.name });
-      }
-    }
-    trees.sort((a, b) => String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-
+    const trees = (data && data.items) || [];
     if (!trees.length) {
-      box.innerHTML = emptyState({ title: '公共树还在发芽', text: '去诗库起第一棵。', cta: '去诗库起树', href: '#/library' });
+      box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始，种下第一棵。', cta: '去诗库起树', href: '#/library' });
       return;
     }
 
-    box.innerHTML = trees.slice(0, 6).map((tree) => {
+    box.innerHTML = trees.map((tree) => {
       const root = tree.root || {};
+      const owner = tree.owner && tree.owner.nickname ? `${disp(tree.owner.nickname)} 起树 · ` : '';
       return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
         <div class="seed poem-look" title="查看全诗" data-verse-q="${esc(root.content || root.title || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || root.title || '未题')}</div>
         <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
-        <div class="prev">来自主题「${esc(tree.themeName || '')}」 · <span class="mp-continue">接着评 ›</span></div>
+        <div class="prev">${owner}${fmtNumber(tree.participants || 1)} 人参与 · <span class="mp-continue">接着评 ›</span></div>
       </a>`;
     }).join('');
   } catch {

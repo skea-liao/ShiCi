@@ -274,6 +274,7 @@
 | 8 | GET | `/api/v1/trees/{tree_id}` | 树页（含可见祖先链） |
 | 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
 | 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
+| 10a | GET | `/api/v1/public/trees` | 发现：全部公共树（按最近活跃降序，匿名可用） |
 | 10b | GET | `/api/v1/me/overview` | 我的诗路：一次聚合成就数/最近写的/牵涉诗词/意象版图 |
 | 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
 | 11b | PATCH | `/api/v1/nodes/{node_id}` | 作者编辑自己的接力（正文 + 诗句关联） |
@@ -897,6 +898,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.45.0`：发现页显示全部公共树（后端+前端）——修复发现页只显示 2 棵树：原 `loadPublicTrees` 绕道 `/rank/daily` 前 3 个主题的 `/themes/{id}` 并截断 `trees.slice(0,6)`，未进主题榜单的公共树全部不可见；新增 `GET /api/v1/public/trees?limit` 直接查 `visibility='public'` 的全部树、按 `public_stats.last_active_at` 降序（匿名可用、排除私密树），返回 `tree_id/owner/root/public_nodes/participants/last_active_at/created_at`；前端发现页直连该接口渲染全部公共树，与主题榜单解耦，卡片显示树主与参与人数。全套 182 例测试通过（新增后端 1 例、web 1 例）。
 - `0.44.0`：主诗句标红 · 新版本进应用提醒（纯前端，接口零改动）——修复接力回复里主诗对应诗句不标红：写入时不再把 primary 从 `verse_links` 过滤掉（`const links = st.links`），正文提到的诗句（含主诗）都可点开看全诗；历史数据兜底 `anchorLinkInText()`：老回复虽只存 `anchor_verse_id`、`verse_links` 为空，只要正文出现该句（`foldedChars` 去标点+繁简归一后定位）就补一个可点 `.vlink`，例如「自有万语千言不可说」里的「万语千言」指向沈瀛《行香子》。新增 `promptNewVersionOnLaunch()`：进入应用时若 `latest_version !== shici.seenVersion` 弹对话框显示版本号+更新要点，「去看看」跳 `/changelog` 并标记已读、「稍后」保留未读下次再提醒，首次安装（无 seenVersion）不打扰，离线静默跳过。与「我的」页检查更新卡片共用已读标记。全套 180 例测试通过（新增 web 1 例）。
 - `0.43.2`：接力回复彻底去挂诗框（纯前端，接口零改动）——按用户规则，树页所有接力回复节点一律不显示挂诗引用块（`.cmt-quote`）：回复本就挂在某棵树的诗语境里，正文提到的诗句已朱砂标红可点开看全诗，无需再单列一个框；不论主诗是否天然挂树、诗句是否已在正文出现、是否自动匹配挂诗都不显示，树根诗卡不受影响。`leafCard` 彻底移除 `anchor`/`showAnchor`/`quoteBlock` 渲染，CSS 清掉 `.cmt-quote`/`.q-head`/`.q-line` 死样式。全套 179 例测试通过。
 - `0.43.1`：接力回复去重 · 隐藏重复引用块（纯前端，接口零改动）——此前树页接力回复正文下方会对「主诗与父节点不同」的节点额外渲染一个 `.cmt-quote` 引用框（诗名·作者 + 一句诗），与正文里已朱砂标红、点开即全诗的关联诗句重复，显得多出一截。改为：正文已标红关联诗句（有 `verse_links`）时不再显示主诗引用块；纯引用节点（`type=reference`）、或正文无标红诗句仅靠自动匹配挂诗的回复仍保留引用块，避免丢失挂诗线索。清理 `leafCard` 不再使用的 `parentId` 参数。全套 179 例测试通过（新增 web 1 例）。

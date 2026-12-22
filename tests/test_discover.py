@@ -69,3 +69,29 @@ def test_associate_imagery(client):
 def test_associate_no_hit_is_empty(client):
     body = client.post("/api/v1/verses/associate", json={"text": "今天天气不错"}).json()
     assert body["items"] == []
+
+
+def test_public_trees_lists_all_public_hides_private(client):
+    """v0.45.0 发现页公共树列表：全部 public 树、按最近活跃降序、排除私密树。"""
+    from tests.helpers import create_tree, post_node
+
+    owner, headers = login(client, "种树人")
+    t1 = create_tree(client, headers, visibility="public")
+    t2 = create_tree(client, headers, visibility="public")
+    t3 = create_tree(client, headers, visibility="private")
+    post_node(client, headers, t2["id"], type="note", content="第二条更活跃")
+
+    r = client.get("/api/v1/public/trees")
+    assert r.status_code == 200
+    body = r.json()
+    ids = [item["tree_id"] for item in body["items"]]
+    assert body["total"] == 2
+    assert ids == [t2["id"], t1["id"]]
+    assert t3["id"] not in ids
+    item = body["items"][0]
+    assert {
+        "tree_id", "owner", "root", "public_nodes", "participants", "last_active_at"
+    } <= item.keys()
+    assert item["owner"]["nickname"] == "种树人"
+    assert item["root"]["content"]
+    assert item["public_nodes"] >= 1
