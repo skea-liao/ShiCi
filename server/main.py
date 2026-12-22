@@ -233,22 +233,59 @@ class ClueExtractBody(BaseModel):
 # ---------- 系统 ----------
 
 
+def _count_cache_path(db: str) -> Path:
+    """计数缓存与库同目录、按库名派生，测试临时库天然隔离。"""
+    return Path(f"{db}.counts.json")
+
+
+def _read_count_cache(db: str) -> tuple[int, int] | None:
+    """读磁盘缓存；库文件大小变化（重新导入数据）则失效。"""
+    try:
+        size = os.path.getsize(db)
+        raw = json.loads(_count_cache_path(db).read_text(encoding="utf-8"))
+        if raw.get("size") == size and isinstance(raw.get("poems"), int) and isinstance(raw.get("verses"), int):
+            return raw["poems"], raw["verses"]
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def _write_count_cache(db: str, poems: int, verses: int) -> None:
+    """原子写缓存，避免半截 JSON 被读到。"""
+    try:
+        size = os.path.getsize(db)
+        path = _count_cache_path(db)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(
+            json.dumps({"size": size, "poems": poems, "verses": verses}),
+            encoding="utf-8",
+        )
+        tmp.replace(path)
+    except OSError:
+        pass  # 只读目录/无写权限时静默降级，下次仍走 COUNT
+
+
 @lru_cache(maxsize=4)
 def _db_counts(db: str) -> tuple[int, int]:
-    """诗/句总数是静态的，进程内只 COUNT 一次（v0.36.0）。
+    """诗/句总数：进程内缓存 + 磁盘缓存，冷启动不再全表 COUNT（v0.40.0）。
 
-    原来 health 每次请求都 `SELECT COUNT(*)` 扫 992 万行 verse（0.1s+），
-    移动端每次进「我的」页刷新「服务状态」都会触发。总数只在导入数据时变化，
-    进程重启后自然重算，故按 db 路径缓存即可。
+    v0.36.0 只用进程内 lru_cache，进程重启后第一次 health 仍要扫 992 万行
+    verse（隔夜冷启动实测 51s），线上首次访问因此超时。诗/句总数只在导入
+    数据时变化，故把结果落盘复用：冷启动只读一个小 JSON（毫秒级），库文件
+    大小变化即失效重算。进程内 lru_cache 保留，稳态零磁盘 IO。
     """
+    cached = _read_count_cache(db)
+    if cached is not None:
+        return cached
     import sqlite3
     conn = sqlite3.connect(db)
     try:
         poems = conn.execute("SELECT COUNT(*) FROM poem").fetchone()[0]
         verses = conn.execute("SELECT COUNT(*) FROM verse").fetchone()[0]
-        return poems, verses
     finally:
         conn.close()
+    _write_count_cache(db, poems, verses)
+    return poems, verses
 
 
 @app.get("/api/v1/health")

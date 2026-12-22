@@ -169,3 +169,48 @@ def test_health_db_counts_cached():
     health_src = inspect.getsource(main.health)
     assert "_db_counts" in health_src
     assert "SELECT COUNT(*)" not in health_src, "health 内不应有直接 COUNT(*)"
+
+
+def test_health_counts_disk_cache_survives_restart(db_file, monkeypatch):
+    """v0.40.0：冷启动（清进程内 lru_cache）后从磁盘缓存读计数，不再全表 COUNT。"""
+    import sqlite3
+    from server import main
+
+    path = str(db_file)
+    # 先真实算一次，落盘
+    main._db_counts.cache_clear()
+    counts = main._db_counts(path)
+    assert counts == (1, 2)
+    cache_file = main._count_cache_path(path)
+    assert cache_file.exists(), "计数应落盘"
+
+    # 模拟全新进程：清 lru_cache，并让 sqlite3.connect 一调用就失败；
+    # 若仍走 COUNT 则会抛错，命中磁盘缓存则应直接返回。
+    main._db_counts.cache_clear()
+
+    def boom(*a, **k):
+        raise AssertionError("命中磁盘缓存时不应连接数据库做 COUNT(*)")
+
+    monkeypatch.setattr(sqlite3, "connect", boom)
+    assert main._db_counts(path) == counts
+
+
+def test_health_counts_disk_cache_invalidated_on_size_change(db_file, monkeypatch):
+    """v0.40.0：库文件大小变化（重新导入数据）后缓存失效并重新 COUNT。"""
+    import sqlite3
+    from server import main
+
+    path = str(db_file)
+    main._db_counts.cache_clear()
+    assert main._db_counts(path) == (1, 2)
+    cache_file = main._count_cache_path(path)
+    raw = __import__("json").loads(cache_file.read_text(encoding="utf-8"))
+    assert raw["size"] == __import__("os").path.getsize(path)
+
+    # 篡改缓存里的 size，模拟库已变化
+    raw["size"] += 1
+    cache_file.write_text(__import__("json").dumps(raw), encoding="utf-8")
+    main._db_counts.cache_clear()
+
+    # 失效后必须重新 COUNT（这里 sqlite3.connect 恢复真实实现）
+    assert main._db_counts(path) == (1, 2)
