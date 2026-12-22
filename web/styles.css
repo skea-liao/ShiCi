@@ -357,18 +357,6 @@ input,textarea{font:inherit;color:inherit}
 .cmt-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cmt-head time{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-left:auto;white-space:nowrap;flex-shrink:0}
 .cmt-text{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.5;margin-top:2px;color:var(--ink);word-break:break-word}
-.cmt-quote{
-  margin-top:5px;background:var(--paper);border:1px solid var(--line);
-  border-left:2px solid var(--accent);
-  border-radius:6px;padding:5px 9px;cursor:pointer;
-}
-.cmt-quote:active{background:var(--accent-soft)}
-.q-head{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;line-height:1.45}
-.q-line{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);line-height:1.5;margin-top:1px}
-/* 引用块整块可点开全诗，去掉「看全文」文字后用一个淡淡的角标暗示 */
-.cmt-quote::after{
-  content:"↗";float:right;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);opacity:.5;margin-left:6px;
-}
 .cmt-hidden{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:4px}
 /* 更多操作：默认只露一个很轻的「···」，点开才出浮层，不占主内容 */
 .cmt-more{

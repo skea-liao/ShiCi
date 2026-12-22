@@ -111,7 +111,7 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert 'class="qt poem-look"' not in app      # 标题区不再重复大字引用句
     assert "cmt-avatar" in app            # 评论头像
     assert "cmt-body" in app              # 评论正文容器
-    assert "cmt-quote" in app             # 引诗引用块（整块可点看全文）
+    assert "cmt-quote" not in app          # 接力回复不再显示挂诗引用块（正文标红即可看全诗）
     assert "cmt-more" in app              # 「···」更多操作入口
     assert "cmt-menu" in app              # 收起的操作浮层
     assert "看全文 ↗" not in app           # 去掉冗余的看全文文字提示
@@ -120,7 +120,7 @@ def test_web_tree_poem_title_and_comment_style(client):
     assert ".poem-title" in styles
     assert ".root-card .qt" not in styles  # 已清理大字引用句死样式
     assert ".cmt-avatar" in styles
-    assert ".cmt-quote" in styles
+    assert ".cmt-quote" not in styles
     assert ".cmt-menu" in styles
     assert ".cmt-more" in styles
 
@@ -588,13 +588,18 @@ def test_web_reply_pop_overlay_v043(client):
     assert f"styles.css?v={version}" in html
 
 
-def test_web_no_duplicate_anchor_quote_v0431(client):
-    """v0.43.1 接力回复正文已标红关联诗句时，不再重复显示主诗引用块。"""
+def test_web_no_anchor_quote_in_replies_v0432(client):
+    """v0.43.2 接力回复一律不显示挂诗引用块（天然挂诗/正文标红/自动匹配都不显示）。"""
     app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
 
-    # 正文有 verse_links（标红可点开看全诗）时隐藏引用块；纯引用/无标红时保留。
-    assert "const hasLinkedVerse = Array.isArray(node.verse_links)" in app
-    assert "Boolean(anchor.content) && (isRef || !hasLinkedVerse)" in app
-    # 旧的「anchor 与父节点不同就显示」逻辑已移除，避免正文标红 + 引用块重复。
+    # leafCard 里彻底移除引用块：无 showAnchor / quoteBlock / anchor 渲染。
+    assert "showAnchor" not in app
+    assert "quoteBlock" not in app
+    assert "const anchor = node.anchor" not in app
     assert "parentAnchorId" not in app
-    assert "anchor.verse_id !== " not in app
+    # 接力卡片正文仍保留朱砂标红的关联诗句（可点开看全诗）。
+    assert "renderLinkedText(node.content, node.verse_links)" in app
+    # 死样式一并清掉。
+    assert ".cmt-quote" not in styles
+    assert ".q-head" not in styles and ".q-line" not in styles

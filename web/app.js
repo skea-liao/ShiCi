@@ -1202,15 +1202,10 @@ function renderLinkedText(content, links) {
 
 function leafCard(node, tree) {
   const folded = Boolean(node.folded);
-  const anchor = node.anchor || {};
   const perms = node.permissions || {};
-  const isRef = node.type === 'reference';
 
-  // 正文已把关联诗句朱砂标红（点开即全诗）时，不再重复显示主诗引用块；
-  // 纯引用节点、或正文没有标红诗句（仅靠自动匹配挂诗）时保留，避免丢失挂诗线索。
-  const hasLinkedVerse = Array.isArray(node.verse_links) && node.verse_links.length > 0;
-  const showAnchor = Boolean(anchor.content) && (isRef || !hasLinkedVerse);
-
+  // 接力回复一律不显示挂诗引用框：回复本就在某棵树的诗语境里，
+  // 正文里提到的诗句也已朱砂标红可点开看全诗，再挂一个框属重复。
   // 操作收进「···」浮层，主内容区不再常驻按钮；data-act 钩子不变。
   const menu = [];
   if (perms.can_edit) {
@@ -1230,13 +1225,6 @@ function leafCard(node, tree) {
   const hasMenu = menu.length > 0;
 
   const name = esc(node.author ? node.author.nickname : '匿名');
-  // 引诗引用块整块可点开全诗（全局 poem-look 委托），不再显示「看全文」文字提示。
-  const quoteBlock = showAnchor
-    ? `<div class="cmt-quote poem-look" title="查看全诗" data-verse-id="${esc(anchor.verse_id || '')}" data-focus="${esc(anchor.content || '')}">
-        <div class="q-head">${disp(anchor.title || '')}${anchor.author ? ` · ${disp(anchor.author)}` : ''}</div>
-        <div class="q-line">「${disp(anchor.content)}」</div>
-       </div>`
-    : '';
 
   return `<article class="cmt${folded ? ' folded' : ''}" data-node="${esc(node.id)}">
     <div class="cmt-avatar">${esc(initials(node.author ? node.author.nickname : '匿'))}</div>
@@ -1248,7 +1236,6 @@ function leafCard(node, tree) {
       </div>
       ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links)}</div>` : ''}
       ${clueChips(node.clues)}
-      ${quoteBlock}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
     </div>
