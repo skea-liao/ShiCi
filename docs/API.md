@@ -280,6 +280,9 @@
 | 12 | DELETE | `/api/v1/nodes/{node_id}` | 作者删除自己的节点 |
 | 13 | POST | `/api/v1/nodes/{node_id}/hide` | 树主折叠他人节点 |
 | 14 | POST | `/api/v1/nodes/{node_id}/unhide` | 树主展开 |
+| 14b | GET | `/api/v1/notifications` | 消息列表（含未读数，需登录） |
+| 14c | GET | `/api/v1/notifications/unread-count` | 未读消息数（需登录） |
+| 14d | POST | `/api/v1/notifications/read` | 标记消息已读（需登录） |
 | 15 | GET | `/api/v1/themes` | 某日主题列表 |
 | 16 | GET | `/api/v1/themes/{theme_id}` | 主题详情（含参与树） |
 | 17 | GET | `/api/v1/rank/daily` | 日榜 |
@@ -661,6 +664,44 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
 - `recent` 按时间倒序，带所属树根诗名，供「点此续写」；`poems` 按最近互动倒序、带段落供一行化卡片。
 - `imagery` 只从「我写的接力正文」用线索提取聚合（朝代/作者/意象），计数降序。
 
+### 5.3b 消息提醒
+
+别人在你的树上接力、或回复了你的某条接续时生成通知，用于顶栏铃铛与首页提醒。均需登录。
+
+#### GET `/api/v1/notifications`
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `limit` | 30 | 列表条数（1–100） |
+
+```json
+{
+  "items": [
+    {
+      "id": "ntf_...",
+      "kind": "node_reply",
+      "actor": { "id": "usr_...", "nickname": "访客" },
+      "tree_id": "tre_...", "node_id": "nod_...", "view": "public",
+      "content": "访客的回复正文", "root_title": "静夜思", "root_line": "床前明月光，",
+      "is_read": false, "created_at": "..."
+    }
+  ],
+  "unread_count": 1
+}
+```
+
+- `kind`：`tree_reply`（别人在你的树上接力，收件人为树主，`view=owner`）/ `node_reply`（别人回复你的节点，收件人为该节点作者，`view=public`）。树主本人即被回复者时只生成 `node_reply`；自己回自己不生成。
+- 同一收件人 + 同一节点只保留一条通知（`UNIQUE(recipient_id,node_id)`）。
+- `view` 供前端跳转时选用对应视图，`focus=node_id` 定位高亮；点开后应调用标记已读。
+
+#### GET `/api/v1/notifications/unread-count`
+
+返回 `{ "count": <未读数> }`。
+
+#### POST `/api/v1/notifications/read`
+
+请求二选一：`{ "ids": ["ntf_..."] }` 标记指定通知，或 `{ "all": true }` 全部已读。返回 `{ "ok": true, "unread_count": <剩余未读数> }`。只能标记自己的通知。
+
 ### 5.4 接力
 
 #### POST `/api/v1/trees/{tree_id}/nodes`
@@ -856,6 +897,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.42.0`：加强用户联系 · 通知系统 + 可见性单按钮——新增 `notification` 表（收件人/触发人/树/节点/视图/类型/内容/已读/时间，`UNIQUE(recipient_id,node_id)` 去重）；`create_node` 成功后给树主记 `tree_reply`（owner 视图定位）、给被回复节点作者记 `node_reply`（public 视图定位），树主本人即被回复者时只留 `node_reply`，自己回自己不生成，幂等分支不重复记。新增 3 个需登录接口：`GET /notifications`（列表 + `unread_count`，条目含触发人昵称/内容/根诗名）、`GET /notifications/unread-count`（`{"count"}`）、`POST /notifications/read`（`{"ids":[...]}` 或 `{"all":true}`，返回剩余未读）。前端顶栏铃铛 + 未读红点、首页提醒条、点消息跳 `#/tree/{id}?view=..&focus={node}` 定位高亮并标记已读；可见性弹层双按钮改单按钮切换。默认可见性仍为 public。全套 177 例测试通过（新增通知 6 例 + web 1 例）。
 - `0.41.0`：页面关系收敛（纯前端，数据层零改动）——5 个入口归为 3 个功能域：首页收敛为「我」域（写引导 + 可点数字 + 接着自己写 + 我的意象，删重复的牵涉诗词列表，公共接力移到发现）；顶部三个数字可点（接力→手账最近活跃、起树→手账最新创建、诗词→诗库「我遇到的诗」），手账支持 URL `sort` 参数初始化；诗库新增 `?scope=mine` 视图（读 `/me/overview` 的 poems，顶栏一搜切回检索、清空回 mine），「用这句写」提为卡片主动作；发现页明确承载「接着别人评」（公共接力树升为主展示、加接着评入口，主题脉络降为辅助）。底栏 5 tab 与顶栏搜索不变，全套 170 例测试通过。
 - `0.40.0`：health 冷启动提速 · 计数落盘缓存——此前 health 的诗/句总数只有进程内 `lru_cache`，进程重启（隔夜冷启动）后首次请求仍要 `SELECT COUNT(*)` 扫 992 万行 verse，实测耗时 51s 甚至超时。本版在 `lru_cache` 之上加磁盘缓存：计数结果写库同目录 `<db>.counts.json`（原子写，含库大小/诗数/句数），冷启动只读小 JSON（毫秒级），以库文件大小做指纹，重新导入数据后自动失效重算；进程内缓存保留使稳态零磁盘 IO，无写权限时静默降级回 COUNT。缓存按 db 路径派生、测试临时库天然隔离。API 响应结构无变化，全套 169 例测试通过（新增冷启动命中/库变化失效 2 例）。
 - `0.39.0`：修复写下时报服务端异常 · 写作弹层精简——根因是 93 万首大库上检索/识别等读查询长时间持有共享锁，SQLite 默认 rollback journal（delete）模式下建树/写节点 `conn.commit()` 拿不到排他锁抛 `database is locked`，被全局异常处理器转成 500「服务端异常」（本地日志多次复现于 `POST /trees`）。修复：`connect()` 设 `timeout=30` + `PRAGMA busy_timeout=30000` 加长等锁，`init_schema()` 启动时 `PRAGMA journal_mode=WAL` 一次生效使读写互不阻塞（持久设置，不改任何诗句数据，切换后 checkpoint 保证主库完整）。前端写作弹层移除「搜诗句（选填）」手动搜索框及对应 `poemEl`/`hitsEl`/`searchVerses` 逻辑，挂诗仍由停笔识别 / 联想推荐 / 自动匹配 / 手动关联完成。API 端点无新增无变更；全套 167 例过，端到端与 5 读 5 写并发压测 0 错误。

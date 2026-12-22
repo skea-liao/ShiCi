@@ -538,8 +538,20 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .vis-row:last-child{border-bottom:none}
 .vis-name{flex:1;min-width:0;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.vis-toggle{display:flex;gap:2px;background:var(--paper);border-radius:16px;padding:2px;flex-shrink:0}
-.vis-toggle .chip-btn{padding:4px 10px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+/* 单个可见性开关：显示当前态，点击切换。绿色圆点=公开，灰点=私密。 */
+.vis-switch{
+  display:inline-flex;align-items:center;gap:6px;flex-shrink:0;
+  padding:5px 12px;border-radius:16px;border:1px solid var(--line);
+  background:var(--paper);font-family:inherit;cursor:pointer;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink);
+  -webkit-tap-highlight-color:transparent;
+}
+.vis-switch:disabled{opacity:.55;cursor:default}
+.vis-switch:not(:disabled):active{transform:scale(.96)}
+.vis-switch-dot{width:8px;height:8px;border-radius:50%;background:var(--ok, #5a9f6a);flex-shrink:0}
+.vis-switch.private .vis-switch-dot{background:var(--ink-3)}
+.vis-switch.private{color:var(--ink-3)}
+.vis-switch-text{min-width:2em;text-align:center}
 .me-account b{display:block;font-size:calc(16px * var(--font-scale) * var(--viewport-scale));color:var(--ink)}
 
 /* ── 空态 / 载入 ── */
@@ -842,3 +854,59 @@ a.me-item:active{background:var(--accent-soft)}
 @media(prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;transition-duration:.01ms !important}
 }
+
+/* ── 消息提醒（v0.42.0）── */
+.notif-bell{
+  position:relative;flex-shrink:0;width:30px;height:30px;color:var(--accent);
+  background:var(--accent-soft);border-radius:50%;border:0;padding:0;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.notif-bell svg{width:17px;height:17px}
+.notif-bell:active{transform:scale(.94)}
+.notif-dot{
+  position:absolute;top:-3px;right:-4px;min-width:16px;height:16px;line-height:16px;
+  padding:0 4px;border-radius:9px;background:var(--accent);color:#fff;
+  font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:700;text-align:center;box-shadow:0 0 0 2px var(--paper);
+}
+.notif-list{padding:2px 0}
+.notif-item{
+  display:flex;align-items:flex-start;gap:9px;width:100%;text-align:left;
+  padding:11px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;
+  font-family:inherit;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent;
+}
+.notif-item:last-child{border-bottom:none}
+.notif-item:active{background:var(--accent-soft)}
+.notif-item.unread{background:linear-gradient(90deg,var(--accent-soft),transparent 60%)}
+.notif-avatar{
+  width:30px;height:30px;flex-shrink:0;border-radius:50%;
+  background:var(--accent-soft);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+}
+.notif-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.notif-line{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink);line-height:1.4}
+.notif-line b{color:var(--accent);font-weight:600}
+.notif-quote{
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);
+  line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.notif-ctx{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.notif-body time{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.notif-new{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0;margin-top:8px}
+/* 跳通知定位后短暂高亮目标节点 */
+.cmt.notif-focus{animation:notifPulse 2.4s ease-out;border-radius:8px}
+@keyframes notifPulse{
+  0%,60%{background:var(--accent-soft);box-shadow:0 0 0 3px var(--accent-soft)}
+  100%{background:transparent;box-shadow:none}
+}
+/* 首页写引导下的消息提醒条 */
+#home-notif{
+  display:flex;align-items:center;gap:7px;margin-top:9px;padding:9px 12px;
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+#home-notif:active{background:var(--accent-soft)}
+.hn-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.hn-go{margin-left:auto;color:var(--accent);white-space:nowrap;flex-shrink:0}

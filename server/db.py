@@ -88,6 +88,22 @@ CREATE TABLE IF NOT EXISTS subscription (
     PRIMARY KEY (user_id, kind, value)
 );
 CREATE INDEX IF NOT EXISTS idx_subscription_user ON subscription(user_id, kind);
+
+-- 通知：别人接力/回复时提醒树主与被回复者，供顶栏铃铛与首页提示使用。
+CREATE TABLE IF NOT EXISTS notification (
+    id            TEXT PRIMARY KEY,
+    recipient_id  TEXT NOT NULL,
+    actor_id      TEXT NOT NULL,
+    tree_id       TEXT NOT NULL,
+    node_id       TEXT NOT NULL,
+    view          TEXT NOT NULL DEFAULT 'public',
+    kind          TEXT NOT NULL DEFAULT 'reply',
+    content       TEXT NOT NULL DEFAULT '',
+    is_read       INTEGER NOT NULL DEFAULT 0,
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notif_recipient ON notification(recipient_id, is_read, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_recipient_node ON notification(recipient_id, node_id);
 """
 
 

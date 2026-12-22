@@ -425,6 +425,105 @@ function syncHeader() {
   userChip.href = '#/me';
 }
 
+/* ---------- 消息提醒（铃铛） ---------- */
+// 别人在自己的树上接力、或回复了自己的节点，会生成通知。
+// 铃铛红点显示未读数；点开通知列表；点条目跳到对应树并定位高亮节点，同时标记已读。
+let notifUnread = 0;
+
+function refreshNotifBadge() {
+  const bell = $('#notif-bell');
+  const dot = $('#notif-dot');
+  if (!bell) return;
+  // 未登录隐藏铃铛。
+  if (!session.token) {
+    bell.hidden = true;
+    return;
+  }
+  bell.hidden = false;
+  api('/notifications/unread-count')
+    .then((data) => {
+      notifUnread = Number(data.count || 0);
+      if (!dot) return;
+      dot.hidden = notifUnread <= 0;
+      dot.textContent = notifUnread > 99 ? '99+' : String(notifUnread);
+      bell.setAttribute('aria-label', notifUnread ? `消息提醒，${notifUnread} 条未读` : '消息提醒');
+    })
+    .catch(() => { /* 离线不影响主流程 */ });
+}
+
+function notifText(item) {
+  const who = esc(item.actor && item.actor.nickname ? item.actor.nickname : '诗友');
+  if (item.kind === 'node_reply') return `<b>${who}</b> 回复了你的接续`;
+  if (item.kind === 'tree_reply') return `<b>${who}</b> 在你的树上接力`;
+  return `<b>${who}</b> 提到了你`;
+}
+
+async function openNotificationSheet() {
+  const { el } = openSheet(`<div class="sheet-head"><b>消息提醒</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="notif-list">${loading('读取消息…')}</div>`);
+  const list = $('.notif-list', el);
+  try {
+    const data = await api('/notifications');
+    const items = data.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">还没有消息。别人接力你的树、回复你时，会出现在这里。</div>';
+      return;
+    }
+    list.innerHTML = items.map((item) => `
+      <button class="notif-item${item.is_read ? '' : ' unread'}" data-notif-id="${esc(item.id)}"
+              data-tree="${esc(item.tree_id)}" data-node-id="${esc(item.node_id)}"
+              data-view="${esc(item.view || 'public')}">
+        <span class="notif-avatar">${esc(initials(item.actor && item.actor.nickname ? item.actor.nickname : '友'))}</span>
+        <span class="notif-body">
+          <span class="notif-line">${notifText(item)}</span>
+          <span class="notif-quote">「${disp(item.content || '')}」</span>
+          ${item.root_title ? `<span class="notif-ctx">《${disp(item.root_title)}》</span>` : ''}
+          <time>${fmtTime(item.created_at)}</time>
+        </span>
+        ${item.is_read ? '' : '<span class="notif-new"></span>'}
+      </button>`).join('');
+
+    list.onclick = async (event) => {
+      const btn = event.target.closest('[data-notif-id]');
+      if (!btn) return;
+      const notifId = btn.dataset.notifId;
+      const treeId = btn.dataset.tree;
+      const nodeId = btn.dataset.nodeId;
+      const view = btn.dataset.view === 'owner' ? 'owner' : 'public';
+      // 标记已读（失败也不阻断跳转）。
+      api('/notifications/read', { method: 'POST', body: { ids: [notifId] } })
+        .then(() => refreshNotifBadge())
+        .catch(() => {});
+      btn.classList.remove('unread');
+      const mark = $('.notif-new', btn);
+      if (mark) mark.remove();
+      el.querySelector('[data-close]')?.click();
+      navigate(`/tree/${encodeURIComponent(treeId)}?view=${view}&focus=${encodeURIComponent(nodeId)}`);
+    };
+  } catch (error) {
+    if (list) list.innerHTML = errorView(error.message);
+  }
+}
+
+function bindNotificationBell() {
+  const bell = $('#notif-bell');
+  if (!bell) return;
+  bell.addEventListener('click', openNotificationSheet);
+}
+
+// 树页渲染后：若 URL 带 focus 节点，滚动定位并短暂高亮，方便接着回。
+function focusNodeFromUrl() {
+  const focus = parseHash().query.get('focus');
+  if (!focus) return;
+  requestAnimationFrame(() => {
+    const target = viewEl.querySelector(`[data-node="${CSS.escape(focus)}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('notif-focus');
+    setTimeout(() => target.classList.remove('notif-focus'), 2600);
+  });
+}
+
 function syncScript() {
   const chip = $('#script-chip');
   if (!chip) return;
@@ -487,6 +586,7 @@ async function route(options = {}) {
   viewEl.onclick = null;
   setActiveTab(path);
   syncHeader();
+  refreshNotifBadge();
 
   try {
     if (path === '/' || path === '') {
@@ -609,6 +709,8 @@ async function renderMyPath(myEpoch) {
         <span class="wp-go">写一句 ›</span>
       </button>
 
+      <div id="home-notif" data-home-notif hidden></div>
+
       ${(stats.nodes || stats.trees) ? pathHero(stats, session.user && session.user.nickname) : ''}
 
       <div class="mp-sec mp-primary">
@@ -624,6 +726,11 @@ async function renderMyPath(myEpoch) {
     </div>`;
 
     body.onclick = (event) => {
+      // 消息提醒条 → 打开通知列表
+      if (event.target.closest('[data-home-notif]')) {
+        openNotificationSheet();
+        return;
+      }
       // 顶部「写一句」引导 → 从零写
       if (event.target.closest('[data-write-prompt]')) {
         openWriteSheet({ mode: 'free' });
@@ -646,6 +753,18 @@ async function renderMyPath(myEpoch) {
         navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=${view}`);
       }
     };
+
+    // 消息提醒条：有未读时在写引导下方显示一条，点开通知列表。
+    const notifBox = $('#home-notif', body);
+    api('/notifications?limit=1')
+      .then((data) => {
+        if (epoch !== myEpoch || !notifBox || !data.unread_count) return;
+        const item = (data.items || [])[0];
+        if (!item) return;
+        notifBox.hidden = false;
+        notifBox.innerHTML = `<span class="hn-dot"></span><span>${notifText(item)}</span><span class="hn-go">查看 ›</span>`;
+      })
+      .catch(() => {});
   } catch (error) {
     if (epoch === myEpoch) body.innerHTML = `<div class="mypath">${errorView(error.message)}</div>`;
   }
@@ -903,6 +1022,7 @@ async function renderTree(treeId, query, myEpoch) {
   tree.__rootVerse = rootVerse;
   activeTree = tree;
   drawTree(tree, viewMode);
+  focusNodeFromUrl();
 }
 
 function drawTree(tree, viewMode) {
@@ -1879,12 +1999,13 @@ async function openVisibilitySheet(myEpoch) {
       const title = root.title || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '未题';
       const can = Boolean(tree.permissions && tree.permissions.can_set_visibility);
       const isPrivate = tree.visibility === 'private';
+      // 单个状态按钮：显示当前可见性，点击即切换到另一种。
       return `<div class="vis-row" data-vis-tree="${esc(tree.id)}">
         <div class="vis-name">${disp(title)}</div>
-        <div class="vis-toggle" data-vis-wrap="${esc(tree.id)}">
-          <button class="chip-btn ${isPrivate ? '' : 'on'}" data-vis-val="public" ${can ? '' : 'disabled'}>公开</button>
-          <button class="chip-btn ${isPrivate ? 'on' : ''}" data-vis-val="private" ${can ? '' : 'disabled'}>私密</button>
-        </div>
+        <button class="vis-switch ${isPrivate ? 'private' : 'public'}" data-vis-toggle="${esc(tree.id)}"
+                ${can ? '' : 'disabled'} aria-label="点击切换公开或私密">
+          <span class="vis-switch-dot"></span><span class="vis-switch-text">${isPrivate ? '私密' : '公开'}</span>
+        </button>
       </div>`;
     }).join('');
   } catch (error) {
@@ -1892,17 +2013,25 @@ async function openVisibilitySheet(myEpoch) {
   }
 
   list.onclick = async (event) => {
-    const wrap = event.target.closest('[data-vis-wrap]');
-    const btn = event.target.closest('[data-vis-val]');
-    if (!wrap || !btn || btn.disabled) return;
-    const target = btn.dataset.visVal;
+    const btn = event.target.closest('[data-vis-toggle]');
+    if (!btn || btn.disabled) return;
+    const treeId = btn.dataset.visToggle;
+    const isPrivate = btn.classList.contains('private');
+    const target = isPrivate ? 'public' : 'private';
+    // 乐观切换，失败回滚。
+    btn.classList.toggle('private', !isPrivate);
+    btn.classList.toggle('public', isPrivate);
+    $('.vis-switch-text', btn).textContent = target === 'private' ? '私密' : '公开';
     try {
-      await api(`/trees/${encodeURIComponent(wrap.dataset.visWrap)}`, {
+      await api(`/trees/${encodeURIComponent(treeId)}`, {
         method: 'PATCH', body: { visibility: target },
       });
-      $$('[data-vis-val]', wrap).forEach((b) => b.classList.toggle('on', b === btn));
-      toast(target === 'private' ? '已转为私密' : '已转为公开');
+      toast(target === 'private' ? '已转为私密，仅你可见' : '已转为公开，大家可接力');
     } catch (error) {
+      // 回滚
+      btn.classList.toggle('private', isPrivate);
+      btn.classList.toggle('public', !isPrivate);
+      $('.vis-switch-text', btn).textContent = isPrivate ? '私密' : '公开';
       toast(error.message);
     }
   };
@@ -2900,6 +3029,7 @@ document.addEventListener('click', (event) => {
 
 window.addEventListener('hashchange', () => route());
 $('#script-chip').addEventListener('click', toggleScript);
+bindNotificationBell();
 initPWA();
 syncHeader();
 syncScript();

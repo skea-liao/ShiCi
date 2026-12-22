@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
-  <link rel="stylesheet" href="./styles.css?v=0.41.0">
+  <link rel="stylesheet" href="./styles.css?v=0.42.0">
 </head>
 <body>
   <div class="app">
@@ -26,6 +26,7 @@
           <h1>诗词互联</h1>
         </div>
         <div class="header-actions">
+          <button class="notif-bell" id="notif-bell" type="button" aria-label="消息提醒" title="消息提醒" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span class="notif-dot" id="notif-dot" hidden></span></button>
           <button class="script-chip" id="script-chip" type="button" title="切换简体/繁体">简</button>
           <a class="user-chip" id="user-chip" href="#/me" aria-label="账号" title="账号"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"></path></svg></a>
         </div>
@@ -61,6 +62,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.41.0"></script>
+  <script type="module" src="./app.js?v=0.42.0"></script>
 </body>
 </html>

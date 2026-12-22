@@ -520,3 +520,34 @@ def test_web_page_architecture_v041(client):
     assert "接着别人评" in app and "公共接力树" in app
     assert "接着评 ›" in app
     assert "function renderDiscoverPage(" in app
+
+
+def test_web_notifications_and_visibility_v042(client):
+    """v0.42.0 加强用户联系：可见性单按钮 + 铃铛通知 + 跳通知定位 + 首页提示。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    html = client.get("/app/index.html").text
+
+    # 顶铃铛 + 红点
+    assert "id=\"notif-bell\"" in html and "id=\"notif-dot\"" in html
+    assert "function refreshNotifBadge(" in app
+    assert "bindNotificationBell()" in app
+    assert ".notif-bell{" in styles and ".notif-dot{" in styles
+
+    # 通知列表：两类文案、点条目跳树定位 + 标记已读
+    assert "function openNotificationSheet(" in app
+    assert "在你的树上接力" in app and "回复了你的接续" in app
+    assert "api('/notifications/read'" in app
+    assert "focus=" in app and "navigate(`/tree/" in app
+    assert "function focusNodeFromUrl(" in app
+    assert "notif-focus" in app and ".cmt.notif-focus" in styles
+
+    # 首页消息提醒条
+    assert "id=\"home-notif\"" in app and "data-home-notif" in app
+    assert "api('/notifications?limit=1')" in app
+
+    # 可见性弹层从两按钮改为单按钮切换（乐观切换 + 失败回滚）
+    assert "data-vis-toggle=" in app and "vis-switch" in app
+    assert "classList.toggle('private', !isPrivate)" in app
+    assert "已转为私密，仅你可见" in app
+    assert ".vis-switch{" in styles

@@ -40,6 +40,7 @@ from server.db import (
     connect,
     db_path,
     fetch_poem,
+    fetch_user,
     fetch_user_by_phone,
     fetch_verse,
     get_db,
@@ -798,6 +799,35 @@ def sanitize_verse_links(conn, links: list[dict], content: str) -> list[dict]:
     return clean[:30]
 
 
+def notify_for_node(conn, tree, parent, node_id, actor, content, timestamp):
+    """新节点落地后，给树主与被回复者各生成一条通知（同一人同一节点只一条）。
+
+    - 直接回复某节点：该节点作者收到 node_reply（优先）。
+    - 在树上接力但非回复某节点：树主收到 tree_reply。
+    - 树主本人若也是被回复者，以 node_reply 为准，避免重复。
+    - 自己回复自己、自己给自己接力都不生成通知。
+    """
+    recipients: dict[str, str] = {}
+    if parent is not None and parent["author_id"] != actor["id"]:
+        recipients[parent["author_id"]] = "node_reply"
+    if tree["owner_id"] != actor["id"] and tree["owner_id"] not in recipients:
+        recipients[tree["owner_id"]] = "tree_reply"
+    for recipient_id, kind in recipients.items():
+        view = "owner" if recipient_id == tree["owner_id"] else "public"
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO notification
+                (id, recipient_id, actor_id, tree_id, node_id, view, kind,
+                 content, is_read, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+            """,
+            (
+                new_id("ntf_"), recipient_id, actor["id"], tree["id"], node_id,
+                view, kind, content[:120], timestamp,
+            ),
+        )
+
+
 @app.post("/api/v1/trees/{tree_id}/nodes")
 def create_node(
     tree_id: str,
@@ -881,6 +911,8 @@ def create_node(
             timestamp,
         ),
     )
+    # 通知：给树主（接力）与被回复节点作者（回复）各记一条，幂等分支已提前返回。
+    notify_for_node(conn, tree, parent, node_id, user, content, timestamp)
     conn.execute("UPDATE tree SET updated_at = ? WHERE id = ?", (timestamp, tree_id))
     conn.commit()
     tree = tree_or_404(conn, tree_id)
@@ -1012,6 +1044,99 @@ def update_tree(
     conn.commit()
     tree = tree_or_404(conn, tree_id)
     return serialize_tree(conn, tree, user["id"])
+
+
+# ---------- 通知 ----------
+
+
+def notification_item(conn, row) -> dict:
+    actor = fetch_user(conn, row["actor_id"]) or {"id": row["actor_id"], "nickname": "诗友"}
+    # 取树的根诗句/诗名，供列表展示「在《诗名》树上接力」。
+    tree = conn.execute("SELECT * FROM tree WHERE id = ?", (row["tree_id"],)).fetchone()
+    root_title = ""
+    root_line = ""
+    if tree is not None:
+        verse = fetch_verse(conn, tree["root_verse_id"])
+        if verse is not None:
+            root_title = verse["title"] or ""
+            root_line = verse["content"] or ""
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "actor": {"id": actor["id"], "nickname": actor["nickname"]},
+        "tree_id": row["tree_id"],
+        "node_id": row["node_id"],
+        "view": row["view"],
+        "content": row["content"],
+        "root_title": root_title,
+        "root_line": root_line,
+        "is_read": bool(row["is_read"]),
+        "created_at": row["created_at"],
+    }
+
+
+@app.get("/api/v1/notifications")
+def list_notifications(
+    limit: int = Query(default=30, ge=1, le=100),
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    rows = conn.execute(
+        "SELECT * FROM notification WHERE recipient_id = ? "
+        "ORDER BY created_at DESC LIMIT ?",
+        (user["id"], min(limit, 100)),
+    ).fetchall()
+    unread = conn.execute(
+        "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND is_read = 0",
+        (user["id"],),
+    ).fetchone()[0]
+    return {
+        "items": [notification_item(conn, row) for row in rows],
+        "unread_count": unread,
+    }
+
+
+@app.get("/api/v1/notifications/unread-count")
+def unread_count(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    count = conn.execute(
+        "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND is_read = 0",
+        (user["id"],),
+    ).fetchone()[0]
+    return {"count": count}
+
+
+class NotificationReadBody(BaseModel):
+    ids: list[str] | None = None
+    all: bool = False
+
+
+@app.post("/api/v1/notifications/read")
+def mark_notifications_read(
+    body: NotificationReadBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    if body.all:
+        conn.execute(
+            "UPDATE notification SET is_read = 1 WHERE recipient_id = ?",
+            (user["id"],),
+        )
+    elif body.ids:
+        placeholders = ",".join("?" for _ in body.ids)
+        conn.execute(
+            f"UPDATE notification SET is_read = 1 "
+            f"WHERE recipient_id = ? AND id IN ({placeholders})",
+            [user["id"], *body.ids],
+        )
+    conn.commit()
+    count = conn.execute(
+        "SELECT COUNT(*) FROM notification WHERE recipient_id = ? AND is_read = 0",
+        (user["id"],),
+    ).fetchone()[0]
+    return {"ok": True, "unread_count": count}
 
 
 # ---------- 手账 ----------
