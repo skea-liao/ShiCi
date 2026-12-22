@@ -544,10 +544,45 @@ def test_web_notifications_and_visibility_v042(client):
 
     # 首页消息提醒条
     assert "id=\"home-notif\"" in app and "data-home-notif" in app
-    assert "api('/notifications?limit=1')" in app
+    assert "api('/notifications?limit=10')" in app
 
     # 可见性弹层从两按钮改为单按钮切换（乐观切换 + 失败回滚）
     assert "data-vis-toggle=" in app and "vis-switch" in app
     assert "classList.toggle('private', !isPrivate)" in app
     assert "已转为私密，仅你可见" in app
     assert ".vis-switch{" in styles
+
+
+def test_web_reply_pop_overlay_v043(client):
+    """v0.43.0 首页回复浮层：新回复更醒目、点一下直达、同条会话去重。"""
+    from pathlib import Path
+
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    html = client.get("/app/index.html").text
+    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+
+    # 首页取最新未读触发浮层（不再只看第一条，最新那条可能已读）
+    assert "api('/notifications?limit=10')" in app
+    assert "(data.items || []).find((n) => !n.is_read)" in app
+    assert "maybePopNotification(item)" in app
+    assert "function maybePopNotification(" in app
+
+    # 同一条通知按 id 会话去重，避免反复打扰
+    assert "shici.notif.shown" in app
+    assert "shown.includes(item.id)" in app
+    assert "shown.slice(-50)" in app
+
+    # 点浮层直达那条回复：标记已读 + 跳树 focus；右上角关闭 + 自动收起
+    assert "function openNotifTarget(" in app
+    assert "data-np-close" in app
+    assert "setTimeout(close, 9000)" in app
+
+    # 样式：底部弹入动画、醒目徽标，字号走全局缩放
+    assert ".notif-pop{" in styles and "@keyframes notifPopIn" in styles
+    assert ".np-badge{" in styles and ".np-quote{" in styles
+    assert "calc(13px * var(--font-scale) * var(--viewport-scale))" in styles
+
+    # 资源版本号与 VERSION 一致
+    assert f"app.js?v={version}" in html
+    assert f"styles.css?v={version}" in html

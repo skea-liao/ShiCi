@@ -487,18 +487,16 @@ async function openNotificationSheet() {
       const btn = event.target.closest('[data-notif-id]');
       if (!btn) return;
       const notifId = btn.dataset.notifId;
-      const treeId = btn.dataset.tree;
-      const nodeId = btn.dataset.nodeId;
-      const view = btn.dataset.view === 'owner' ? 'owner' : 'public';
-      // 标记已读（失败也不阻断跳转）。
-      api('/notifications/read', { method: 'POST', body: { ids: [notifId] } })
-        .then(() => refreshNotifBadge())
-        .catch(() => {});
       btn.classList.remove('unread');
       const mark = $('.notif-new', btn);
       if (mark) mark.remove();
       el.querySelector('[data-close]')?.click();
-      navigate(`/tree/${encodeURIComponent(treeId)}?view=${view}&focus=${encodeURIComponent(nodeId)}`);
+      openNotifTarget({
+        id: notifId,
+        tree_id: btn.dataset.tree,
+        node_id: btn.dataset.nodeId,
+        view: btn.dataset.view,
+      });
     };
   } catch (error) {
     if (list) list.innerHTML = errorView(error.message);
@@ -509,6 +507,61 @@ function bindNotificationBell() {
   const bell = $('#notif-bell');
   if (!bell) return;
   bell.addEventListener('click', openNotificationSheet);
+}
+
+// 点通知/浮层后的统一动作：标记已读 → 跳到对应树并高亮那条回复。
+function openNotifTarget(item) {
+  api('/notifications/read', { method: 'POST', body: { ids: [item.id] } })
+    .then(() => refreshNotifBadge())
+    .catch(() => {});
+  const view = item.view === 'owner' ? 'owner' : 'public';
+  navigate(`/tree/${encodeURIComponent(item.tree_id)}?view=${view}&focus=${encodeURIComponent(item.node_id)}`);
+}
+
+// 首页新回复浮层：别人接力/回复时从底部弹入，点一下直达那条回复。
+// 同一条通知只弹一次（按 id 记入 sessionStorage），刷新/再来首页不重复打扰。
+function maybePopNotification(item) {
+  if (!session.token || !item || !item.id) return;
+  let shown = [];
+  try {
+    shown = JSON.parse(sessionStorage.getItem('shici.notif.shown') || '[]');
+  } catch (_) {
+    shown = [];
+  }
+  if (!Array.isArray(shown)) shown = [];
+  if (shown.includes(item.id)) return;
+  shown.push(item.id);
+  try {
+    sessionStorage.setItem('shici.notif.shown', JSON.stringify(shown.slice(-50)));
+  } catch (_) { /* 隐私模式下不阻断 */ }
+
+  const pop = document.createElement('div');
+  pop.className = 'notif-pop';
+  pop.setAttribute('role', 'status');
+  pop.innerHTML = `
+    <button class="np-close" type="button" data-np-close aria-label="关闭">×</button>
+    <span class="np-avatar">${esc(initials(item.actor && item.actor.nickname ? item.actor.nickname : '友'))}</span>
+    <span class="np-body">
+      <span class="np-badge">新回复</span>
+      <span class="np-line">${notifText(item)}</span>
+      <span class="np-quote">「${disp(item.content || '')}」</span>
+    </span>
+    <span class="np-go">去查看 ›</span>`;
+  document.body.appendChild(pop);
+
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    pop.classList.add('out');
+    setTimeout(() => pop.remove(), 280);
+  };
+  pop.addEventListener('click', (event) => {
+    if (event.target.closest('[data-np-close]')) { close(); return; }
+    close();
+    openNotifTarget(item);
+  });
+  setTimeout(close, 9000);
 }
 
 // 树页渲染后：若 URL 带 focus 节点，滚动定位并短暂高亮，方便接着回。
@@ -754,15 +807,17 @@ async function renderMyPath(myEpoch) {
       }
     };
 
-    // 消息提醒条：有未读时在写引导下方显示一条，点开通知列表。
+    // 消息提醒条：有未读时在写引导下方显示一条，点开通知列表；
+    // 新的别人回复同时弹一个醒目的小浮层（同一条只弹一次，见 maybePopNotification）。
     const notifBox = $('#home-notif', body);
-    api('/notifications?limit=1')
+    api('/notifications?limit=10')
       .then((data) => {
         if (epoch !== myEpoch || !notifBox || !data.unread_count) return;
-        const item = (data.items || [])[0];
+        const item = (data.items || []).find((n) => !n.is_read);
         if (!item) return;
         notifBox.hidden = false;
         notifBox.innerHTML = `<span class="hn-dot"></span><span>${notifText(item)}</span><span class="hn-go">查看 ›</span>`;
+        maybePopNotification(item);
       })
       .catch(() => {});
   } catch (error) {

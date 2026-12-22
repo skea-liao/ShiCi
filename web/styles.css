@@ -910,3 +910,48 @@ a.me-item:active{background:var(--accent-soft)}
 #home-notif:active{background:var(--accent-soft)}
 .hn-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
 .hn-go{margin-left:auto;color:var(--accent);white-space:nowrap;flex-shrink:0}
+
+/* 首页新回复浮层（v0.43.0）：比静态提醒条更醒目，从底部弹入，点一下直达那条回复 */
+.notif-pop{
+  position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;
+  width:min(92vw,460px);display:flex;align-items:flex-start;gap:9px;
+  padding:12px 13px;background:var(--card);border:1px solid var(--accent);border-radius:14px;
+  box-shadow:0 12px 34px rgba(80,60,40,.24);cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+  animation:notifPopIn .42s cubic-bezier(.18,.9,.28,1.25) both;
+}
+.notif-pop.out{animation:notifPopOut .26s ease both}
+@keyframes notifPopIn{
+  from{opacity:0;transform:translate(-50%,28px) scale(.94)}
+  to{opacity:1;transform:translate(-50%,0) scale(1)}
+}
+@keyframes notifPopOut{
+  from{opacity:1;transform:translate(-50%,0)}
+  to{opacity:0;transform:translate(-50%,16px)}
+}
+.np-avatar{
+  width:32px;height:32px;flex-shrink:0;border-radius:50%;
+  background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+}
+.np-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.np-badge{
+  align-self:flex-start;padding:2px 7px;border-radius:8px;background:var(--accent);color:#fff;
+  font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:1px;
+}
+.np-line{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);line-height:1.4}
+.np-line b{color:var(--accent);font-weight:600}
+.np-quote{
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);
+  line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.np-go{
+  align-self:center;color:var(--accent);white-space:nowrap;flex-shrink:0;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+}
+.np-close{
+  position:absolute;top:-8px;right:-8px;width:22px;height:22px;border-radius:50%;
+  background:var(--ink-3);color:#fff;line-height:1;
+  font-size:calc(15px * var(--font-scale) * var(--viewport-scale));
+  display:flex;align-items:center;justify-content:center;
+}
