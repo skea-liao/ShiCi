@@ -168,7 +168,8 @@ input,textarea{font:inherit;color:inherit}
 }
 .vc-line::before{content:"「";color:var(--accent-soft)}
 .vc-line::after{content:"」";color:var(--accent-soft)}
-.vc-meta{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin:5px 0 0}
+.vc-meta{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin:5px 0 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vc-write{color:var(--accent);white-space:nowrap;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 /* 索引卡：所有诗句预览严格一行（接近一行、绝不折行），超长时用省略号兜底。
    弹层看全文、树卡引用不套用此规则。分句仍是整体，保持原来的合句/分句节奏。 */
 .idx-card .vc-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -222,11 +223,6 @@ input,textarea{font:inherit;color:inherit}
 .wp-go{flex:0 0 auto;color:var(--accent);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600}
 
 .mp-primary{margin-top:16px}
-.mp-public{
-  background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;
-}
-.mp-public:active{background:var(--accent-soft)}
 
 .mp-hero{
   background:linear-gradient(135deg,var(--accent-soft),var(--card));
@@ -236,11 +232,14 @@ input,textarea{font:inherit;color:inherit}
 .mp-hero-name{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:1px}
 .mp-stats{display:flex;gap:8px;margin:11px 0 9px}
 .mp-stat{
-  flex:1;text-align:center;background:var(--card);
+  position:relative;flex:1;text-align:center;background:var(--card);
   border:1px solid var(--line);border-radius:9px;padding:9px 3px;
+  font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
 }
+.mp-stat:active{background:var(--accent-soft);transform:scale(.97)}
 .mp-stat b{display:block;font-size:calc(22px * var(--font-scale) * var(--viewport-scale));line-height:1.15;color:var(--accent);font-weight:600}
 .mp-stat span{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.mp-stat::after{content:"›";position:absolute;top:4px;right:8px;color:var(--accent);font-size:calc(13px * var(--font-scale) * var(--viewport-scale))}
 .mp-feedback{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);line-height:1.55}
 .mp-sec{margin-top:14px}
 .mp-sec .sec-title{margin-bottom:8px}

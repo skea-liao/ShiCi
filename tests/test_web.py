@@ -385,7 +385,8 @@ def test_web_poem_sheet_layout_matches_root_card(client):
 
 
 def test_web_my_path_home(client):
-    """首页：引导去写的四层收敛——写一句引导 + 接着自己写 + 接着别人评 + 诗路副产品。"""
+    """首页「我」域：写一句引导 + 数字入口 + 接着自己写 + 我的意象。
+    v0.41.0 收敛后，公共接力移到发现、牵涉诗词移到诗库，首页只承载「延续自己」。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
     # 首页渲染与分段（发现已独立成 tab，首页只留 path/journal）
@@ -395,20 +396,21 @@ def test_web_my_path_home(client):
     assert "segment === 'path'" in app
     # 数据从 /me/overview 聚合
     assert "api('/me/overview')" in app
-    # 新的引导去写结构
+    # 引导去写 + 接着自己写
     assert "此刻，你想说什么？" in app and "data-write-prompt" in app  # 写一句引导
-    assert "接着自己写" in app and "接着别人评" in app              # ②③主展示
-    assert "loadHomePublic" in app                                  # 公共接力来源
+    assert "接着自己写" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
+    assert "我的手账" in app
     assert "openWriteSheet({ mode: 'free' })" in app                # 引导直达从零写
-    # 成就条用真实数字（降为副产品）
+    # 数字入口：三个数字都可点，落到对应列表；首页不再读公共接力
     assert "function pathHero(" in app
     assert "<b>${nodes}</b>" in app and "<b>${trees}</b>" in app and "<b>${poems}</b>" in app
-    # 飞轮闭环：最近写的→回树续写，诗词→诗笺，意象/作者→索引页
-    assert "data-open-tree=\"${esc(item.tree_id)}\"" in app
-    assert "data-clue-kind" in app and "data-idx-kind" in app  # 索引 chip 复用全局委托
+    assert 'data-stat="nodes"' in app and 'data-stat="trees"' in app and 'data-stat="poems"' in app
+    assert "loadHomePublic" not in app and "id=\"mp-public\"" not in app  # 接着别人评已移出首页
+    # 意象 chip 复用全局委托
+    assert "data-clue-kind" in app and "data-idx-kind" in app
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
     assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
-    assert ".write-prompt{" in styles and ".mp-public{" in styles
+    assert ".write-prompt{" in styles and ".mp-stat{" in styles
     assert "color:var(--accent)" in styles
     assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles  # 成就数字随全站字号缩放
 
@@ -488,5 +490,33 @@ def test_web_write_first_refactor(client):
     assert "function renderDiscoverPage(" in app
     assert "path === '/discover'" in app
 
-    # 首页引导条与公共接力样式
-    assert ".write-prompt{" in styles and ".mp-public{" in styles
+    # 首页引导条与数字入口样式
+    assert ".write-prompt{" in styles and ".mp-stat{" in styles
+
+
+def test_web_page_architecture_v041(client):
+    """v0.41.0 页面关系收敛：5 入口→3 功能域（我/诗库/发现），每页一个动词。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 数字入口：接力→手账最近活跃、起树→手账最新创建、诗词→诗库 mine
+    assert "data-stat=\"nodes\"" in app
+    assert "kind === 'poems'" in app and "navigate('/library?scope=mine')" in app
+    assert "/?tab=journal&sort=" in app and "kind === 'trees' ? 'created' : 'active'" in app
+    # 手账按数字入口带来的 sort 参数初始化
+    assert "location.hash.split('?')[1]" in app and "get('sort') === 'created'" in app
+
+    # 诗库「我遇到的诗」视图：scope 透传 + mine 模式 + /me/overview 的 poems
+    assert "path === '/library'" in app and "query.get('scope')" in app
+    assert "renderLibrary(q, myEpoch, scope)" in app
+    assert "function mineLayout(" in app and "async function loadMine(" in app
+    assert "scope === 'mine'" in app and "mode === 'mine'" in app
+    assert "id=\"mine-body\"" in app
+    # 「用这句写」提为卡片主动作
+    assert 'class="vc-write"' in app and "用这句写 ›" in app
+    assert ".vc-write{" in styles
+
+    # 发现页承接「接着别人评」：公共树为主展示、带接着评提示
+    assert "接着别人评" in app and "公共接力树" in app
+    assert "接着评 ›" in app
+    assert "function renderDiscoverPage(" in app

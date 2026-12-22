@@ -519,8 +519,9 @@ async function route(options = {}) {
       await renderLibrary('', myEpoch);
     } else if (path === '/library') {
       const q = query.get('q') || '';
+      const scope = query.get('scope') || '';
       globalQ.value = q;
-      await renderLibrary(q, myEpoch);
+      await renderLibrary(q, myEpoch, scope);
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/changelog') {
@@ -598,8 +599,9 @@ async function renderMyPath(myEpoch) {
     const poems = data.poems || [];
     const imagery = data.imagery || [];
 
-    // 首页 = 引导去写的四层收敛：一个小的「写一句」引导 + ②接着自己 + ③接着别人。
-    // 成就数、牵涉诗词、意象版图作为副产品放在下方，不再抢首屏。
+    // 首页 = 「我」域：写引导 + 数字入口 + 接着自己写 + 意象线索。
+    // 收敛原则：这里只承载「延续自己」——公共接力移到发现，牵涉诗词移到诗库「我遇到的诗」，
+    // 首页不再重复堆三份「我写过的东西」，每块只有一个动作。
     body.innerHTML = `<div class="mypath">
       <button class="write-prompt" data-write-prompt>
         <span class="wp-ico">✎</span>
@@ -607,32 +609,33 @@ async function renderMyPath(myEpoch) {
         <span class="wp-go">写一句 ›</span>
       </button>
 
+      ${(stats.nodes || stats.trees) ? pathHero(stats, session.user && session.user.nickname) : ''}
+
       <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>接着自己写</span><a class="mp-more" href="#/?tab=journal">全部手账 ›</a></div>
+        <div class="sec-title"><span>接着自己写</span><a class="mp-more" href="#/?tab=journal">我的手账 ›</a></div>
         <div id="mp-recent">${recent.length ? recent.map(pathRecentCard).join('') : '<div class="empty">写下第一句，这里就能接着写</div>'}</div>
       </div>
 
-      <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>接着别人评</span><a class="mp-more" href="#/discover">更多发现 ›</a></div>
-        <div id="mp-public">${loading('读取公共接力…')}</div>
-      </div>
-
-      ${(stats.nodes || stats.trees) ? `
+      ${imagery.length ? `
       <div class="mp-sec">
-        <div class="sec-title"><span>我的诗路</span><em>走过的足迹</em></div>
-        ${pathHero(stats, session.user && session.user.nickname)}
-        <div class="mp-poems">${poems.length ? poems.map((it) => idxPoemCard(it)).join('') : ''}</div>
-        <div class="mp-imagery">${imagery.length ? imagery.map(pathClueChip).join('') : ''}</div>
+        <div class="sec-title"><span>我的意象</span><em>顺着写过的意象读诗</em></div>
+        <div class="mp-imagery">${imagery.map(pathClueChip).join('')}</div>
       </div>` : ''}
     </div>`;
-
-    // 副产物异步加载：公共接力树（③接着别人评）。
-    loadHomePublic(myEpoch);
 
     body.onclick = (event) => {
       // 顶部「写一句」引导 → 从零写
       if (event.target.closest('[data-write-prompt]')) {
         openWriteSheet({ mode: 'free' });
+        return;
+      }
+      // 数字入口 → 落到对应列表
+      const stat = event.target.closest('[data-stat]');
+      if (stat) {
+        event.preventDefault();
+        const kind = stat.dataset.stat;
+        if (kind === 'poems') navigate('/library?scope=mine');
+        else navigate(`/?tab=journal&sort=${kind === 'trees' ? 'created' : 'active'}`);
         return;
       }
       // 「接着自己写」→ 回到这棵树续写（view=owner）
@@ -648,49 +651,9 @@ async function renderMyPath(myEpoch) {
   }
 }
 
-// ③接着别人评：取最近活跃的公共接力树，点进去即可评论。
-async function loadHomePublic(myEpoch) {
-  const box = $('#mp-public');
-  if (!box) return;
-  try {
-    const rank = await api('/rank/daily?limit=8');
-    const items = (rank && rank.items) || [];
-    if (!items.length) {
-      box.innerHTML = '<div class="empty">公共接力还在发芽，去发现看看</div>';
-      return;
-    }
-    const details = await Promise.all(
-      items.slice(0, 3).map((it) => api(`/themes/${encodeURIComponent(it.theme.id)}`).catch(() => null)),
-    );
-    if (epoch !== myEpoch) return;
-    const seen = new Set();
-    const trees = [];
-    for (const detail of details) {
-      if (!detail) continue;
-      for (const tree of detail.trees || []) {
-        if (seen.has(tree.tree_id)) continue;
-        seen.add(tree.tree_id);
-        trees.push(tree);
-      }
-    }
-    trees.sort((a, b) => String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-    if (!trees.length) {
-      box.innerHTML = '<div class="empty">公共接力还在发芽，去发现看看</div>';
-      return;
-    }
-    box.innerHTML = trees.slice(0, 3).map((tree) => {
-      const root = tree.root || {};
-      return `<article class="mp-public" data-open-tree="${esc(tree.tree_id)}" data-view="public">
-        <div class="mp-recent-text">${disp(root.content || root.title || '未题')}</div>
-        <div class="mp-recent-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · <span class="mp-continue">去评 ›</span></div>
-      </article>`;
-    }).join('');
-  } catch {
-    if (epoch === myEpoch) box.innerHTML = '<div class="empty">暂时读不到公共接力</div>';
-  }
-}
-
-// 成就条：真实数字（接力/起树/诗词），底部一句回馈语串起飞轮。
+// 数字入口：真实数字（接力/起树/诗词），每个都可点，落到对应列表。
+// 接力→我在所有树写的节点（手账最近活跃）；起树→我起的树（手账按创建）；
+// 诗词→诗库「我遇到的诗」。底部一句回馈语串起飞轮。
 function pathHero(stats, nickname) {
   const nodes = Number(stats.nodes || 0);
   const trees = Number(stats.trees || 0);
@@ -702,9 +665,9 @@ function pathHero(stats, nickname) {
   return `<div class="mp-hero">
     <div class="mp-hero-name">${who}我的诗路</div>
     <div class="mp-stats">
-      <div class="mp-stat"><b>${nodes}</b><span>接力</span></div>
-      <div class="mp-stat"><b>${trees}</b><span>起树</span></div>
-      <div class="mp-stat"><b>${poems}</b><span>诗词</span></div>
+      <button class="mp-stat" data-stat="nodes"><b>${nodes}</b><span>接力</span></button>
+      <button class="mp-stat" data-stat="trees"><b>${trees}</b><span>起树</span></button>
+      <button class="mp-stat" data-stat="poems"><b>${poems}</b><span>诗词</span></button>
     </div>
     <div class="mp-feedback">${feedback}</div>
   </div>`;
@@ -733,7 +696,7 @@ async function renderDiscoverPage(myEpoch) {
   viewEl.innerHTML = `<section class="page">
     <div class="page-head">
       <h2>发现</h2>
-      <p class="page-sub">顺着好诗与同好，遇见下一句</p>
+      <p class="page-sub">接着别人评，顺着好诗遇见同好</p>
     </div>
     <div id="home-body"></div>
   </section>`;
@@ -745,10 +708,10 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
+    <div class="sec-title"><span>接着别人评</span><em>公共接力树</em></div>
+    <div id="public-list">${loading('读取公共树…')}</div>
     <div class="sec-title"><span>今日热门脉络</span></div>
-    <div id="theme-list">${loading('读取榜单…')}</div>
-    <div class="sec-title"><span>正在生长的公共树</span></div>
-    <div id="public-list">${loading('读取公共树…')}</div>`;
+    <div id="theme-list">${loading('读取榜单…')}</div>`;
 
   try {
     const [rank, themes] = await Promise.all([
@@ -796,7 +759,7 @@ function renderDemoPublicTrees() {
   box.innerHTML = DEMO_HOME.trees.map((tree) => `<a class="node" href="#/library">
       <div class="seed">${disp(tree.content)}</div>
       <div class="cnt">${disp(tree.title)} · ${disp(tree.author)}｜${fmtNumber(tree.public_nodes)} 条接力</div>
-      <div class="prev">来自主题「${esc(tree.themeName)}」</div>
+      <div class="prev">来自主题「${esc(tree.themeName)}」 · <span class="mp-continue">接着评 ›</span></div>
     </a>`).join('');
 }
 
@@ -852,7 +815,7 @@ async function loadPublicTrees(rankItems, myEpoch) {
       return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
         <div class="seed poem-look" title="查看全诗" data-verse-q="${esc(root.content || root.title || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || root.title || '未题')}</div>
         <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
-        <div class="prev">来自主题「${esc(tree.themeName || '')}」</div>
+        <div class="prev">来自主题「${esc(tree.themeName || '')}」 · <span class="mp-continue">接着评 ›</span></div>
       </a>`;
     }).join('');
   } catch {
@@ -1192,17 +1155,19 @@ async function renderJournal(myEpoch) {
     return;
   }
 
+  // 数字入口「起树」可带 sort=created 进来，落到「我起的树」（最新创建）。
+  const wantCreated = new URLSearchParams(location.hash.split('?')[1] || '').get('sort') === 'created';
   host.innerHTML = `
     <div class="filters">
       <div class="filter-group" data-sort>
-        <button class="chip-btn on" data-sort-val="active">最近活跃</button>
-        <button class="chip-btn" data-sort-val="created">最新创建</button>
+        <button class="chip-btn${wantCreated ? '' : ' on'}" data-sort-val="active">最近活跃</button>
+        <button class="chip-btn${wantCreated ? ' on' : ''}" data-sort-val="created">最新创建</button>
       </div>
     </div>
     <div id="journal-list">${loading('载入手账…')}</div>
     <div id="journal-more"></div>`;
 
-  const state = { sort: 'active', cursor: null, loading: false, ended: false };
+  const state = { sort: wantCreated ? 'created' : 'active', cursor: null, loading: false, ended: false };
 
   async function load(reset) {
     if (state.loading) return;
@@ -1317,6 +1282,17 @@ const IMAGERY_PRESETS = ['月', '思乡', '送别', '相思', '酒', '春', '秋
 function feedLayout() {
   viewEl.innerHTML = `<section class="page">
     <div id="feed-body">${loading('为你挑几句好诗…')}</div>
+  </section>`;
+}
+
+// 「我遇到的诗」：从首页数字入口进入，展示我写下的感想牵涉过的诗词。
+function mineLayout() {
+  viewEl.innerHTML = `<section class="page">
+    <div class="page-head">
+      <h2>我遇到的诗</h2>
+      <p class="page-sub">写下感想时，与你相遇的诗词</p>
+    </div>
+    <div id="mine-body">${loading('整理你遇到的诗…')}</div>
   </section>`;
 }
 
@@ -1464,8 +1440,10 @@ async function renderImageryIndex(value, myEpoch) {
   </section>`;
 }
 
-async function renderLibrary(q, myEpoch) {
-  let mode = String(q || '').trim() ? 'search' : 'feed';
+async function renderLibrary(q, myEpoch, scope) {
+  // scope=mine：从首页数字「诗词」进入，直接展示「我遇到的诗」。
+  // 仍是同一个诗库，只是首屏用我的诗词列表替代订阅精选；顶栏一搜即切回检索。
+  let mode = String(q || '').trim() ? 'search' : (scope === 'mine' ? 'mine' : 'feed');
   let cardItems = [];
 
   function setCards(items) {
@@ -1481,7 +1459,7 @@ async function renderLibrary(q, myEpoch) {
     const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
     return `<div class="verse-card" data-start-verse="${index}">
       <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(item.content || '')}</div>
-      <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》</div>
+      <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》<span class="vc-write">用这句写 ›</span></div>
     </div>`;
   }
 
@@ -1521,9 +1499,37 @@ async function renderLibrary(q, myEpoch) {
     }
   }
 
+  async function loadMine() {
+    const body = $('#mine-body');
+    if (!body) return;
+    if (!session.token) {
+      body.innerHTML = emptyState({ title: '登录后查看', text: '写下感想，遇见的诗会留在这里。' });
+      return;
+    }
+    try {
+      const data = await api('/me/overview');
+      if (epoch !== myEpoch || !body.isConnected) return;
+      const items = data.poems || [];
+      setCards(items);
+      body.innerHTML = items.length
+        ? `<div class="sec-title"><span>共 ${items.length} 首</span><em>点诗句用这句写</em></div>`
+          + items.map((item, i) => verseCard(item, i)).join('')
+        : emptyState({ title: '还没有遇到诗', text: '写一句感想，诗句会自己浮现。' });
+    } catch (error) {
+      if (epoch !== myEpoch) return;
+      if (body.isConnected) body.innerHTML = errorView(error.message);
+    }
+  }
+
   async function doSearch(keyword) {
     const query = String(keyword || '').trim();
     if (!query) {
+      // 从「我遇到的诗」清空搜索框应回到 mine，不跳到订阅精选。
+      if (mode === 'mine') {
+        mineLayout();
+        await loadMine();
+        return;
+      }
       mode = 'feed';
       feedLayout();
       await loadSubs();
@@ -1612,7 +1618,12 @@ async function renderLibrary(q, myEpoch) {
     }
   };
 
-  await doSearch(q);
+  if (mode === 'mine') {
+    mineLayout();
+    await loadMine();
+  } else {
+    await doSearch(q);
+  }
 }
 
 function openSubscriptionSheet(onDone) {
