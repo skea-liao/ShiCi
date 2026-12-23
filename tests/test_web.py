@@ -741,3 +741,12 @@ def test_web_full_line_everywhere_v0560(client):
     assert 'class="picked-poem">「${disp(fullLine(item))}」' in app
     # 写作弹层主诗锚点展示也补全（锚点本身保留原短句供标红匹配）
     assert "completeVerse(anchor.content, anchor.paragraphs || [])" in app
+
+
+def test_web_api_has_timeout_and_get_retry_v0630(client):
+    """v0.63.1：fetch 加超时 + GET 自动重试，网关/重启窗口挂起不再永久转圈。"""
+    app = client.get("/app/app.js").text
+    assert "const ctrl = new AbortController();" in app
+    assert "setTimeout(() => ctrl.abort(), timeout)" in app
+    assert "const tries = method === 'GET' ? 2 : 1;" in app
+    assert "载入超时，请点重试" in app

@@ -334,33 +334,51 @@ const MATCH_LABEL = {
 
 /* ---------- 接口 ---------- */
 
-async function api(path, { method = 'GET', body, token = session.token } = {}) {
+async function api(path, { method = 'GET', body, token = session.token, timeout = 12000 } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   // 发布网关会覆盖 Authorization 头，因此同时把 token 放到 query，
   // 由后端 auth 兜底读取。本地直连时 Authorization 头依然优先。
-  let url = `${API}${path}`;
-  if (token) url += `${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
-
   // GET 请求加时间戳并禁用缓存：内置/移动浏览器会启发式缓存 GET 响应，
   // 曾导致「版本记录」停留在旧版本（health 已是新版、changelog 仍是旧缓存）。
+  const buildUrl = () => {
+    let u = `${API}${path}`;
+    if (token) u += `${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+    if (method === 'GET') u += `${u.includes('?') ? '&' : '?'}__t=${Date.now()}`;
+    return u;
+  };
   const options = {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   };
-  if (method === 'GET') {
-    url += `${url.includes('?') ? '&' : '?'}__t=${Date.now()}`;
-    options.cache = 'no-store';
-  }
+  if (method === 'GET') options.cache = 'no-store';
 
-  let response;
-  try {
-    response = await fetch(url, options);
-  } catch {
-    throw new Error('网络连接失败，请确认服务已启动');
+  // 请求超时 + GET 自动重试一次：网关抖动或服务重启窗口可能让单个 fetch
+  // 永久挂起，此前没有超时会让页面一直「载入中…」转圈。超时后给出明确错误，
+  // 由页面的「重试」按钮兜底，不再卡死。
+  const tries = method === 'GET' ? 2 : 1;
+  let response = null;
+  let lastErr = null;
+  for (let i = 0; i < tries; i++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeout);
+    try {
+      response = await fetch(buildUrl(), { ...options, signal: ctrl.signal });
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (lastErr) {
+    throw new Error(lastErr.name === 'AbortError'
+      ? '载入超时，请点重试'
+      : '网络连接失败，请确认服务已启动');
   }
 
   if (response.status === 204) return null;
