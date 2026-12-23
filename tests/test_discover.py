@@ -157,3 +157,52 @@ def test_discover_dedup_fallback_without_normalized_simple(client, db_file):
     body = client.get("/api/v1/discover", headers=headers).json()
     openings = [it["content"].replace("，", "")[:5] for it in body["items"]]
     assert len(openings) == len(set(openings)), "订阅流不应出现同诗开头重复"
+
+
+def test_discover_poet_subscription_stays_on_poet(client, db_file):
+    """v0.63.0：订阅苏轼应整屏都是苏轼名篇，不被「月」意象兜底挤掉，同首异文只取一首。"""
+    import json
+    import sqlite3
+
+    conn = sqlite3.connect(db_file)
+    paras_sdt = ["明月几时有，把酒问青天。"]
+    paras_nnj = ["大江东去，浪淘尽、千古风流人物。"]
+    for pid, paras in [
+        ("p_sushi_sdt", paras_sdt),
+        ("p_sushi_sdt_var", paras_sdt),  # 同诗文指纹的异文刻本
+        ("p_sushi_nnj", paras_nnj),
+        ("p_libai_yd", ["举杯邀明月，对影成三人。"]),
+    ]:
+        conn.execute(
+            "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+            "VALUES (?, '宋', 'ci', ?, ?, ?, ?, ?, 0.9)",
+            (pid, "苏轼" if pid.startswith("p_sushi") else "李白",
+             "水调歌头" if "sdt" in pid else "念奴娇" if "nnj" in pid else "月下独酌",
+             json.dumps(paras, ensure_ascii=False),
+             "苏轼" if pid.startswith("p_sushi") else "李白",
+             "水调歌头" if "sdt" in pid else "念奴娇" if "nnj" in pid else "月下独酌"),
+        )
+    verses = [
+        ("v_sushi_1", "p_sushi_sdt", "明月几时有，把酒问青天。", "明月几时有把酒问青天"),
+        ("v_sushi_var", "p_sushi_sdt_var", "明月几时有，", "明月几时有"),
+        ("v_sushi_2", "p_sushi_nnj", "大江东去，浪淘尽、千古风流人物。", "大江东去浪淘尽千古风流人物"),
+        ("v_libai_yd", "p_libai_yd", "举杯邀明月，对影成三人。", "举杯邀明月对影成三人"),
+    ]
+    conn.executemany(
+        "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, content, normalized, "
+        "char_len, content_simple, normalized_simple, fame) VALUES (?, ?, '宋', 'ci', ?, ?, 0, ?, ?, ?, ?, ?, 0.9)",
+        [(vid, pid, "苏轼" if vid.startswith("v_sushi") else "李白",
+          "水调歌头" if "sdt" in vid else "念奴娇" if "nnj" in vid else "月下独酌",
+          content, norm, len(norm), content, norm)
+         for vid, pid, content, norm in verses],
+    )
+    conn.commit()
+    conn.close()
+
+    _, headers = login(client, "苏轼迷")
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "苏轼"}, headers=headers)
+    body = client.get("/api/v1/discover", headers=headers).json()
+    assert body["items"]
+    assert all(it["author"] == "苏轼" for it in body["items"]), "订阅苏轼的流里不应混入其他诗人"
+    assert all("举杯邀明月" not in it["content"] for it in body["items"]), "意象兜底不得挤掉订阅对象"
+    assert sum("明月几时有" in it["content"] for it in body["items"]) == 1, "同首异文刻本只取一首"

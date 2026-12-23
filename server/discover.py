@@ -69,25 +69,41 @@ def detect_imagery(text: str) -> list[str]:
     return found
 
 
-def _author_verse(index: VerseIndex, author: str) -> list[dict]:
-    """名家代表作：author 精确 + 锚点前缀，取回教材级名篇。"""
+def _author_verse(index: VerseIndex, author: str, max_items: int = 3) -> list[dict]:
+    """名家代表作：author 精确 + 锚点前缀，每个锚点取一句最完整者，按诗去重。
+
+    同一首名篇在库里常有多个刻本 / 序言变体（如「明月几时有，把酒问青天。」
+    与「明月几时有，」），故每锚点只挑最长的一句并跨锚点按 poem_id + 开头去重，
+    让不同锚点各自贡献一首不同名篇，而非被同一首的异文占满名额。
+    """
     from scripts.poetry_search import like_escape
 
+    from server.clues import _poem_paragraphs
+
     out: list[dict] = []
-    seen_content: set[str] = set()
+    seen_poems: set[str] = set()
+    seen_fp: set[str] = set()
     for anchor in AUTHOR_ANCHORS.get(author, []):
         esc = like_escape(anchor)
         rows = index.conn.execute(
             "SELECT id, poem_id, dynasty, author, title, line_no, content, "
             "content_simple, normalized_simple, fame FROM verse WHERE author = ? "
-            "AND normalized_simple LIKE ? ESCAPE '\\' LIMIT 3",
+            "AND normalized_simple LIKE ? ESCAPE '\\' ORDER BY line_no, id LIMIT 6",
             (author, f"{esc}%"),
         ).fetchall()
+        # 优先取该锚点下最完整（去标点后最长）的一句，避免截断刻本
+        rows = sorted(rows, key=lambda r: -len(r["normalized_simple"] or ""))
         for row in rows:
-            key = (row["content_simple"] or row["content"] or "")[:14]
-            if key in seen_content:
+            pid = row["poem_id"]
+            if pid in seen_poems:
                 continue
-            seen_content.add(key)
+            # 同一名篇的不同刻本 / 序言变体 poem_id 不同，用诗文指纹再去重
+            fp = fold_key("".join(_poem_paragraphs(index.conn, pid)))[:14]
+            if fp and fp in seen_fp:
+                continue
+            seen_poems.add(pid)
+            if fp:
+                seen_fp.add(fp)
             out.append({
                 "verse_id": row["id"],
                 "poem_id": row["poem_id"],
@@ -102,8 +118,9 @@ def _author_verse(index: VerseIndex, author: str) -> list[dict]:
                 "match": "author",
                 "reason": author,
             })
-            if len(out) >= 3:
-                return out
+            break  # 每个锚点只贡献一首，把名额留给后面的不同名篇
+        if len(out) >= max_items:
+            break
     return out
 
 
@@ -204,16 +221,49 @@ def recommendations(
                 if len(items) >= limit:
                     break
 
-        # 诗人订阅优先：名家走锚点代表作，其余走通用启发式
+        # 诗人订阅优先：每位订阅诗人轮转取锚点代表作，尽量填满整屏，
+        # 不让「月」等通用意象兜底把订阅对象挤掉。
         if poets and len(items) < limit:
-            curated = []
-            for poet in poets:
-                curated.extend(_author_verse(index, poet))
-            if curated:
-                absorb(curated[:limit], subscribed=True)
-            remaining = [p for p in poets if p not in AUTHOR_ANCHORS]
-            if remaining and len(items) < limit:
-                absorb(index.by_authors(remaining, per_author=2)[:limit - len(items)], subscribed=True)
+            by_poet = {p: _author_verse(index, p, max_items=limit) for p in poets}
+            for i in range(limit):
+                for p in poets:
+                    if i < len(by_poet[p]):
+                        absorb([by_poet[p][i]], subscribed=True)
+                        if len(items) >= limit:
+                            break
+                if len(items) >= limit:
+                    break
+            # 锚点不足的订阅诗人，用其作者专题名篇补足（仍属于订阅对象）
+            room = limit - len(items)
+            if room > 0:
+                from server import collections as cols
+                from server.clues import _poem_paragraphs, clean_title as _cl
+                for p in poets:
+                    if room <= 0:
+                        break
+                    col_id = f"author:{p}"
+                    members = cols.load_collections(index.conn, db_path, [col_id]).get(col_id) or []
+                    picked = []
+                    for m in members:
+                        paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
+                        picked.append({
+                            "verse_id": m["verse_id"],
+                            "poem_id": m["poem_id"],
+                            "dynasty": m.get("dynasty") or "",
+                            "author": m.get("author") or p,
+                            "title": _cl(m.get("title") or ""),
+                            "content": m.get("content") or (paras[0] if paras else ""),
+                            "normalized_simple": paras[0] if paras else "",
+                        })
+                    before = len(items)
+                    for m in picked:
+                        if len(items) >= limit:
+                            break
+                        absorb([m], subscribed=True)
+                    room = limit - len(items)
+                    if len(items) == before and p not in AUTHOR_ANCHORS:
+                        absorb(index.by_authors([p], per_author=2)[:room], subscribed=True)
+                        room = limit - len(items)
 
         # 意象订阅：经典锚点（泛匹配易出生僻句，故发现流不用它）
         if imageries:
@@ -221,14 +271,14 @@ def recommendations(
             if room > 0:
                 absorb(_anchored_verses(index, imageries, room, set(seen_poems)), subscribed=True)
 
-        # 无任何订阅 / 仍有空位：默认名家名篇 + 经典意象兜底
+        # 无任何订阅：默认名家名篇 + 经典意象兜底
         if not poets and not imageries and not collections:
             for poet in DEFAULT_POETS[:3]:
-                absorb(_author_verse(index, poet)[:1])
-        room = limit - len(items)
-        if room > 0:
-            extra_tags = ["月", "思乡", "酒", "春", "送别", "边塞", "山水", "怀古", "相思", "秋"]
-            absorb(_anchored_verses(index, extra_tags, room, set(seen_poems)))
+                absorb(_author_verse(index, poet, max_items=1)[:1])
+            room = limit - len(items)
+            if room > 0:
+                extra_tags = ["月", "思乡", "酒", "春", "送别", "边塞", "山水", "怀古", "相思", "秋"]
+                absorb(_anchored_verses(index, extra_tags, room, set(seen_poems)))
 
         # 兜底：锚点全落空（如小样本库 / 冷门订阅）时退回按作者/热门取句
         if not items:
