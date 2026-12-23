@@ -6,11 +6,49 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
+from scripts.poetry_search import fold_key
 from server.db import fetch_user, fetch_verse
 from server.themes import latest_settled_date, theme_page
 from server.trees import public_stats
+
+_END = re.compile(r"[。！？!?；;]$")
+_PUNCT = re.compile(r"[，。！？；、：,.!?;:\s]")
+
+
+def _completed_verse(verse: dict) -> str:
+    """与前端 completeVerse 一致：把半句按整诗段落补成完整语义句。"""
+    raw = (verse.get("content") or "").strip()
+    paras = verse.get("paragraphs") or []
+    if not raw or not isinstance(paras, list) or not paras:
+        return raw
+    s = _PUNCT.sub("", raw)
+    idx = next(
+        (i for i, p in enumerate(paras) if _PUNCT.sub("", str(p)) == s or _PUNCT.sub("", str(p)).startswith(s)),
+        -1,
+    )
+    if idx < 0:
+        idx = next((i for i, p in enumerate(paras) if s in _PUNCT.sub("", str(p))), -1)
+    if idx < 0:
+        return raw
+    end = idx
+    tail = str(paras[end] or "").strip()
+    while end + 1 < len(paras) and not _END.search(tail):
+        end += 1
+        tail += str(paras[end] or "").strip()
+    start = idx
+    head = ""
+    while start - 1 >= 0 and not _END.search(str(paras[start - 1] or "").strip()):
+        start -= 1
+        head = str(paras[start] or "").strip() + head
+    return (head + tail) or raw
+
+
+def _root_key(verse: dict) -> str:
+    """同诗指纹：繁简归一后的完整语义句，用于合并重复收录起的树。"""
+    return fold_key(_completed_verse(verse)) or fold_key(verse.get("content") or "")
 
 
 def _root_of(conn: sqlite3.Connection, verse_id: str | None) -> dict:
@@ -62,11 +100,13 @@ def _public_trees(conn: sqlite3.Connection) -> list[dict]:
             notes[0] if notes else None,
         )
         activity = round(stats["public_nodes"] * 0.6 + stats["participants"] * 0.4, 2)
+        root = _root_of(conn, tree["root_verse_id"])
         items.append(
             {
+                "_key": _root_key(root),
                 "tree_id": tree["id"],
                 "owner": {"id": tree["owner_id"], "nickname": _nickname(conn, tree["owner_id"])},
-                "root": _root_of(conn, tree["root_verse_id"]),
+                "root": root,
                 "public_nodes": stats["public_nodes"],
                 "participants": stats["participants"],
                 "last_active_at": stats["last_active_at"],
@@ -78,6 +118,24 @@ def _public_trees(conn: sqlite3.Connection) -> list[dict]:
                 } if last and last["content"] else None,
             }
         )
+
+    # 同一句诗可能因繁简/异文重复收录被起成多棵树，展示层按同诗指纹合并，
+    # 只保留最有分量的一棵（预览质量优先，其次活跃度/接力数/时间），不改原始库。
+    def _note_weight(item):
+        text = (item["last_note"] or {}).get("content", "")
+        rich = 1 if len(text) >= 30 and sum(text.count(p) for p in "，。！？；、") >= 2 else 0
+        return (rich, len(text))
+
+    items.sort(key=lambda x: x["tree_id"])
+    items.sort(key=lambda x: x["last_active_at"] or "")
+    items.sort(key=lambda x: x["public_nodes"])
+    items.sort(key=lambda x: x["activity"])
+    items.sort(key=lambda x: _note_weight(x))
+    merged = {}
+    for item in items:
+        merged[item.pop("_key")] = item
+    items = list(merged.values())
+
     # 先按 tree_id 升序打底，再依次按时间、活跃度稳定降序
     items.sort(key=lambda x: x["tree_id"])
     items.sort(key=lambda x: x["last_active_at"] or "", reverse=True)

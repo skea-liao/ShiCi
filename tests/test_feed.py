@@ -82,6 +82,41 @@ def test_discover_feed_highlights_filter_and_author_diversity(client):
     assert {h["author"] for h in highlights} == {"甲", "乙"}
 
 
+def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
+    """v0.48.1 同一句诗因繁简/异文重复收录被起两棵树，发现页只显示一棵。"""
+    owner, oh = login(client, "种树人")
+    a, ah = login(client, "甲")
+    b, bh = login(client, "乙")
+    t1 = create_tree(client, oh, verse="v_test_1")
+
+    # 模拟同一首诗的另一条重复收录（不同 verse_id、同一 poem/段落）
+    check = sqlite3.connect(db_file)
+    check.execute(
+        """
+        INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no,
+                           content, normalized, char_len, content_simple,
+                           normalized_simple, fame)
+        SELECT 'v_test_dup', poem_id, dynasty, kind, author, title, line_no,
+               content, normalized, char_len, content_simple,
+               normalized_simple, fame
+        FROM verse WHERE id = 'v_test_1'
+        """
+    )
+    check.commit()
+    check.close()
+    t2 = create_tree(client, ah, verse="v_test_dup")
+
+    post_node(client, ah, t1["id"], type="note", content="好")
+    good = "床前明月光，疑是地上霜。举头望明月，低头思故乡。月色照进窗来，忽然就想起远方的家。"
+    post_node(client, bh, t2["id"], type="note", content=good)
+
+    body = client.get("/api/v1/discover/feed").json()
+    assert len(body["trees"]) == 1
+    assert body["trees"][0]["tree_id"] == t2["id"]
+    assert body["featured"]["tree_id"] == t2["id"]
+    assert body["trees"][0]["last_note"]["content"].startswith("床前明月光")
+
+
 def test_discover_feed_hides_private_trees(client):
     _, h = login(client, "私密者")
     create_tree(client, h, visibility="private")
