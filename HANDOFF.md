@@ -3,7 +3,7 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.62.0，主分支 main，测试 210 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.62.0，主分支 main，测试 211 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
@@ -29,7 +29,7 @@
 
 - **后端**（新增 `server/collections.py` + `server/collections_data.json`）：诗单 = 具名诗词集合，订阅与挑战共用。247 条验证过的名篇首句锚点（唐诗 85、宋词 37、元曲 7、小学 25、中学 22、高中 19），按 `(author, normalized_simple LIKE '锚点%')` 走复合索引、作者名简繁双写法，落空不回退无关诗；作者诗单按 `_fame_key` 取规整名篇至多 60 首。成员按 `fold_key("".join(paragraphs))[:14]` 指纹与「我遇到的诗」求交，写评论即自动点亮。结果按库 mtime 缓存在 `<db>.collections.json`，只读不改库。新接口 `GET /api/v1/collections`（已订阅+可选挑战进度）、`GET /api/v1/collections/{id}`（全部诗词+点亮状态）；`/subscriptions` 扩展 `kind=collection`；`/discover` 支持诗单订阅轮转喂句。
 - **前端**（`web/app.js` + `web/styles.css`）：新增统一 `poemCard()`，把 `verseCard`/`poemEncounterCard`/`idxPoemCard`/`libraryCard` 全部收敛到公共树卡版式（`.node .seed` 补虚线分隔，去掉检索术语标签）；诗库页 `feedLayout` 改「我的订阅 / 打卡挑战」两分段，修好断链的 `#sub-chips`/`[data-open-subs]` 订阅入口，`openSubscriptionSheet` 加经典选本/教材/作者专题分组，`openCollectionSheet` 诗单详情弹层（进度条 + 全部诗词点亮状态 + 一键订阅），新增 `.chal`/`.col-*` 样式与 `[hidden]{display:none!important}`。
-- **测试/文档**：新增 `test_collections.py` 4 例、更新 `test_web.py`/`test_index.py` 4 例；VERSION/index.html/changelog_data/docs/API.md/HANDOFF 同步 `0.62.0`，全套 **210 例**过；改完即发布。
+- **测试/文档**：新增 `test_collections.py` 4 例、更新 `test_web.py`/`test_index.py` 4 例；VERSION/index.html/changelog_data/docs/API.md/HANDOFF 同步 `0.62.0`，全套 **211 例**过；改完即发布。
 
 ### v0.61.0（新用户灵感页 · 先借一句诗起笔，后端+前端）
 

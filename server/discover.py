@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 
 from scripts.poetry_search import VerseIndex, clean_title, fold_key
@@ -145,7 +146,13 @@ def recommendations(
             for row in rows:
                 vid = row.get("verse_id")
                 pid = row.get("poem_id", "")
-                opening = (row.get("normalized_simple") or "")[:5]
+                # 兜底句（_anchored_verses/top_verses）可能不带 normalized_simple，
+                # 用 content_simple / content 去标点归一兜底，避免同诗开头撞车漏去重。
+                norm = (row.get("normalized_simple") or row.get("content_simple")
+                        or row.get("content") or "")
+                if not row.get("normalized_simple"):
+                    norm = re.sub(r"[，。！？；、：,.!?;:\s]", "", norm)
+                opening = norm[:5]
                 # 同一首诗/同一开头（异文、重复刻本）只取一句。
                 # 若新句开头是已选句开头的子串（截断刻本），也视为重复跳过。
                 overlap = bool(opening) and any(

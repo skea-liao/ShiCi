@@ -129,3 +129,31 @@ def test_associate_and_theme_carry_paragraphs_v0560(client, db_file):
     body = client.post("/api/v1/verses/associate", json={"text": "今晚月色真好", "limit": 3}).json()
     assert body["items"]
     assert all(isinstance(it.get("paragraphs"), list) and it["paragraphs"] for it in body["items"])
+
+
+def test_discover_dedup_fallback_without_normalized_simple(client, db_file):
+    """v0.62.0：兜底句不带 normalized_simple 时，仍按开头归一去重，不与订阅首句撞车。"""
+    import json
+    import sqlite3
+
+    # 给夹具库补一条与「床前明月光」同开头的异文兜底，模拟 _anchored_verses 返回
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+        "VALUES ('p_dup', '唐', 'shi', '李白', '静夜思', ?, '李白', '静夜思', 0.9)",
+        (json.dumps(["床前明月光，疑是地上影。"], ensure_ascii=False),),
+    )
+    conn.execute(
+        "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, content, normalized, "
+        "char_len, content_simple, normalized_simple, fame) "
+        "VALUES ('v_dup', 'p_dup', '唐', 'shi', '李白', '静夜思', 0, '床前明月光，', '床前明月光', "
+        "5, '床前明月光，', '床前明月光', 0.9)",
+    )
+    conn.commit()
+    conn.close()
+
+    _, headers = login(client, "去重者")
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "李白"}, headers=headers)
+    body = client.get("/api/v1/discover", headers=headers).json()
+    openings = [it["content"].replace("，", "")[:5] for it in body["items"]]
+    assert len(openings) == len(set(openings)), "订阅流不应出现同诗开头重复"
