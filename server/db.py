@@ -161,6 +161,29 @@ def init_schema(conn: sqlite3.Connection) -> None:
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_phone "
         "ON user(phone) WHERE phone IS NOT NULL"
     )
+    # v0.51.0 回填：旧分枝挂接节点 content 为空、只显示「另起一树」引用卡片，
+    # 用新树首节点的评论正文补齐，使其在原树上直接显示这条评论。幂等。
+    conn.execute(
+        """
+        UPDATE node
+        SET content = (
+              SELECT n2.content FROM node n2
+              WHERE n2.tree_id = node.linked_tree_id AND n2.parent_id IS NULL
+              ORDER BY n2.created_at, n2.id LIMIT 1
+            ),
+            verse_links = (
+              SELECT n2.verse_links FROM node n2
+              WHERE n2.tree_id = node.linked_tree_id AND n2.parent_id IS NULL
+              ORDER BY n2.created_at, n2.id LIMIT 1
+            ),
+            type = 'note'
+        WHERE linked_tree_id IS NOT NULL AND (content IS NULL OR content = '')
+          AND EXISTS (
+            SELECT 1 FROM node n2
+            WHERE n2.tree_id = node.linked_tree_id AND n2.parent_id IS NULL
+          )
+        """
+    )
     conn.commit()
 
 

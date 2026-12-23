@@ -1051,13 +1051,19 @@ def create_branch(
     )
     link_id = new_id("nod_")
     link_anchor = parent["anchor_verse_id"] if parent else tree["root_verse_id"]
+    # 挂接节点即这条评论本身：直接显示评论正文（含诗句标红），末尾再附进新树的入口，
+    # 而非显示成「另起一树 · 诗名 / 根诗句」的引用卡片。
     conn.execute(
         """
         INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
                           type, content, verse_links, linked_tree_id, status, client_token, created_at)
-        VALUES (?, ?, ?, ?, ?, 'reference', '', '[]', ?, 'visible', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
         """,
-        (link_id, tree_id, body.parent_id, user["id"], link_anchor, new_tree_id, idem_key, timestamp),
+        (
+            link_id, tree_id, body.parent_id, user["id"], link_anchor,
+            body.type, content, json.dumps(verse_links, ensure_ascii=False),
+            new_tree_id, idem_key, timestamp,
+        ),
     )
     notify_content = content or f"以「{root_verse['content']}」另起一树"
     notify_for_node(conn, tree, parent, link_id, user, notify_content, timestamp)

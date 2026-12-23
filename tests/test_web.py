@@ -684,3 +684,21 @@ def test_web_poem_sheet_pick_sentence_and_branch_v0500(client):
     assert "node.linked_tree" in app
     assert "tree.source" in app
     assert ".cmt-branch{" in styles and ".tree-source{" in styles
+
+
+def test_web_view_toggle_source_and_branch_comment_v0510(client):
+    """v0.51.0 隐藏「公共视图」文字、来源条挪进卡片、挂接节点直接显示评论正文。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 视图切换只留图标，不显示「公共视图／树主视图」文字
+    assert 'class="mini view-toggle"' in app
+    assert "ME_ICONS.visibility" in app
+    assert ">公共视图<" not in app and ">树主视图<" not in app
+    assert ".view-toggle{" in styles
+    # 「挂自《…》」移进 root-card 顶部并醒目
+    assert "${source}\n      <div class=\"poem-title" in app
+    assert "↗ 挂自 " in app
+    assert ".tree-source{" in styles and "color:var(--accent);background:var(--accent-soft)" in styles
+    # 挂接节点正文照常渲染，仅留简洁进树入口、不再显示新树根诗句
+    assert '<span class="cb-label">↗ 已另起一树' in app
+    assert "cb-line" not in app and ".cmt-branch .cb-line" not in styles

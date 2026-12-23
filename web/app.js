@@ -1073,14 +1073,15 @@ function drawTree(tree, viewMode) {
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
     : '';
 
+  // 视图切换只留极简图标、不显示「公共视图／树主视图」文字（不打断树主管理能力）。
   const otherView = viewMode === 'owner' ? '' : '?view=owner';
   const viewLink = isOwner
-    ? `<a class="mini" href="#/tree/${encodeURIComponent(tree.id)}${otherView}">${viewMode === 'owner' ? '公共视图' : '树主视图'}</a>`
+    ? `<a class="mini view-toggle" href="#/tree/${encodeURIComponent(tree.id)}${otherView}" title="${viewMode === 'owner' ? '切到公共视图' : '切到树主视图'}" aria-label="切换视图">${ME_ICONS.visibility}</a>`
     : '';
 
   const branches = buildBranches(nodes, tree);
   const source = tree.source
-    ? `<a class="tree-source" href="#/tree/${esc(tree.source.tree_id)}">挂自 ${disp(tree.source.title ? `《${tree.source.title}》` : tree.source.content)}</a>`
+    ? `<a class="tree-source" href="#/tree/${esc(tree.source.tree_id)}">↗ 挂自 ${disp(tree.source.title ? `《${tree.source.title}》` : tree.source.content)}</a>`
     : '';
 
   viewEl.innerHTML = `<section class="page tree-page">
@@ -1088,9 +1089,9 @@ function drawTree(tree, viewMode) {
       <button class="back" data-back>← 返回</button>
       <div class="tree-actions">${viewLink}</div>
     </div>
-    ${source}
 
     <section class="root-card">
+      ${source}
       <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${titleText}</div>
       <div class="meta">${bylineChips(
         (rootVerse && rootVerse.dynasty) || root.dynasty,
@@ -1239,8 +1240,7 @@ function leafCard(node, tree) {
       </div>
       ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links, anchor)}</div>` : ''}
       ${node.linked_tree ? `<a class="cmt-branch" href="#/tree/${esc(node.linked_tree.tree_id)}?view=owner">
-        <span class="cb-label">另起一树 · ${disp(node.linked_tree.author)}${node.linked_tree.title ? `《${disp(node.linked_tree.title)}》` : ''}</span>
-        <span class="cb-line">${disp(node.linked_tree.content)}</span>
+        <span class="cb-label">↗ 已另起一树${node.linked_tree.title ? ` · ${disp(node.linked_tree.title)}` : ''}</span>
       </a>` : ''}
       ${clueChips(node.clues)}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}

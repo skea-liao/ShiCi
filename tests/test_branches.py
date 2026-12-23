@@ -41,8 +41,10 @@ def test_branch_creates_new_tree_and_link_on_old_tree(client):
     assert new_tree["source"]["tree_id"] == tree["id"]
     assert new_tree["source"]["title"] == "静夜思"
 
-    # 原树上多了一个挂接节点，挂在被点节点下、指向新树
+    # 原树上多了一个挂接节点：挂在被点节点下、直接显示评论正文、可点进新树
     assert link_node["parent_id"] == old_node["id"]
+    assert link_node["type"] == "note"
+    assert "异乡看月亮" in link_node["content"]
     assert link_node["linked_tree"]["tree_id"] == new_tree["id"]
     assert link_node["linked_tree"]["content"] == "举头望明月，低头思故乡。"
 

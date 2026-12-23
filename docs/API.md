@@ -756,6 +756,8 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
 
 v0.50.0 新增。全诗弹层选句写评论时，一次事务创建两棵树之间的连接：以选中句 `root_verse_id` 新起一棵公开树（`tree.source_tree_id` 指向原树）、在新树写入用户的评论作为首节点、并在原树 `parent_id` 下新增一个 `linked_tree_id` 指向新树的挂接节点。两棵树都能独立显示，通过 `tree.source` 与 `node.linked_tree` 双向可点到达；原树树主/被回复者按 `create_node` 同样规则收到通知。
 
+v0.51.0 起，原树挂接节点本身即这条评论：写入 `content` 与 `verse_links`、`type='note'`，在原树上直接显示评论正文并在末尾附进新树入口；启动迁移会把旧版空 `reference` 挂接节点按新树首节点回填正文。
+
 请求：
 
 ```json
