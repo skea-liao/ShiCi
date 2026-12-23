@@ -134,13 +134,14 @@ def insert_node(db_file):
         anchor_verse_id: str = "v_test_1",
         node_type: str = "note",
         content: str = "",
+        linked_tree_id: str | None = None,
     ) -> None:
         conn = sqlite3.connect(db_file)
         conn.execute(
             """
             INSERT INTO node (id, tree_id, parent_id, author_id,
-                              anchor_verse_id, type, content, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              anchor_verse_id, type, content, status, created_at, linked_tree_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 node_id,
@@ -152,6 +153,7 @@ def insert_node(db_file):
                 content,
                 status,
                 created_at,
+                linked_tree_id,
             ),
         )
         conn.commit()

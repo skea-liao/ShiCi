@@ -80,6 +80,30 @@ def test_overview_aggregates_user_data(client, insert_node):
     assert "不该被统计" not in values
 
 
+def test_overview_recent_dedups_branch_pair(client, insert_node):
+    """v0.55.0 分枝写作同正文同时刻存两节点（新树主节点 + 原树挂接节点），recent 只显示一次且保留新树主节点。"""
+    user, headers = login(client, "分枝用户")
+    uid = user["id"]
+    old_tree = create_tree(client, headers)
+    new_tree = create_tree(client, headers)
+    ts = "2026-12-23T02:56:29.889276Z"
+    text = "让我想起唐伯虎唐寅，桃花坞里桃花庵，桃花庵下桃花仙。"
+    # 原树上的挂接节点（linked_tree_id 指向新树）先插入
+    insert_node(
+        "n_bridge", old_tree["id"], uid,
+        created_at=ts, content=text, linked_tree_id=new_tree["id"], node_type="reference",
+    )
+    # 新树上的主节点（无 linked_tree_id）后插入
+    insert_node("n_main", new_tree["id"], uid, created_at=ts, content=text)
+
+    resp = client.get("/api/v1/me/overview", headers=headers)
+    assert resp.status_code == 200
+    recent = resp.json()["recent"]
+    assert len(recent) == 1
+    assert recent[0]["node_id"] == "n_main"
+    assert recent[0]["tree_id"] == new_tree["id"]
+
+
 def test_overview_respects_limits(client, insert_node):
     """分页参数生效。"""
     user, headers = login(client, "限量用户")

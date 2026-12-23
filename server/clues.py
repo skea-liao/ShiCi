@@ -351,7 +351,7 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
     """
     # 我写的有效节点（含我起树之外的接力），按时间倒序。
     nodes = conn.execute(
-        """SELECT id, tree_id, anchor_verse_id, content, created_at, verse_links
+        """SELECT id, tree_id, anchor_verse_id, content, created_at, verse_links, linked_tree_id
            FROM node
            WHERE author_id = ? AND status != 'deleted'
            ORDER BY created_at DESC, id DESC""",
@@ -425,10 +425,11 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
                 prev["last_at"] = row["created_at"] or ""
 
     # 我最近写的（打头区块）：节点正文 + 所属树根诗。
-    recent = []
-    for row in nodes[:recent_limit]:
+    # 展示层按正文去重：分枝写作为同一条正文在新树首节点与原树挂接节点各存一份，
+    # 只在「接着自己写」里显示一次（优先保留新树主节点），不改原始库。
+    def _recent_item(row):
         meta = tree_meta.get(row["tree_id"], {})
-        recent.append({
+        return {
             "node_id": row["id"],
             "tree_id": row["tree_id"],
             "content": row["content"] or "",
@@ -436,7 +437,25 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
             "tree_title": meta.get("title", ""),
             "tree_author": meta.get("author", ""),
             "tree_verse_id": meta.get("verse_id", ""),
-        })
+        }
+
+    # 分枝同一次提交会用同一时间戳在新树写主节点、在原树写挂接节点，
+    # 正文也完全相同：按「正文 + 时刻」合并这一对，优先保留主节点，
+    # 使「续写」落到这条评论真正所在的树；不误伤不同时刻写的相同文字。
+    best_by_key: dict[tuple, dict] = {}
+    order: list[tuple] = []
+    for row in nodes:
+        key = (fold_key((row["content"] or "").strip()), row["created_at"] or "")
+        if not key[0]:
+            key = (f"__id__{row['id']}", row["created_at"] or "")
+        if key not in best_by_key:
+            best_by_key[key] = row
+            order.append(key)
+        else:
+            cur = best_by_key[key]
+            if cur["linked_tree_id"] and not row["linked_tree_id"]:
+                best_by_key[key] = row
+    recent = [_recent_item(best_by_key[k]) for k in order[:recent_limit]]
 
     # 牵涉的诗词：按最近互动倒序，附段落供前端合句成一行。
     # 同一首诗的繁简双版本 poem_id 不同，按诗文开头 fold_key 再去重一层。
