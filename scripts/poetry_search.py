@@ -630,6 +630,17 @@ class VerseIndex:
         add(self._rows(
             "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), limit * 5), "prefix")
 
+        # 2b. 名篇种子补召回：步骤 2 的前缀 LIMIT 常被「明月。」这类叠句和冷门诗
+        #     占满，导致「明月几时有」「床前明月光」等名篇落到截断之外。对包含 q
+        #     的名篇首句种子单独按索引取回（种子仅数十条，毫秒级），使意象词
+        #     检索也能把教材名篇顶到前排。
+        if len(q) >= 2:
+            for seed in self._FAMOUS_FIRSTLINES:
+                if q in seed:
+                    add(self._rows(
+                        "normalized_simple LIKE ? ESCAPE '\\'",
+                        (f"{like_escape(seed)}%",), 3), "prefix")
+
         # 3. 诗名/作者（与诗句结果并存）。按匹配精度加权：
         #    完整标题/作者 > 标题前缀 > 标题包含，确保搜「山坡羊 潼关怀古」
         #    或「潼关怀古」时目标诗排在泛化的近似句之前。

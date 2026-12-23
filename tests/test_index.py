@@ -312,3 +312,33 @@ def test_search_short_exact_refrain_not_on_top(db_file):
         assert hits and hits[0]["title"] != "明月词", "「明月。」叠句不应霸榜"
     finally:
         idx.close()
+
+
+def test_search_imagery_recovers_famous_verses(db_file):
+    """v0.64.0：搜意象词「明月」时，名篇首句种子补召回让名句进入候选。
+
+    前缀 LIMIT 易被叠句/冷门诗占满，2b 分支对包含 q 的名篇种子单独取回，
+    使「明月几时有」等教材名篇不至于落到截断之外。
+    """
+    conn = sqlite3.connect(db_file)
+    for pid, title, content in [
+        ("p_mingyue", "明月词", "明月。"),
+        ("p_shuidiao", "水调歌头", "明月几时有，把酒问青天。"),
+    ]:
+        conn.execute(
+            "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+            "VALUES (?,?,?,?,?,?,?,?,0)",
+            (pid, "宋", "ci", "苏轼", title, f'["{content}"]', "苏轼", title),
+        )
+    conn.commit()
+    conn.close()
+    _add_verse(db_file, "v_mingyue", "p_mingyue", "宋", "苏轼", "明月词", 0, "明月。")
+    _add_verse(db_file, "v_shuidiao", "p_shuidiao", "宋", "苏轼", "水调歌头", 0, "明月几时有，把酒问青天。")
+
+    idx = VerseIndex(db_file)
+    try:
+        hits = idx.search("明月", limit=10, fuzzy=True)
+        titles = [h["title"] for h in hits]
+        assert "水调歌头" in titles, "名篇「明月几时有」应被补召回进候选"
+    finally:
+        idx.close()
