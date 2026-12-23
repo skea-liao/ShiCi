@@ -328,13 +328,6 @@ input,textarea{font:inherit;color:inherit}
 }
 .expand:active{opacity:.8}
 .root-tools{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
-.mini{
-  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);border:1px solid var(--line);
-  background:var(--card);border-radius:20px;padding:5px 10px;
-}
-.mini.on{color:var(--accent);border-color:var(--accent-soft);background:var(--accent-soft)}
-.view-toggle{display:inline-flex;align-items:center;justify-content:center;padding:5px;border-radius:50%;width:30px;height:30px}
-.view-toggle svg{width:16px;height:16px}
 /* ── 接力列表（微信视频号评论式：头像 + 正文 + 图标操作，扁平无卡片） ── */
 .branch{
   margin-top:0;
@@ -367,9 +360,9 @@ input,textarea{font:inherit;color:inherit}
 }
 .cmt-branch .cb-label{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--accent)}
 .tree-source{
-  display:inline-block;margin:0 auto 10px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  display:inline-block;max-width:min(60vw,240px);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
   color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent-soft);
-  border-radius:20px;padding:4px 12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border-radius:20px;padding:5px 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .tree-source:active{opacity:.8}
 /* 更多操作：默认只露一个很轻的「···」，点开才出浮层，不占主内容 */
