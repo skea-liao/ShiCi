@@ -15,7 +15,7 @@ import json
 import sqlite3
 import threading
 
-from scripts.poetry_search import VerseIndex, clean_title, fold_key
+from scripts.poetry_search import AUTHOR_ALIAS_MAP, VerseIndex, clean_title, fold_key
 from server.discover import IMAGERY_ANCHORS, IMAGERY_LEXICON, _anchored_verses
 
 # ---------------- 朝代别名 → 库内 dynasty 规范值 ----------------
@@ -122,6 +122,9 @@ KNOWN_AUTHORS = {
 }
 _AUTHOR_STOP = {"无名氏", "佚名", "失名", "阙名", "作者不详", "无名"}
 _MIN_POEM_COUNT = 50  # 高频门槛：知名作者基本都达标，冷门两字名被挡在门外
+# 正文线索只收三字及以上的别称：像「山谷」「白石」「放翁」「稼轩」这类两字号
+# 在普通句子里可能是地名/物象，放进正文匹配会误报作者；作者页按完整别名查询不受此限。
+_CLUE_ALIASES = {k: v for k, v in AUTHOR_ALIAS_MAP.items() if len(k) >= 3}
 
 _CONTEXT_CACHE: dict[str, "ClueContext"] = {}
 _CONTEXT_LOCK = threading.Lock()
@@ -146,7 +149,7 @@ def build_context(db_path: str) -> ClueContext:
         cached = _CONTEXT_CACHE.get(key)
         if cached is not None:
             return cached
-        authors: set[str] = set(KNOWN_AUTHORS)
+        authors: set[str] = set(KNOWN_AUTHORS) | set(_CLUE_ALIASES)
         dynasties: set[str] = set()
         conn = sqlite3.connect(key)
         try:
@@ -234,10 +237,11 @@ def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 4) -> 
             if _single_dynasty_ok(text, pos):
                 hits.append((pos, pos + 1, 0, ch))
 
-    # 作者
+    # 作者：命中别称/字号后归一到规范名，保证「唐伯虎」→「唐寅」、「苏东坡」→「苏轼」，
+    # 点开线索 chip 能进同一作者页看到该人全部作品、版图计数也不分裂。
     if ctx is not None:
         for start, end, name in _match_authors(text, ctx.authors):
-            hits.append((start, end, 1, name))
+            hits.append((start, end, 1, AUTHOR_ALIAS_MAP.get(name, name)))
 
     # 意象 / 情感（统一 imagery 维度）
     for word, (_kind, tag) in ALL_TERMS.items():

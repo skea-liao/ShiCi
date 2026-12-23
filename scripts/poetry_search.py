@@ -65,11 +65,84 @@ def fold_key(text: str) -> str:
     return KEEP.sub("", PUNCT.sub("", s))
 
 
-# 作者字号/本名别名：同一人的不同署名合并到同一规范名。
-# 数据源既有以字行（陶潜）也有以号行（陶渊明），繁简双版本又各存一套，
-# 作者页精确匹配会把同一人拆成几页，故查询时把这些写法一并展开。
-AUTHOR_ALIAS_GROUPS = [
-    ("陶渊明", "陶潜"),
+# 作者字号/本名/常用别称：同一人的不同写法合并到同一规范名（组首为库内主署名）。
+# 数据源既有以字行（陶潜）也有以号行（陶渊明），繁简双版本又各存一套；
+# 用户在接力里又常写「唐伯虎」「苏东坡」这类通行别称。
+# 作者页查询与正文线索提取共用这张表，保证点开 `#唐寅` 能看到唐寅的全部作品。
+# 只收无歧义的常用别称，且已核对不与库内其他独立作者署名冲突。
+AUTHOR_ALIAS_GROUPS: list[tuple[str, ...]] = [
+    ("陶渊明", "陶潜", "靖节先生", "五柳先生"),
+    ("唐寅", "唐伯虎", "唐解元", "六如居士", "桃花庵主"),
+    ("苏轼", "苏东坡", "苏子瞻", "东坡居士"),
+    ("李白", "李太白", "青莲居士", "谪仙人"),
+    ("杜甫", "杜子美", "少陵野老", "杜工部", "诗圣"),
+    ("白居易", "白乐天", "香山居士", "醉吟先生"),
+    ("王维", "王摩诘", "摩诘居士", "诗佛"),
+    ("李商隐", "玉溪生", "樊南生"),
+    ("杜牧", "杜牧之", "樊川居士"),
+    ("欧阳修", "欧阳永叔", "六一居士", "醉翁"),
+    ("辛弃疾", "辛幼安", "稼轩", "稼轩居士"),
+    ("李清照", "李易安", "易安居士"),
+    ("王安石", "王介甫", "半山居士"),
+    ("陆游", "陆务观", "陆放翁", "放翁"),
+    ("黄庭坚", "黄鲁直", "山谷道人", "山谷"),
+    ("秦观", "秦少游", "淮海居士"),
+    ("柳永", "柳耆卿", "柳三变"),
+    ("周邦彦", "周美成", "清真居士"),
+    ("晏殊", "晏同叔"),
+    ("晏几道", "晏小山"),
+    ("范仲淹", "范希文"),
+    ("司马光", "司马君实"),
+    ("杨万里", "杨廷秀", "诚斋", "诚斋先生"),
+    ("范成大", "范致能", "石湖居士"),
+    ("姜夔", "姜尧章", "白石道人", "白石"),
+    ("吴文英", "吴君特", "梦窗"),
+    ("文天祥", "文宋瑞"),
+    ("岳飞", "岳鹏举"),
+    ("林逋", "林和靖", "和靖先生"),
+    ("朱熹", "朱晦庵", "晦翁"),
+    ("李煜", "李后主", "南唐后主"),
+    ("曹雪芹", "曹霑"),
+    ("蒲松龄", "蒲留仙", "聊斋先生"),
+    ("郑燮", "郑板桥"),
+    ("纳兰性德", "纳兰容若", "容若"),
+    ("龚自珍", "龚定庵"),
+    ("梁启超", "梁任公", "饮冰室主人"),
+    ("王国维", "王静安"),
+    ("鲁迅", "周树人"),
+    ("屈原", "屈平"),
+    ("曹操", "曹孟德"),
+    ("曹植", "曹子建"),
+    ("嵇康", "嵇叔夜"),
+    ("阮籍", "阮嗣宗"),
+    ("谢灵运", "谢康乐"),
+    ("孟浩然", "孟襄阳"),
+    ("王昌龄", "王少伯"),
+    ("王之涣", "王季凌"),
+    ("高适", "高达夫"),
+    ("岑参", "岑嘉州"),
+    ("贺知章", "贺监", "四明狂客"),
+    ("张九龄", "张曲江"),
+    ("陈子昂", "陈伯玉"),
+    ("刘长卿", "刘随州"),
+    ("韦应物", "韦苏州"),
+    ("李贺", "李长吉"),
+    ("贾岛", "贾浪仙"),
+    ("孟郊", "孟东野"),
+    ("温庭筠", "温飞卿"),
+    ("韦庄", "韦端己"),
+    ("刘禹锡", "刘梦得"),
+    ("韩愈", "韩退之", "韩昌黎"),
+    ("柳宗元", "柳河东", "柳柳州"),
+    ("元稹", "元微之"),
+    ("马致远", "马东篱"),
+    ("关汉卿", "关已斋"),
+    ("于谦", "于廷益"),
+    ("杨慎", "杨升庵"),
+    ("汤显祖", "汤临川"),
+    ("赵孟頫", "赵子昂", "松雪道人"),
+    ("颜真卿", "颜鲁公"),
+    ("米芾", "米元章"),
 ]
 
 
@@ -81,6 +154,28 @@ def _conv(text: str) -> str:
     if _T2S_CONVERTER is None:
         _T2S_CONVERTER = OpenCC("t2s")
     return _T2S_CONVERTER.convert(text)
+
+
+# 别名/规范名 → 规范显示名（简繁双写都登记），供正文线索提取归一。
+_S2T_CONVERTER = None
+
+
+def _conv_t(text: str) -> str:
+    """简转繁（复用全局 OpenCC 实例），把简体别名也登记为繁体写法。"""
+    global _S2T_CONVERTER
+    if not OpenCC:
+        return text
+    if _S2T_CONVERTER is None:
+        _S2T_CONVERTER = OpenCC("s2t")
+    return _S2T_CONVERTER.convert(text)
+
+
+AUTHOR_ALIAS_MAP: dict[str, str] = {}
+for _group in AUTHOR_ALIAS_GROUPS:
+    _canon = _group[0]
+    for _member in _group:
+        for _form in (_member, _conv_t(_member)):
+            AUTHOR_ALIAS_MAP[_form] = _canon
 
 
 # 数据源（chinese-poetry 校勘本）常把「词牌/正题」与「词前小序 / 版本校记」
@@ -283,18 +378,19 @@ class VerseIndex:
             for v in variants:
                 mapping[v] = entry
                 mapping[simple_of(v)] = entry
-        # 别名组之间没有出现在库里的写法也登记，保证点「陶渊明」能展开到「陶潜」
+        # 别名组里没有出现在库里的写法也登记，保证点「唐伯虎」能展开到「唐寅」；
+        # 同时补上每个成员的繁简两写，使繁体刻本署名的作品也能一并命中。
         for group in AUTHOR_ALIAS_GROUPS:
             canon = group[0]
             all_variants = []
             for member in group:
                 all_variants.extend(by_simple.get(simple_of(member), []))
-                all_variants.append(member)
-                all_variants.append(simple_of(member))
+                for form in (member, simple_of(member), _conv_t(member), _conv_t(simple_of(member))):
+                    all_variants.append(form)
             entry = (canon, sorted(set(all_variants)))
             for member in group:
-                mapping[member] = entry
-                mapping[simple_of(member)] = entry
+                for form in (member, simple_of(member), _conv_t(member), _conv_t(simple_of(member))):
+                    mapping[form] = entry
         VerseIndex._AUTHOR_MAP_CACHE[key] = mapping
         return mapping
 
