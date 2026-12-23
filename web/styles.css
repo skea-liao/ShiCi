@@ -917,6 +917,7 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);cursor:pointer;
   -webkit-tap-highlight-color:transparent;
 }
+#home-notif[hidden]{display:none}
 #home-notif:active{background:var(--accent-soft)}
 .hn-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
 .hn-go{margin-left:auto;color:var(--accent);white-space:nowrap;flex-shrink:0}
