@@ -241,14 +241,13 @@ def test_web_journal_minimal_and_complete_verse(client):
     """手账页精简：删筛选/星号/标题，红色只留诗句，半句补全到整句。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 公开/私密筛选组与「我的诗词手账」标题已移除；排序仍保留
+    # 手账独立页已并入灵感主屏，筛选与排序控件移除
     assert "data-filter" not in app
-    assert "data-filter-val" not in app
+    assert "data-sort-val" not in app
     assert "我的诗词手账" not in app
-    assert "data-sort-val" in app
-    # 半句补全函数已落地并被手账卡片使用
+    # 半句补全函数已落地并被 fullLine 统一调用
     assert "function completeVerse" in app
-    assert "completeVerse(seed, paras)" in app
+    assert "function fullLine" in app and "completeVerse(seed, paras)" in app
     # 星号装饰移除；诗句仍为强调红，选中态改为中性墨色
     assert "❋" not in styles
     assert ".node .seed{" in styles and "color:var(--accent)" in styles
@@ -385,34 +384,36 @@ def test_web_poem_sheet_layout_matches_root_card(client):
 
 
 def test_web_my_path_home(client):
-    """首页「我」域：写一句引导 + 数字入口 + 接着自己写 + 我的意象。
-    v0.41.0 收敛后，公共接力移到发现、牵涉诗词移到诗库，首页只承载「延续自己」。"""
+    """v0.57.0 灵感页合一：两个真实数字（写了多少句 / 关联多少首）+ 我写过的 + 我遇到的诗。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 首页渲染与分段（发现已独立成 tab，首页只留 path/journal）
+    # 取消「我的诗路 / 我的手账」两个割裂分段，登录一屏、未登录进发现
     assert "function renderMyPath(" in app
-    assert "['path', '我的诗路']" in app          # 分段栏第一项是首页
-    assert "const first = logged ? 'path' : 'discover'" in app  # 登录进首页、未登录进发现
-    assert "segment === 'path'" in app
-    # 数据从 /me/overview 聚合
-    assert "api('/me/overview')" in app
-    # 引导去写 + 接着自己写
-    assert "此刻，你想说什么？" in app and "data-write-prompt" in app  # 写一句引导
-    assert "接着自己写" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
-    assert "我的手账" in app
-    assert "openWriteSheet({ mode: 'free' })" in app                # 引导直达从零写
-    # 数字入口：三个数字都可点，落到对应列表；首页不再读公共接力
+    assert "['path', '我的诗路']" not in app
+    assert "renderJournal" not in app
+    assert "const segment = session.token ? 'path' : 'discover'" in app
+    assert "api('/me/overview?recent_limit=500&poems_limit=500')" in app
+    # 写一句引导
+    assert "此刻，你想说什么？" in app and "data-write-prompt" in app
+    assert "openWriteSheet({ mode: 'free' })" in app
+    # 两个核心数字，严格等于两块列表；接力/起树不再分列
     assert "function pathHero(" in app
-    assert "<b>${nodes}</b>" in app and "<b>${trees}</b>" in app and "<b>${poems}</b>" in app
-    assert 'data-stat="nodes"' in app and 'data-stat="trees"' in app and 'data-stat="poems"' in app
-    assert "loadHomePublic" not in app and "id=\"mp-public\"" not in app  # 接着别人评已移出首页
+    assert 'data-stat="written"' in app and "<b>${written}</b>" in app
+    assert 'data-stat="poems"' in app and "<b>${poems}</b>" in app
+    assert "<b>${trees}</b>" not in app
+    assert "stats.written ?? recent.length" in app and "stats.poems ?? poems.length" in app
+    # 两条并列内容流：我写过的（具体评论）+ 我遇到的诗（诗句）
+    assert "我写过的" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
+    assert "我遇到的诗" in app and "function verseCard(" in app
+    assert 'data-expand="written"' in app and 'data-expand="poems"' in app
+    assert "loadHomePublic" not in app and "id=\"mp-public\"" not in app
     # 意象 chip 复用全局委托
     assert "data-clue-kind" in app and "data-idx-kind" in app
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
     assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
-    assert ".write-prompt{" in styles and ".mp-stat{" in styles
+    assert ".write-prompt{" in styles and ".mp-stat{" in styles and ".mp-expand{" in styles
     assert "color:var(--accent)" in styles
-    assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles  # 成就数字随全站字号缩放
+    assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles
 
 
 def test_web_desktop_layout(client):
@@ -496,23 +497,21 @@ def test_web_write_first_refactor(client):
 
 
 def test_web_page_architecture_v041(client):
-    """v0.41.0 页面关系收敛：5 入口→3 功能域（我/诗库/发现），每页一个动词。"""
+    """v0.57.0 页面关系：灵感（我的诗路 + 发现）、诗库、我的；数字落到对应内容流。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 数字入口：接力→手账最近活跃、起树→手账最新创建、诗词→诗库 mine
-    assert "data-stat=\"nodes\"" in app
-    assert "kind === 'poems'" in app and "navigate('/library?scope=mine')" in app
-    assert "/?tab=journal&sort=" in app and "kind === 'trees' ? 'created' : 'active'" in app
-    # 手账按数字入口带来的 sort 参数初始化
-    assert "location.hash.split('?')[1]" in app and "get('sort') === 'created'" in app
+    # 两个核心数字：写了多少句 / 关联多少首，就地展开对应内容流
+    assert "data-stat=\"written\"" in app and "data-stat=\"poems\"" in app
+    assert "data-expand=\"written\"" in app and "data-expand=\"poems\"" in app
 
-    # 诗库「我遇到的诗」视图：scope 透传 + mine 模式 + /me/overview 的 poems
+    # 诗库「我遇到的诗」视图：scope 透传 + mine 模式 + /me/overview 全量 poems
     assert "path === '/library'" in app and "query.get('scope')" in app
     assert "renderLibrary(q, myEpoch, scope)" in app
     assert "function mineLayout(" in app and "async function loadMine(" in app
     assert "scope === 'mine'" in app and "mode === 'mine'" in app
     assert "id=\"mine-body\"" in app
+    assert "api('/me/overview?poems_limit=500')" in app
     # 「用这句写」提为卡片主动作
     assert 'class="vc-write"' in app and "用这句写 ›" in app
     assert ".vc-write{" in styles

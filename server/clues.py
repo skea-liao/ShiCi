@@ -344,9 +344,13 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
                 imagery_limit: int = 12) -> dict:
     """一次聚合「我的诗路」首页所需数据，不改原始库、只读 user 自己的数据。
 
-    - stats：我的接力数（有效节点）、起树数、牵涉诗词去重数。
-    - recent：我最近写的节点，带所属树根诗名/作者，供「点此续写」。
-    - poems：我牵涉过的诗词，按 poem_id 去重、带段落供一行化卡片。
+    v0.57.0 口径统一：前端只展示两个核心数——written（我写了多少句，
+    分枝双节点去重后的独立评论数）与 poems（关联了多少首诗，按诗文开头
+    繁简归一去重后的总数）。stats.poems 与全量 poems 严格一致，不再出现
+    「显示 55 首、点进去只有 12 首」的错位。nodes/trees 保留供兼容。
+
+    - recent：我写过的全部节点，带所属树根诗名/作者，供「点此续写」。
+    - poems：我关联过的全部诗词，去重、带段落供一行化卡片。
     - imagery：从「我写的接力正文」提取的线索聚合计数（朝代/作者/意象）。
     """
     # 我写的有效节点（含我起树之外的接力），按时间倒序。
@@ -455,14 +459,17 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
             cur = best_by_key[key]
             if cur["linked_tree_id"] and not row["linked_tree_id"]:
                 best_by_key[key] = row
-    recent = [_recent_item(best_by_key[k]) for k in order[:recent_limit]]
+    all_recent = [_recent_item(best_by_key[k]) for k in order]
+    recent = all_recent[:recent_limit]
 
     # 牵涉的诗词：按最近互动倒序，附段落供前端合句成一行。
     # 同一首诗的繁简双版本 poem_id 不同，按诗文开头 fold_key 再去重一层。
+    # 全量去重后才是「关联了多少首」，展示条数再按 poems_limit 截断，
+    # 保证首页数字与「我遇到的诗」完整列表口径一致。
     sorted_poems = sorted(
         poem_map.values(), key=lambda x: x["last_at"], reverse=True
     )
-    poems = []
+    all_poems = []
     seen_open: set[str] = set()
     for item in sorted_poems:
         pid = item["poem_id"]
@@ -474,7 +481,7 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
         if not opening or opening in seen_open:
             continue
         seen_open.add(opening)
-        poems.append({
+        all_poems.append({
             "verse_id": item["verse_id"],
             "poem_id": pid,
             "dynasty": info["dynasty"] if info else "",
@@ -485,8 +492,7 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
             "paragraphs": paragraphs,
             "last_at": item["last_at"],
         })
-        if len(poems) >= poems_limit:
-            break
+    poems = all_poems[:poems_limit]
 
     # 意象版图：计数降序、稳定按标签名排序。
     imagery = [
@@ -498,9 +504,10 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
 
     return {
         "stats": {
-            "nodes": len(nodes),
-            "trees": tree_count,
-            "poems": len(poem_map),
+            "written": len(all_recent),  # 我写了多少句（分枝双节点去重后的独立评论）
+            "poems": len(all_poems),     # 关联了多少首（与全量 poems 一致）
+            "nodes": len(nodes),         # 兼容：有效节点数
+            "trees": tree_count,         # 兼容：我起的树数
         },
         "recent": recent,
         "poems": poems,

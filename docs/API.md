@@ -277,7 +277,7 @@
 | 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
 | 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
 | 10a | GET | `/api/v1/public/trees` | 发现：全部公共树（按最近活跃降序，匿名可用） |
-| 10b | GET | `/api/v1/me/overview` | 我的诗路：一次聚合成就数/最近写的/牵涉诗词/意象版图 |
+| 10b | GET | `/api/v1/me/overview` | 我的诗路：我写了多少句 / 关联多少首 + 对应完整列表 / 意象版图 |
 | 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
 | 11a | POST | `/api/v1/trees/{tree_id}/branches` | v0.50.0：选句分枝，既以该句新起一棵树，又挂回原树 |
 | 11b | PATCH | `/api/v1/nodes/{node_id}` | 作者编辑自己的接力（正文 + 诗句关联） |
@@ -643,19 +643,21 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
 
 #### GET `/api/v1/me/overview`
 
-「我的诗路」成就首页：一次聚合成就与三块内容，只读当前用户自己的数据（含起树之外的接力），不改原始库。需登录。
+「我的诗路」灵感主屏：一次聚合两个核心数与三块内容，只读当前用户自己的数据，不改原始库。需登录。
+
+v0.57.0 起「接力」与「起树」合并为「我写了多少句」（`stats.written`），`stats.poems` 与 `poems` 全量去重列表严格一致，不再出现首页显示 55、点进去只有 12 的错位。
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `recent_limit` | 6 | 我最近写的节点条数（1–20） |
-| `poems_limit` | 12 | 牵涉的诗词条数（1–40） |
+| `recent_limit` | 6 | 我写过的节点条数（1–500） |
+| `poems_limit` | 12 | 关联的诗词条数（1–500） |
 | `imagery_limit` | 12 | 意象版图标签数（1–40） |
 
 ```json
 {
-  "stats": { "nodes": 11, "trees": 6, "poems": 21 },
+  "stats": { "written": 10, "poems": 21, "nodes": 11, "trees": 6 },
   "recent": [
-    { "node_id": "nod_...", "tree_id": "tre_...", "content": "我写的接力正文", "created_at": "...", "tree_title": "静夜思", "tree_author": "李白", "tree_verse_id": "v_..." }
+    { "node_id": "nod_...", "tree_id": "tre_...", "content": "我写的评论正文", "created_at": "...", "tree_title": "静夜思", "tree_author": "李白", "tree_verse_id": "v_..." }
   ],
   "poems": [
     { "verse_id": "v_...", "poem_id": "p_...", "dynasty": "唐", "author": "李白", "title": "静夜思", "content": "床前明月光，", "first_line": "床前明月光，", "paragraphs": ["..."], "last_at": "..." }
@@ -664,9 +666,10 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
 }
 ```
 
-- `stats.nodes`：有效接力数（排除 `deleted`）；`stats.poems`：牵涉诗词按 `poem_id` 去重数。
+- `stats.written`：我写了多少句（分枝双节点按正文+时刻去重后的独立评论数，等于全量 `recent` 长度）；`stats.poems`：关联了多少首（按诗文开头繁简归一去重后的总数，等于全量 `poems` 长度，不受 `poems_limit` 截断影响）。
+- `stats.nodes` / `stats.trees`：兼容字段，有效节点数与起树数，前端已不再分列展示。
 - `recent` 按时间倒序，带所属树根诗名，供「点此续写」；`poems` 按最近互动倒序、带段落供一行化卡片。
-- `imagery` 只从「我写的接力正文」用线索提取聚合（朝代/作者/意象），计数降序。
+- `imagery` 只从「我写的评论正文」用线索提取聚合（朝代/作者/意象），计数降序。
 
 ### 5.3b 消息提醒
 

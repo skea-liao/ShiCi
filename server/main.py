@@ -419,13 +419,13 @@ def my_account(user: dict = Depends(require_user), conn=Depends(get_db)):
 
 @app.get("/api/v1/me/overview")
 def my_path_overview(
-    recent_limit: int = Query(default=6, ge=1, le=20),
-    poems_limit: int = Query(default=12, ge=1, le=40),
+    recent_limit: int = Query(default=6, ge=1, le=500),
+    poems_limit: int = Query(default=12, ge=1, le=500),
     imagery_limit: int = Query(default=12, ge=1, le=40),
     user=Depends(require_user),
     conn=Depends(get_db),
 ):
-    """我的诗路首页：一次返回成就数、最近写的、牵涉的诗词与意象版图。"""
+    """我的诗路首页：两个真实数字（写了多少句 / 关联多少首）+ 对应全量列表。"""
     return my_overview(
         conn, user["id"], db_path(),
         recent_limit=recent_limit, poems_limit=poems_limit,

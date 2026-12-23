@@ -11,7 +11,10 @@ def test_overview_empty_user(client):
     resp = client.get("/api/v1/me/overview", headers=headers)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["stats"] == {"nodes": 0, "trees": 0, "poems": 0}
+    assert data["stats"]["written"] == 0
+    assert data["stats"]["poems"] == 0
+    assert data["stats"]["nodes"] == 0
+    assert data["stats"]["trees"] == 0
     assert data["recent"] == []
     assert data["poems"] == []
     assert data["imagery"] == []
@@ -53,10 +56,11 @@ def test_overview_aggregates_user_data(client, insert_node):
     assert resp.status_code == 200
     data = resp.json()
 
-    # 成就数：2 个有效节点、1 棵树；两节点都指向同一 poem → 1 首去重诗词
+    # 两个核心数：我写了 2 句、关联 1 首；兼容字段 nodes/trees 保留
+    assert data["stats"]["written"] == 2
+    assert data["stats"]["poems"] == 1
     assert data["stats"]["nodes"] == 2
     assert data["stats"]["trees"] == 1
-    assert data["stats"]["poems"] == 1
 
     # 最近写的：按时间倒序，n2 在前，带树根诗名
     recent = data["recent"]
@@ -98,10 +102,13 @@ def test_overview_recent_dedups_branch_pair(client, insert_node):
 
     resp = client.get("/api/v1/me/overview", headers=headers)
     assert resp.status_code == 200
-    recent = resp.json()["recent"]
+    data = resp.json()
+    recent = data["recent"]
     assert len(recent) == 1
     assert recent[0]["node_id"] == "n_main"
     assert recent[0]["tree_id"] == new_tree["id"]
+    # 分枝双节点不算两句：written 与去重后的 recent 一致
+    assert data["stats"]["written"] == 1
 
 
 def test_overview_respects_limits(client, insert_node):
@@ -125,5 +132,27 @@ def test_overview_respects_limits(client, insert_node):
     assert len(data["recent"]) == 2
     assert len(data["poems"]) <= 1
     assert len(data["imagery"]) <= 3
-    # 成就数仍反映全量，不受展示条数限制
+    # 核心数仍反映全量，不受展示条数限制
+    assert data["stats"]["written"] == 5
+    assert data["stats"]["poems"] == 1
     assert data["stats"]["nodes"] == 5
+
+
+def test_overview_stats_match_full_lists(client, insert_node):
+    """v0.57.0：两个核心数字与对应完整列表严格一致，不再「显示 55、点进去 12」。"""
+    user, headers = login(client, "口径用户")
+    uid = user["id"]
+    tree = create_tree(client, headers)
+    insert_node("n1", tree["id"], uid, anchor_verse_id="v_test_1", content="举头望明月")
+    insert_node("n2", tree["id"], uid, anchor_verse_id="v_test_2", content="低头思故乡")
+
+    small = client.get(
+        "/api/v1/me/overview", params={"poems_limit": 1, "recent_limit": 1}, headers=headers
+    ).json()
+    full = client.get(
+        "/api/v1/me/overview", params={"poems_limit": 500, "recent_limit": 500}, headers=headers
+    ).json()
+    assert small["stats"]["poems"] == full["stats"]["poems"] == 1
+    assert len(full["poems"]) == full["stats"]["poems"]
+    assert small["stats"]["written"] == full["stats"]["written"] == 2
+    assert len(full["recent"]) == full["stats"]["written"]
