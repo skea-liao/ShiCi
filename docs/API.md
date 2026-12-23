@@ -279,6 +279,7 @@
 | 10a | GET | `/api/v1/public/trees` | 发现：全部公共树（按最近活跃降序，匿名可用） |
 | 10b | GET | `/api/v1/me/overview` | 我的诗路：一次聚合成就数/最近写的/牵涉诗词/意象版图 |
 | 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
+| 11a | POST | `/api/v1/trees/{tree_id}/branches` | v0.50.0：选句分枝，既以该句新起一棵树，又挂回原树 |
 | 11b | PATCH | `/api/v1/nodes/{node_id}` | 作者编辑自己的接力（正文 + 诗句关联） |
 | 12 | DELETE | `/api/v1/nodes/{node_id}` | 作者删除自己的节点 |
 | 13 | POST | `/api/v1/nodes/{node_id}/hide` | 树主折叠他人节点 |
@@ -750,6 +751,35 @@ v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet
   "tree": { "id": "tre_01J...", "stats": { "public_nodes": 4, "participants": 2, "in_rank": true }, "updated_at": "2026-12-13T09:30:00Z" }
 }
 ```
+
+#### POST `/api/v1/trees/{tree_id}/branches`
+
+v0.50.0 新增。全诗弹层选句写评论时，一次事务创建两棵树之间的连接：以选中句 `root_verse_id` 新起一棵公开树（`tree.source_tree_id` 指向原树）、在新树写入用户的评论作为首节点、并在原树 `parent_id` 下新增一个 `linked_tree_id` 指向新树的挂接节点。两棵树都能独立显示，通过 `tree.source` 与 `node.linked_tree` 双向可点到达；原树树主/被回复者按 `create_node` 同样规则收到通知。
+
+请求：
+
+```json
+{
+  "parent_id": "nod_01H...",
+  "root_verse_id": "v_...",
+  "type": "note",
+  "content": "举头望明月，低头思故乡。我也在异乡看月亮",
+  "verse_links": [],
+  "client_token": "c_8f1a"
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `root_verse_id` | 是 | 新树根诗句，须存在于 `verse` 表 |
+| `parent_id` | 否 | 原树中挂接点的父节点，须属于该树；为空则挂在原树诗根下 |
+| `type` | 否 | `note` / `reference`，默认 `note` |
+| `content` | note 必填 | 1–2000 字，写入新树首节点；`reference` 可为空 |
+| `anchor_verse_id` | 否 | 新树首节点锚点，缺省取 `root_verse_id` |
+| `verse_links` | 否 | 正文内诗句关联注释，同 `create_node` |
+| `client_token` | 否 | 幂等键，同一原树内唯一；重复提交返回 `200` 与首次结果 |
+
+响应 `201`：`{ "tree": { ...新树详情（含 source）... }, "node": { ...原树挂接节点（含 linked_tree）... } }`。校验同 `create_node`（私密树非树主 `403`、`parent_id` 跨树 `400`、`root_verse_id` 不存在 `400`）。
 
 #### PATCH `/api/v1/nodes/{node_id}`
 

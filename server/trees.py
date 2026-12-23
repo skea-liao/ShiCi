@@ -74,10 +74,15 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
         }
 
     is_owner = viewer_id is not None and viewer_id == tree["owner_id"]
+    try:
+        source_tree_id = tree["source_tree_id"]
+    except (IndexError, KeyError):
+        source_tree_id = None
     return {
         "id": tree["id"],
         "owner": _user_obj(conn, tree["owner_id"]),
         "visibility": tree["visibility"],
+        "source": _tree_link_obj(conn, source_tree_id),
         "root": root,
         "stats": public_stats(conn, tree),
         "permissions": {
@@ -121,6 +126,25 @@ def _anchor_obj(conn, verse_id: str) -> dict:
         "author": verse["author"],
         "title": verse["title"],
         "content": verse["content"],
+    }
+
+
+def _tree_link_obj(conn, tree_id) -> dict | None:
+    """跨树链接摘要：供新树显示来源、老树节点显示挂接的分支树。"""
+    if not tree_id:
+        return None
+    tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+    if tree is None:
+        return None
+    verse = fetch_verse(conn, tree["root_verse_id"])
+    owner = _user_obj(conn, tree["owner_id"])
+    return {
+        "tree_id": tree["id"],
+        "verse_id": tree["root_verse_id"],
+        "title": (verse["title"] if verse else "") or "",
+        "content": (verse["content"] if verse else "") or tree["root_verse_id"],
+        "author": (verse["author"] if verse else "") or "",
+        "owner": owner.get("nickname") or "",
     }
 
 
@@ -212,10 +236,21 @@ def build_nodes(
     # 线索词表按库缓存、一次构建复用；库路径取不到时降级为无作者/朝代识别。
     db_path = _db_path_of(conn)
     clue_ctx = build_context(db_path) if db_path else None
+    link_cache: dict[str, dict | None] = {}
     out: list[dict] = []
     stack = list(reversed(children.get(None, [])))
     while stack:
         row = stack.pop()
+        try:
+            linked_tree_id = row["linked_tree_id"]
+        except (IndexError, KeyError):
+            linked_tree_id = None
+        if linked_tree_id:
+            if linked_tree_id not in link_cache:
+                link_cache[linked_tree_id] = _tree_link_obj(conn, linked_tree_id)
+            linked_tree = link_cache[linked_tree_id]
+        else:
+            linked_tree = None
         node = {
             "id": row["id"],
             "parent_id": display_parent[row["id"]],
@@ -226,6 +261,7 @@ def build_nodes(
             "clues": extract_clues(row["content"], clue_ctx),
             "verse_links": _verse_links(row),
             "anchor": _anchor_obj(conn, row["anchor_verse_id"]),
+            "linked_tree": linked_tree,
             "via_hidden": via_hidden[row["id"]],
             "permissions": {
                 "can_delete": viewer_id is not None

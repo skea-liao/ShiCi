@@ -23,12 +23,13 @@ CREATE TABLE IF NOT EXISTS user (
 );
 
 CREATE TABLE IF NOT EXISTS tree (
-    id             TEXT PRIMARY KEY,
-    owner_id       TEXT NOT NULL,
-    root_verse_id  TEXT NOT NULL,
-    visibility     TEXT NOT NULL DEFAULT 'public',
-    created_at     TEXT NOT NULL,
-    updated_at     TEXT NOT NULL
+    id              TEXT PRIMARY KEY,
+    owner_id        TEXT NOT NULL,
+    root_verse_id   TEXT NOT NULL,
+    visibility      TEXT NOT NULL DEFAULT 'public',
+    source_tree_id  TEXT,
+    created_at      TEXT NOT NULL,
+    updated_at      TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS node (
@@ -40,6 +41,7 @@ CREATE TABLE IF NOT EXISTS node (
     type             TEXT NOT NULL DEFAULT 'note',
     content          TEXT NOT NULL DEFAULT '',
     verse_links      TEXT NOT NULL DEFAULT '[]',
+    linked_tree_id   TEXT,
     status           TEXT NOT NULL DEFAULT 'visible',
     client_token     TEXT,
     created_at       TEXT NOT NULL
@@ -135,6 +137,11 @@ def init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE node ADD COLUMN client_token TEXT")
     if "verse_links" not in columns:
         conn.execute("ALTER TABLE node ADD COLUMN verse_links TEXT NOT NULL DEFAULT '[]'")
+    if "linked_tree_id" not in columns:
+        conn.execute("ALTER TABLE node ADD COLUMN linked_tree_id TEXT")
+    tree_columns = {row["name"] for row in conn.execute("PRAGMA table_info(tree)")}
+    if "source_tree_id" not in tree_columns:
+        conn.execute("ALTER TABLE tree ADD COLUMN source_tree_id TEXT")
     conn.execute(
         """
         CREATE UNIQUE INDEX IF NOT EXISTS idx_node_client_token

@@ -1079,12 +1079,16 @@ function drawTree(tree, viewMode) {
     : '';
 
   const branches = buildBranches(nodes, tree);
+  const source = tree.source
+    ? `<a class="tree-source" href="#/tree/${esc(tree.source.tree_id)}">挂自 ${disp(tree.source.title ? `《${tree.source.title}》` : tree.source.content)}</a>`
+    : '';
 
   viewEl.innerHTML = `<section class="page tree-page">
     <div class="tree-head">
       <button class="back" data-back>← 返回</button>
       <div class="tree-actions">${viewLink}</div>
     </div>
+    ${source}
 
     <section class="root-card">
       <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(tree.root.verse_id || '')}" data-focus="${esc(quote)}">${titleText}</div>
@@ -1234,6 +1238,10 @@ function leafCard(node, tree) {
         ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
       </div>
       ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links, anchor)}</div>` : ''}
+      ${node.linked_tree ? `<a class="cmt-branch" href="#/tree/${esc(node.linked_tree.tree_id)}?view=owner">
+        <span class="cb-label">另起一树 · ${disp(node.linked_tree.author)}${node.linked_tree.title ? `《${disp(node.linked_tree.title)}》` : ''}</span>
+        <span class="cb-line">${disp(node.linked_tree.content)}</span>
+      </a>` : ''}
       ${clueChips(node.clues)}
       ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
@@ -2447,10 +2455,10 @@ function openSheet(html, { onClose } = {}) {
 /* ---------- 诗文全文查看 ---------- */
 // 任何显示诗句的元素加 data-verse-id（有句 id）或 data-verse-q（仅文本，搜索兜底），
 // 由 document 捕获阶段的全局委托打开全文弹层。focus 用于高亮当前引用的那句。
-// 逐句渲染全诗弹层正文：每个分句对应 verse 表一条记录时标为可点选，
-// 点选即把它作为「这句」挂到评论上；focus 只决定初始高亮行。
-function poemSheetLines(verse, focusLine, byNorm) {
-  // 与 clauseSpans 同样的分句粒度，仅为 verse 表命中的分句加可点选属性。
+// 逐句渲染全诗弹层正文：点选粒度是「完整语义句」（到 。！？ 收尾），不是一个逗号分句。
+// 同一语义句内的各分句共享 pick 属性，点任一分句都整句高亮、整句作为「这句」挂到评论上。
+function poemSheetLines(verse, focusLine, byNorm, picks = []) {
+  let group = 0;
   const renderClause = (line) => {
     const html = disp(line);
     let parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
@@ -2459,12 +2467,21 @@ function poemSheetLines(verse, focusLine, byNorm) {
       if (netLen(part) <= 1 && merged.length) merged[merged.length - 1] += part;
       else merged.push(part);
     }
-    return merged.map((part) => {
-      const v = byNorm.get(norm(toSimple(part)));
-      return v
-        ? `<span class="clause pickable" data-pick-verse="${esc(v.verse_id)}" data-pick-content="${esc(v.content)}" title="选这句接着写">${part}</span>`
-        : `<span class="clause">${part}</span>`;
-    }).join('');
+    const sentence = String(line || '').trim();
+    // 优先整句命中，再退回语义句里第一个命中 verse 表的分句；文本始终取整句
+    let primary = byNorm.get(norm(toSimple(sentence))) || null;
+    if (!primary) {
+      for (const part of merged) {
+        const v = byNorm.get(norm(toSimple(part)));
+        if (v) { primary = v; break; }
+      }
+    }
+    if (!primary) return merged.map((part) => `<span class="clause">${part}</span>`).join('');
+    const gid = `s${group++}`;
+    picks.push({ group: gid, verse_id: primary.verse_id, content: sentence });
+    return merged.map((part) =>
+      `<span class="clause pickable" data-pick-group="${gid}" data-pick-verse="${esc(primary.verse_id)}" data-pick-content="${esc(sentence)}" title="选这句接着写">${part}</span>`
+    ).join('');
   };
   const stanzas = verse.poem && verse.poem.stanzas;
   return stanzaLines(stanzas, focusLine, renderClause)
@@ -2529,7 +2546,8 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
   }
 
   const focusLine = focus || verse.content || '';
-  const lines = poemSheetLines(verse, focusLine, byNorm);
+  const picks = [];
+  const lines = poemSheetLines(verse, focusLine, byNorm, picks);
   const prologue = (verse.prologue || '').trim();
   const prologueHtml = prologue
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
@@ -2549,14 +2567,23 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       <button class="btn ghost" data-close>关闭</button>
     </div>`;
 
-  // 当前选中的「这句」：默认触发弹层的那句，点选某分句后改为该句。
-  let picked = {
-    verse_id: verse.verse_id || '',
-    content: verse.content || '',
-    author: verse.author || '',
-    title: verse.title || '',
-    dynasty: verse.dynasty || '',
-  };
+  // 当前选中的「这句」：默认聚焦的完整语义句，点选某句后改为该整句（不再半句）。
+  const focusPick = picks.find((p) => sameLine(p.content, focusLine)) || picks[0];
+  let picked = focusPick
+    ? {
+      verse_id: focusPick.verse_id,
+      content: focusPick.content,
+      author: verse.author || '',
+      title: verse.title || '',
+      dynasty: verse.dynasty || '',
+    }
+    : {
+      verse_id: verse.verse_id || '',
+      content: completeVerse(verse.content || '', verse.paragraphs),
+      author: verse.author || '',
+      title: verse.title || '',
+      dynasty: verse.dynasty || '',
+    };
   const linesEl = $('.poem-sheet-lines', el);
   if (linesEl) {
     linesEl.addEventListener('click', (event) => {
@@ -2564,7 +2591,14 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       if (!span) return;
       linesEl.querySelectorAll('.clause.picked').forEach((n) => n.classList.remove('picked'));
       linesEl.querySelectorAll('.l.hi').forEach((n) => n.classList.remove('hi'));
-      span.classList.add('picked');
+      // 同一语义句的所有分句一起高亮，点哪段都是整句
+      const group = span.dataset.pickGroup;
+      if (group) {
+        linesEl.querySelectorAll(`.clause.pickable[data-pick-group="${group}"]`)
+          .forEach((n) => n.classList.add('picked'));
+      } else {
+        span.classList.add('picked');
+      }
       picked = {
         verse_id: span.dataset.pickVerse || '',
         content: span.dataset.pickContent || '',
@@ -2581,8 +2615,8 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       close();
       const chosen = picked.verse_id ? picked : verse;
       if (tree && tree.id && tree.permissions && tree.permissions.can_reply) {
-        // 树页上下文：接到当前正在看的这棵树（被点接力的下一层），不另起新树。
-        openWriteSheet({ mode: 'reply', tree, parent: parent || null, anchorVerse: chosen, onDone: onDone || refreshCurrent });
+        // 树页上下文：以选中句另起新树，同时作为分支挂回当前树（双向可链接）。
+        openWriteSheet({ mode: 'branch', tree, parent: parent || null, anchorVerse: chosen, onDone: onDone || refreshCurrent });
       } else {
         openWriteSheet({ mode: 'verse', verse: chosen });
       }
@@ -2658,8 +2692,9 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
   setTimeout(() => inputEl.focus(), 60);
 }
 
-// 统一写作内核：四种入口（从零写 / 续自己 / 评别人 / 因诗写）都走这里。
-// mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）。
+// 统一写作内核：五种入口（从零写 / 续自己 / 评别人 / 因诗写 / 选句分枝）都走这里。
+// mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）
+//       | 'branch' 以选中句新起一棵树，同时作为分支挂回当前树。
 function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, onDone, editNode = null, presetText = '' } = {}) {
   if (!session.token) {
     toast('登录后才能写');
@@ -2698,7 +2733,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     ? `${parent.author ? parent.author.nickname : '匿名'}「${truncate(parent.content || (parent.anchor && parent.anchor.content) || '引诗', 14)}」`
     : '诗根';
 
-  const title = editNode ? '编辑接力' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写一句' : '接一句';
+  const title = editNode ? '编辑接力' : mode === 'branch' ? '以此句写' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写一句' : '接一句';
   const st = {
     mode, tree, verse,
     parentId: parent ? parent.id : null,
@@ -2723,7 +2758,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     </div>
     <div class="suggest-box" data-suggest hidden></div>
     <div class="anchor-note" data-anchor-note></div>
-    <button class="btn" data-submit>${editNode ? '保存修改' : (mode === 'reply' ? '接到树上' : '写下')}</button>`);
+    <button class="btn" data-submit>${editNode ? '保存修改' : mode === 'branch' ? '写下并挂回原树' : (mode === 'reply' ? '接到树上' : '写下')}</button>`);
 
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
@@ -2741,7 +2776,8 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
   function renderAnchor() {
     const anchor = currentAnchor();
     const quote = anchor.content ? `「${esc(anchor.content)}」` : esc(anchor.title || '');
-    anchorNoteEl.innerHTML = `${st.explicit ? '已挂' : '承接'} <b>${quote}</b>${st.explicit ? '<button data-reset>取消</button>' : ''}`;
+    const label = mode === 'branch' ? '新树根' : (st.explicit ? '已挂' : '承接');
+    anchorNoteEl.innerHTML = `${label} <b>${quote}</b>${st.explicit && mode !== 'branch' ? '<button data-reset>取消</button>' : ''}`;
   }
 
   renderAnchor();
@@ -2756,7 +2792,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     $('[data-clear-parent]', el).onclick = () => {
       st.parentId = null;
       st.anchor = rootAnchor;
-      st.explicit = null;
+      if (mode !== 'branch') st.explicit = null; // 分枝模式保留选中句作新树根
       replyToEl.remove();
       renderAnchor();
     };
@@ -3015,6 +3051,30 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
           method: 'PATCH',
           body: { content: note, verse_links: st.links },
         });
+      } else if (mode === 'branch' && tree && tree.id) {
+        // 选句分枝：以选中句新起一棵公开树，同时作为分支挂回当前树（双向可链接）。
+        if (!primary || !primary.verse_id) {
+          toast('挑一句诗作为新树的根');
+          st.busy = false;
+          button.disabled = false;
+          button.textContent = '写下并挂回原树';
+          return;
+        }
+        const res = await api(`/trees/${encodeURIComponent(tree.id)}/branches`, {
+          method: 'POST',
+          body: {
+            parent_id: st.parentId,
+            root_verse_id: primary.verse_id,
+            type,
+            content: note,
+            verse_links: st.links,
+            client_token: st.token,
+          },
+        });
+        close();
+        toast('已写下 · 新树已挂到原树');
+        navigate(`/tree/${encodeURIComponent(res.tree.id)}?view=owner`);
+        return;
       } else {
         // 主诗既作 anchor，也要留进 verse_links：正文里识别到的诗句（含主诗）都要能标红点开看全诗。
         const links = st.links;
@@ -3136,13 +3196,14 @@ document.addEventListener('click', (event) => {
   if (!verseId && !q) return; // 属性为空时不拦截，保证卡片原有点击正常
   event.preventDefault();
   event.stopPropagation();
-  // 若在树页里点开（如接力正文中标红的诗句），带上当前树与被点节点：
-  // 选句写评论时直接接到这棵树，不另起新树。
-  const nodeEl = link.closest('.cmt[data-node]');
-  const parent = nodeEl && activeTree
+  // 仅在树页路由里点开才带当前树上下文（避免首页误带残留的 activeTree）；
+  // 选句写评论时以选中句新起一棵树，同时作为分支挂回这棵树。
+  const inTree = /^#\/tree\//.test(location.hash) && activeTree;
+  const nodeEl = inTree && link.closest('.cmt[data-node]');
+  const parent = nodeEl
     ? (activeTree.nodes || []).find((n) => n.id === nodeEl.dataset.node) || null
     : null;
-  openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: activeTree, parent });
+  openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: inTree ? activeTree : null, parent });
 }, true);
 
 document.addEventListener('click', (event) => {

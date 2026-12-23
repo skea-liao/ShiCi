@@ -205,6 +205,17 @@ class NodeCreateBody(BaseModel):
     client_token: str | None = None
 
 
+class BranchCreateBody(BaseModel):
+    """v0.50.0：以选中诗句新起一棵树，同时作为分支挂回原树。"""
+    parent_id: str | None = None
+    root_verse_id: str
+    type: Literal["note", "reference"] = "note"
+    content: str = ""
+    anchor_verse_id: str | None = None
+    verse_links: list[dict] = Field(default_factory=list)
+    client_token: str | None = None
+
+
 class NodePatchBody(BaseModel):
     """编辑接力：只改正文与文字内诗句关联；类型/锚点/父节点保持不变。"""
     content: str = ""
@@ -953,6 +964,112 @@ def create_node(
         content={
             "node": node_payload(conn, tree, user["id"], node_id),
             "tree": tree_summary(conn, tree, user["id"]),
+        },
+    )
+
+
+@app.post("/api/v1/trees/{tree_id}/branches", status_code=201)
+def create_branch(
+    tree_id: str,
+    body: BranchCreateBody,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """v0.50.0：选一句写评论时，既以该句新起一棵公开树，又作为分支挂回原树。
+
+    一次事务落地：新树（root=选中句，source_tree_id=原树）+ 新树首节点（用户评论）
+    + 原树挂接节点（linked_tree_id=新树，挂在被点节点下）。两棵树都能独立显示，
+    且通过 source / linked_tree 双向可点到达。
+    """
+    tree = tree_or_404(conn, tree_id)
+    if tree["visibility"] == "private" and user["id"] != tree["owner_id"]:
+        raise ApiError("FORBIDDEN", 403, "私密树不接受外部接力")
+
+    content = body.content.strip()
+    if body.type == "note" and not 1 <= len(content) <= 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "笔记内容需为 1–2000 字")
+    if body.type == "reference" and len(content) > 2000:
+        raise ApiError("VALIDATION_ERROR", 400, "内容不能超过 2000 字")
+
+    parent = None
+    if body.parent_id:
+        parent = conn.execute(
+            "SELECT * FROM node WHERE id = ? AND tree_id = ?",
+            (body.parent_id, tree_id),
+        ).fetchone()
+        if parent is None:
+            raise ApiError("VALIDATION_ERROR", 400, "parent_id 不属于该树", {"parent_id": body.parent_id})
+        if parent["status"] == "deleted":
+            raise ApiError("VALIDATION_ERROR", 400, "parent_id 已删除")
+
+    root_verse_id = body.root_verse_id.strip()
+    root_verse = conn.execute("SELECT * FROM verse WHERE id = ?", (root_verse_id,)).fetchone()
+    if root_verse is None:
+        raise ApiError("VALIDATION_ERROR", 400, "root_verse_id 不存在", {"root_verse_id": root_verse_id})
+
+    anchor_verse_id = body.anchor_verse_id or root_verse_id
+    if conn.execute("SELECT 1 FROM verse WHERE id = ?", (anchor_verse_id,)).fetchone() is None:
+        raise ApiError("VALIDATION_ERROR", 400, "anchor_verse_id 不存在", {"anchor_verse_id": anchor_verse_id})
+
+    idem_key = body.client_token or idempotency_key
+    if idem_key:
+        existing = conn.execute(
+            "SELECT * FROM node WHERE tree_id = ? AND client_token = ? AND linked_tree_id IS NOT NULL",
+            (tree_id, idem_key),
+        ).fetchone()
+        if existing is not None:
+            new_tree = conn.execute("SELECT * FROM tree WHERE id = ?", (existing["linked_tree_id"],)).fetchone()
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "tree": serialize_tree(conn, new_tree, user["id"]),
+                    "node": node_payload(conn, tree, user["id"], existing["id"]),
+                },
+            )
+
+    timestamp = now_iso()
+    new_tree_id = new_id("tre_")
+    conn.execute(
+        """
+        INSERT INTO tree (id, owner_id, root_verse_id, visibility, source_tree_id, created_at, updated_at)
+        VALUES (?, ?, ?, 'public', ?, ?, ?)
+        """,
+        (new_tree_id, user["id"], root_verse_id, tree_id, timestamp, timestamp),
+    )
+    verse_links = sanitize_verse_links(conn, body.verse_links, content)
+    conn.execute(
+        """
+        INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
+                          type, content, verse_links, status, client_token, created_at)
+        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'visible', NULL, ?)
+        """,
+        (
+            new_id("nod_"), new_tree_id, user["id"], anchor_verse_id,
+            body.type, content, json.dumps(verse_links, ensure_ascii=False), timestamp,
+        ),
+    )
+    link_id = new_id("nod_")
+    link_anchor = parent["anchor_verse_id"] if parent else tree["root_verse_id"]
+    conn.execute(
+        """
+        INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
+                          type, content, verse_links, linked_tree_id, status, client_token, created_at)
+        VALUES (?, ?, ?, ?, ?, 'reference', '', '[]', ?, 'visible', ?, ?)
+        """,
+        (link_id, tree_id, body.parent_id, user["id"], link_anchor, new_tree_id, idem_key, timestamp),
+    )
+    notify_content = content or f"以「{root_verse['content']}」另起一树"
+    notify_for_node(conn, tree, parent, link_id, user, notify_content, timestamp)
+    conn.execute("UPDATE tree SET updated_at = ? WHERE id IN (?, ?)", (timestamp, tree_id, new_tree_id))
+    conn.commit()
+
+    new_tree = conn.execute("SELECT * FROM tree WHERE id = ?", (new_tree_id,)).fetchone()
+    return JSONResponse(
+        status_code=201,
+        content={
+            "tree": serialize_tree(conn, new_tree, user["id"]),
+            "node": node_payload(conn, tree, user["id"], link_id),
         },
     )
 

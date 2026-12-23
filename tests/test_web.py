@@ -660,19 +660,27 @@ def test_web_discover_complete_verse_v0470(client):
     assert 'data-verse-id="${esc(root.verse_id || \'\')}"' in app
 
 
-def test_web_poem_sheet_pick_line_and_reply_to_tree_v0490(client):
-    """v0.49.0 全诗弹层可点选任意一句，选句写评论接到当前树而非另起新树。"""
+def test_web_poem_sheet_pick_sentence_and_branch_v0500(client):
+    """v0.50.0 全诗弹层按完整语义句点选，写评论既起新树又挂回原树、双向可链接。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 逐句映射 + 可点选分句
+    # 逐句映射 + 按完整语义句点选（同一句各分句共享 group，不再点出半句）
     assert "/poems/${encodeURIComponent(verse.poem_id)}/verses" in app
-    assert "function poemSheetLines(verse, focusLine, byNorm)" in app
-    assert 'class="clause pickable" data-pick-verse=' in app
+    assert "function poemSheetLines(verse, focusLine, byNorm, picks = [])" in app
+    assert 'data-pick-group="${gid}"' in app
+    assert 'data-pick-content="${esc(sentence)}"' in app
     assert ".clause.pickable{cursor:pointer}" in styles
     assert ".clause.picked{color:var(--accent);font-weight:600}" in styles
-    # 委托传当前树与被点节点
-    assert "openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: activeTree, parent });" in app
-    # 有树上下文 → mode:'reply' 接到原树；选句作主诗
-    assert "openWriteSheet({ mode: 'reply', tree, parent: parent || null, anchorVerse: chosen," in app
+    # 委托只在树页带上下文，避免首页误带残留 activeTree
+    assert r"/^#\/tree\//.test(location.hash) && activeTree" in app
+    assert "openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: inTree ? activeTree : null, parent });" in app
+    # 有树上下文 → mode:'branch' 既起新树又挂回原树；选句作新树根
+    assert "openWriteSheet({ mode: 'branch', tree, parent: parent || null, anchorVerse: chosen," in app
+    assert "/branches`" in app
+    assert "写下并挂回原树" in app
     assert "anchorVerse = null" in app
     assert "explicit: pickedAnchor ||" in app
+    # 双向可链接：原树节点显示分支入口，新树顶部显示来源
+    assert "node.linked_tree" in app
+    assert "tree.source" in app
+    assert ".cmt-branch{" in styles and ".tree-source{" in styles
