@@ -925,9 +925,9 @@ async function renderDiscover(myEpoch) {
   body.innerHTML = `
     <div class="sec-title"><span>今日一树</span></div>
     <div id="feed-featured"></div>
-    <div class="sec-title"><span>动人一评</span></div>
+    <div class="sec-title" id="feed-hl-title" hidden><span>动人一评</span></div>
     <div id="feed-highlights"></div>
-    <div class="sec-title"><span>公共树</span></div>
+    <div class="sec-title" id="feed-trees-title"><span>公共树</span></div>
     <div id="public-list">${loading('…')}</div>
     <div class="sec-title"><span>按意象</span></div>
     <div id="theme-list"></div>`;
@@ -935,13 +935,23 @@ async function renderDiscover(myEpoch) {
   try {
     const data = await api('/discover/feed');
     if (epoch !== myEpoch) return;
+    const highlights = data.highlights || [];
+    const trees = data.trees || [];
+    const hlTitle = $('#feed-hl-title');
+    const treesTitle = $('#feed-trees-title');
+    if (hlTitle) hlTitle.hidden = !highlights.length;
+    if (treesTitle) treesTitle.hidden = !trees.length && !!data.featured;
     renderFeedFeatured(data.featured);
-    renderFeedHighlights(data.highlights || []);
-    renderFeedTrees(data.trees || []);
+    renderFeedHighlights(highlights);
+    // 有今日一树而其余公共树为空时，不显示空态提示（树已在页首展示）
+    if (trees.length || !data.featured) renderFeedTrees(trees);
+    else { const list = $('#public-list'); if (list) list.innerHTML = ''; }
     renderFeedThemes(data.themes || []);
   } catch {
     if (epoch === myEpoch) {
       $('#public-list').innerHTML = '';
+      const treesTitle = $('#feed-trees-title');
+      if (treesTitle) treesTitle.hidden = true;
     }
   }
 }

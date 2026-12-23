@@ -51,6 +51,11 @@ def _root_key(verse: dict) -> str:
     return fold_key(_completed_verse(verse)) or fold_key(verse.get("content") or "")
 
 
+def _comment_key(text: str) -> str:
+    """评论指纹：去标点 + 繁简归一，用于跨区块去除同一条评论。"""
+    return fold_key(_PUNCT.sub("", text or ""))
+
+
 def _root_of(conn: sqlite3.Connection, verse_id: str | None) -> dict:
     verse = fetch_verse(conn, verse_id) if verse_id else None
     if not verse:
@@ -143,8 +148,11 @@ def _public_trees(conn: sqlite3.Connection) -> list[dict]:
     return items
 
 
-def _select_highlights(conn: sqlite3.Connection, limit: int) -> list[dict]:
-    """精选公开接力：正文标红诗句、篇幅适中、被接力者为优，同一作者至多 2 条。"""
+def _select_highlights(conn: sqlite3.Connection, limit: int, exclude_keys: set[str] | None = None) -> list[dict]:
+    """精选公开接力：正文标红诗句、篇幅适中、被接力者为优，同一作者至多 2 条。
+
+    exclude_keys 为今日一树与公共树预览已展示的评论指纹，避免同一条评论在页面重复出现。
+    """
     rows = conn.execute(
         """
         SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
@@ -183,10 +191,16 @@ def _select_highlights(conn: sqlite3.Connection, limit: int) -> list[dict]:
     candidates.sort(key=lambda x: x[0], reverse=True)
     picked: list[dict] = []
     per_author: dict[str, int] = {}
+    seen_keys: set[str] = set()
+    exclude_keys = exclude_keys or set()
     for _score, row, links, content in candidates:
+        key = _comment_key(content)
+        if key in exclude_keys or key in seen_keys:
+            continue
         author_id = row["author_id"] or ""
         if per_author.get(author_id, 0) >= 2:
             continue
+        seen_keys.add(key)
         per_author[author_id] = per_author.get(author_id, 0) + 1
         picked.append(
             {
@@ -248,9 +262,17 @@ def discover_feed(
 ) -> dict:
     trees = _public_trees(conn)
     featured = trees[0] if trees and trees[0]["public_nodes"] > 0 else None
+    # 今日一树已在页首完整展示，公共树列表不再重复同一棵；
+    # 动人一评再排除各树预览已展示的评论，保证同一棵树/同一条评论整页只出现一次。
+    shown_trees = [t for t in trees if not featured or t["tree_id"] != featured["tree_id"]]
+    shown_notes = set()
+    for t in trees:
+        key = _comment_key((t.get("last_note") or {}).get("content", ""))
+        if key:
+            shown_notes.add(key)
     return {
         "featured": featured,
-        "highlights": _select_highlights(conn, limit_highlights),
-        "trees": trees[:limit_trees],
+        "highlights": _select_highlights(conn, limit_highlights, shown_notes),
+        "trees": shown_trees[:limit_trees],
         "themes": _imagery_entries(conn, limit_themes),
     }

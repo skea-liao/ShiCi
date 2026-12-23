@@ -47,13 +47,10 @@ def test_discover_feed_settles_today_and_returns_sections(client, db_file):
     assert featured["last_note"] and featured["last_note"]["author"] == "评诗客"
     assert featured["root"]["paragraphs"]
 
-    assert len(body["trees"]) == 1
-    assert body["trees"][0]["last_note"]["content"].startswith("床前明月光")
-
-    assert len(body["highlights"]) == 1
-    hl = body["highlights"][0]
-    assert hl["author"] == "评诗客" and hl["tree_id"] == tree["id"]
-    assert hl["content"].startswith("床前明月光") and hl["root"]["title"] == "静夜思"
+    # 唯一公共树已在「今日一树」展示，不再重复列在「公共树」；
+    # 唯一有分量的评论也已作为该树预览展示，「动人一评」不再重复同一条。
+    assert body["trees"] == []
+    assert body["highlights"] == []
 
     assert body["themes"], "结算后应给出意象入口"
     assert body["themes"][0]["representative"]
@@ -72,14 +69,21 @@ def test_discover_feed_highlights_filter_and_author_diversity(client):
     good = "床前明月光，疑是地上霜。举头望明月，低头思故乡。这样写来，月色与乡愁便分不开了。"
     post_node(client, ah, tree["id"], type="note", content=good)
     post_node(client, bh, tree["id"], type="note", content=good + "读来令人动容。")
+    # 再补两条不同的长评，保证排除预览评论后仍有甲乙各一条入选
+    post_node(client, ah, tree["id"], type="note", content="月上柳梢头，人约黄昏后。这样的月夜总让人想起旧时相约的光景，久了便成了心口一点温热。")
+    post_node(client, bh, tree["id"], type="note", content="举杯邀明月，对影成三人。一个人也好，至少还有月与影相伴，不算是真的孤单。")
 
     r = client.get("/api/v1/discover/feed")
     assert r.status_code == 200
-    highlights = r.json()["highlights"]
+    body = r.json()
+    highlights = body["highlights"]
     assert highlights
     assert all(len(h["content"]) >= 30 for h in highlights)
     assert all(h["root"]["title"] == "静夜思" for h in highlights)
     assert {h["author"] for h in highlights} == {"甲", "乙"}
+    # 今日一树预览已展示的评论（最新一条）不再出现在动人一评
+    featured_note = body["featured"]["last_note"]["content"]
+    assert all(h["content"] != featured_note for h in highlights)
 
 
 def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
@@ -111,10 +115,9 @@ def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
     post_node(client, bh, t2["id"], type="note", content=good)
 
     body = client.get("/api/v1/discover/feed").json()
-    assert len(body["trees"]) == 1
-    assert body["trees"][0]["tree_id"] == t2["id"]
+    # 合并后只保留一棵，且在「今日一树」展示，不再重复列进「公共树」
+    assert body["trees"] == []
     assert body["featured"]["tree_id"] == t2["id"]
-    assert body["trees"][0]["last_note"]["content"].startswith("床前明月光")
 
 
 def test_discover_feed_hides_private_trees(client):

@@ -264,7 +264,7 @@
 | 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
-| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：今日一树 + 动人一评 + 全部公共树 + 按意象（匿名可用，自动结算当天主题） |
+| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题） |
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象订阅（需登录） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
@@ -935,6 +935,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.60.0`：发现页跨区块去重（后端+前端）——同一条评论不再在「今日一树」预览、「动人一评」与「公共树」预览里重复出现：`/api/v1/discover/feed` 的 `trees` 排除已作为 `featured` 展示的那棵树，`_select_highlights` 新增 `exclude_keys`（所有展示树预览的评论按去标点+繁简归一指纹 `_comment_key` 去重，且精选内部也按指纹去重），每棵树、每条评论整页只出现一次；前端空区块隐藏标题与误导性空态。全套 205 例测试通过（更新 `test_feed.py` 3 例）。
 - `0.49.0`：全诗选句 · 接到当前树（后端+前端）——新增 `GET /api/v1/poems/{poem_id}/verses` 按句序返回逐句 `verse_id`/原文；全诗弹层按归一文本给每分句绑定 verse_id、可点选任意一句（`.clause.pickable`/`.picked`），选句作主诗；从树页点开的弹层带 `activeTree` 与被点节点，底部「用这句写」改走 `openWriteSheet({mode:'reply', tree, parent, anchorVerse})` 直接接到原树（另起新树仅在没有树上下文时发生），让不同诗句的讨论汇入同一条接力。全套 191 例测试通过（新增 `test_discover.py` 1 例、`test_web.py` 1 例，更新 web 1 例）。
 - `0.48.1`：发现页同诗去重（后端）——`/api/v1/discover/feed` 的 `trees`/`featured` 按根诗补全后繁简归一指纹（`fold_key(_completed_verse)`）合并同诗多树，保留预览最有分量的一棵（不改原始库），修复「洛阳亲友如相问，一片冰心在玉壶。」两张重复卡片；「动人一评」仍按作者多样性精选，同诗不同人的好评都保留。全套 189 例测试通过（新增 `test_feed.py` 1 例）。
 - `0.48.0`：发现页焕新 · 今日一树与动人一评（后端+前端）——新增 `GET /api/v1/discover/feed` 一次聚合今日一树（活跃度最高的公共树 + 有分量一评预览）、动人一评（精选公开接力：30–260 字、有句读、挂诗、标红加权、同作者至多 2 条）、全部公共树（按活跃排序，预览优先取有分量一评）、按意象（带代表诗）；匿名可用。`settle_daily()` 在应用启动与 `/discover/feed` 当天未结算时自动触发，修活「今日热门脉络」停在旧快照的问题。前端发现页改为四区块公共广场、文案极简、去掉示例兜底，样式新增 `.ftree`/`.hl`。全套 188 例测试通过（新增 `test_feed.py` 4 例、更新 web 2 例）。
