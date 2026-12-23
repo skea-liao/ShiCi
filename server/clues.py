@@ -339,6 +339,52 @@ def _poem_paragraphs(conn: sqlite3.Connection, poem_id: str | None) -> list[str]
         return []
 
 
+def _starter_verses(conn: sqlite3.Connection, limit: int = 4) -> list[dict]:
+    """新用户起步诗句：教材级名篇，供「先借一句诗起笔」。
+
+    按 author + normalized_simple 锚点精确命中（走索引、毫秒级），落空则退同作者首句；只读。
+    """
+    from scripts.poetry_search import like_escape
+
+    picks = [
+        ("李白", "举杯邀明月"),
+        ("苏轼", "明月几时有"),
+        ("杜甫", "好雨知时节"),
+        ("白居易", "野火烧不尽"),
+    ]
+    out: list[dict] = []
+    seen_poems: set[str] = set()
+    for author, anchor in picks[:limit]:
+        esc = like_escape(anchor)
+        row = conn.execute(
+            "SELECT id, poem_id, dynasty, author, title, content FROM verse "
+            "WHERE author = ? AND normalized_simple LIKE ? ESCAPE '\\' ORDER BY line_no, id LIMIT 1",
+            (author, f"{esc}%"),
+        ).fetchone()
+        if not row or row["poem_id"] in seen_poems:
+            candidates = conn.execute(
+                "SELECT id, poem_id, dynasty, author, title, content FROM verse "
+                "WHERE author = ? ORDER BY id LIMIT 12",
+                (author,),
+            ).fetchall()
+            row = next((r for r in candidates if r["poem_id"] not in seen_poems), None)
+        if not row or row["poem_id"] in seen_poems:
+            continue
+        seen_poems.add(row["poem_id"])
+        paragraphs = _poem_paragraphs(conn, row["poem_id"])
+        out.append({
+            "verse_id": row["id"],
+            "poem_id": row["poem_id"],
+            "dynasty": row["dynasty"],
+            "author": row["author"],
+            "title": clean_title(row["title"]),
+            "content": row["content"],
+            "first_line": row["content"],
+            "paragraphs": paragraphs,
+        })
+    return out
+
+
 def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
                 recent_limit: int = 6, poems_limit: int = 12,
                 imagery_limit: int = 12) -> dict:
@@ -502,7 +548,7 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
         )[:imagery_limit]
     ]
 
-    return {
+    result = {
         "stats": {
             "written": len(all_recent),  # 我写了多少句（分枝双节点去重后的独立评论）
             "poems": len(all_poems),     # 关联了多少首（与全量 poems 一致）
@@ -513,3 +559,7 @@ def my_overview(conn: sqlite3.Connection, user_id: str, db_path: str,
         "poems": poems,
         "imagery": imagery,
     }
+    # 刚注册、还没写过的新用户：附几句名篇供「先借一句诗起笔」，避免灵感页空荡。
+    if not all_recent and not all_poems:
+        result["starters"] = _starter_verses(conn, 4)
+    return result

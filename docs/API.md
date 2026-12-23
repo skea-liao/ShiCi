@@ -935,6 +935,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.61.0`：新用户灵感页起步（后端+前端）——`GET /api/v1/me/overview` 对「还没写过任何内容」的新用户附 `starters`（4 句教材级名篇，含 `verse_id/paragraphs`，按 author + normalized_simple 锚点精确命中，只读、毫秒级）；前端在 `written=0 且 poems=0` 且 `starters` 非空时，隐藏「0 句 / 0 首」空壳，改渲染「先借一句诗起笔」手账卡（复用 `poemEncounterCard`，点诗句看全诗、点卡片用这句写），写过之后自动回到常规布局。全套 206 例测试通过（更新 `test_overview.py` 2 例、`test_web.py` 1 例）。
 - `0.60.0`：发现页跨区块去重（后端+前端）——同一条评论不再在「今日一树」预览、「动人一评」与「公共树」预览里重复出现：`/api/v1/discover/feed` 的 `trees` 排除已作为 `featured` 展示的那棵树，`_select_highlights` 新增 `exclude_keys`（所有展示树预览的评论按去标点+繁简归一指纹 `_comment_key` 去重，且精选内部也按指纹去重）；`_public_trees` 对分枝相连双树共享的相同预览按优先级去重（改选本树另一条有分量评论，无则只显诗句卡、不删树）；每棵树、每条评论整页只出现一次，前端空区块隐藏标题与误导性空态。全套 206 例测试通过（更新 `test_feed.py` 3 例、新增 1 例）。
 - `0.49.0`：全诗选句 · 接到当前树（后端+前端）——新增 `GET /api/v1/poems/{poem_id}/verses` 按句序返回逐句 `verse_id`/原文；全诗弹层按归一文本给每分句绑定 verse_id、可点选任意一句（`.clause.pickable`/`.picked`），选句作主诗；从树页点开的弹层带 `activeTree` 与被点节点，底部「用这句写」改走 `openWriteSheet({mode:'reply', tree, parent, anchorVerse})` 直接接到原树（另起新树仅在没有树上下文时发生），让不同诗句的讨论汇入同一条接力。全套 191 例测试通过（新增 `test_discover.py` 1 例、`test_web.py` 1 例，更新 web 1 例）。
 - `0.48.1`：发现页同诗去重（后端）——`/api/v1/discover/feed` 的 `trees`/`featured` 按根诗补全后繁简归一指纹（`fold_key(_completed_verse)`）合并同诗多树，保留预览最有分量的一棵（不改原始库），修复「洛阳亲友如相问，一片冰心在玉壶。」两张重复卡片；「动人一评」仍按作者多样性精选，同诗不同人的好评都保留。全套 189 例测试通过（新增 `test_feed.py` 1 例）。

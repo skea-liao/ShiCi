@@ -405,6 +405,11 @@ def test_web_my_path_home(client):
     # 成就条压缩为一行「N 句心事 · N 首诗词」，去掉昵称标题与长回馈语
     assert "<span>句心事</span>" in app and "<span>首诗词</span>" in app
     assert "mp-hero-name" not in app and "mp-feedback" not in app and "你已经写下" not in app
+    # 新用户空状态：不展示 0 句/0 首空壳，改给「先借一句诗起笔」名篇卡
+    assert "const starters = data.starters || []" in app
+    assert "const isNew = !written && !poemsCount && !!starters.length" in app
+    assert "libraryResults = isNew ? starters : poems" in app
+    assert "先借一句诗起笔" in app and 'id="mp-starters"' in app
     # 两条并列内容流：我写过的（具体评论）+ 我遇到的诗（诗句）
     assert "我写过的" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
     assert "我遇到的诗" in app and "function poemEncounterCard(" in app

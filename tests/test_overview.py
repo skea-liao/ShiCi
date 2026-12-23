@@ -18,6 +18,11 @@ def test_overview_empty_user(client):
     assert data["recent"] == []
     assert data["poems"] == []
     assert data["imagery"] == []
+    # 新用户附「先借一句诗起笔」候选名篇（带段落供整句展示），不空屏
+    starters = data["starters"]
+    assert len(starters) >= 1
+    assert all(s["verse_id"] and s["title"] and s["paragraphs"] for s in starters)
+    assert len({s["poem_id"] for s in starters}) == len(starters)
 
 
 def test_overview_requires_auth(client):
@@ -156,3 +161,5 @@ def test_overview_stats_match_full_lists(client, insert_node):
     assert len(full["poems"]) == full["stats"]["poems"]
     assert small["stats"]["written"] == full["stats"]["written"] == 2
     assert len(full["recent"]) == full["stats"]["written"]
+    # 已经写过：不再返回新用户起步诗句
+    assert "starters" not in full

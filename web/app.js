@@ -718,14 +718,16 @@ async function renderMyPath(myEpoch, focus) {
     const recent = data.recent || [];
     const poems = data.poems || [];
     const imagery = data.imagery || [];
+    const starters = data.starters || [];
     const written = Number(stats.written ?? recent.length);
     const poemsCount = Number(stats.poems ?? poems.length);
+    const isNew = !written && !poemsCount && !!starters.length;
     const SHOW = 6;
     let writtenOpen = focus === 'written';
     let poemsOpen = false;
 
     // 诗句卡「用这句写」通过 libraryResults 定位，先设为当前列表
-    libraryResults = poems;
+    libraryResults = isNew ? starters : poems;
 
     body.innerHTML = `<div class="mypath">
       <button class="write-prompt" data-write-prompt>
@@ -738,6 +740,11 @@ async function renderMyPath(myEpoch, focus) {
 
       ${(written || poemsCount) ? pathHero(written, poemsCount) : ''}
 
+      ${isNew ? `
+      <div class="mp-sec mp-primary">
+        <div class="sec-title"><span>先借一句诗起笔</span><em>点卡片，用这句写</em></div>
+        <div class="mp-poems" id="mp-starters">${starters.map((item, i) => poemEncounterCard(item, i)).join('')}</div>
+      </div>` : `
       <div class="mp-sec mp-primary">
         <div class="sec-title"><span>我写过的</span><em>${written} 句</em></div>
         <div id="mp-recent"></div>
@@ -748,7 +755,7 @@ async function renderMyPath(myEpoch, focus) {
         <div class="sec-title"><span>我遇到的诗</span><em>${poemsCount} 首</em></div>
         <div class="mp-poems" id="mp-poems"></div>
         <div id="mp-poems-more"></div>
-      </div>
+      </div>`}
 
       ${imagery.length ? `
       <div class="mp-sec">
@@ -892,7 +899,7 @@ function poemEncounterCard(item, index) {
   const rest = lines.filter((l) => !sameLine(l, seed) && !sameLine(l, shown));
   const preview = rest.slice(0, 2).join('　');
   const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
-  const meta = [fmtTime(item.last_at), item.title || '未题', byline].filter(Boolean).join(' · ');
+  const meta = [item.last_at ? fmtTime(item.last_at) : '', item.title || '未题', byline].filter(Boolean).join(' · ');
   return `<article class="node encounter" data-start-verse="${index}">
     <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
     <div class="cnt"><span>${disp(meta)}</span><span class="vc-write">用这句写 ›</span></div>
