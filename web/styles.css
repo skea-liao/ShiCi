@@ -255,7 +255,12 @@ input,textarea{font:inherit;color:inherit}
 }
 .mp-recent-meta{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:6px;line-height:1.5}
 .mp-continue{color:var(--accent)}
-.mp-poems .verse-card{margin-bottom:7px}
+/* 「我遇到的诗」：复用手账卡版式，整卡可点写、诗句可点看全诗 */
+.node.encounter{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.node.encounter:active{background:var(--accent-soft)}
+.node.encounter .cnt{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.node.encounter .cnt span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-poems .node{margin-bottom:7px}
 .mp-expand{
   display:block;width:100%;margin-top:2px;padding:8px 0;
   background:none;border:none;font-family:inherit;cursor:pointer;

@@ -772,7 +772,7 @@ async function renderMyPath(myEpoch, focus) {
       const pMore = $('#mp-poems-more', body);
       const pItems = poemsOpen ? poems : poems.slice(0, SHOW);
       if (pList) pList.innerHTML = pItems.length
-        ? pItems.map((item, i) => verseCard(item, i)).join('')
+        ? pItems.map((item, i) => poemEncounterCard(item, i)).join('')
         : '<div class="empty">写下感想，遇见的诗会留在这里</div>';
       if (pMore) pMore.innerHTML = poems.length > SHOW
         ? `<button class="mp-expand" data-expand="poems">${poemsOpen ? '收起' : `看全部 ${poemsCount} 首 ›`}</button>`
@@ -886,6 +886,25 @@ function verseCard(item, index) {
     <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(line)}</div>
     <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》<span class="vc-write">用这句写 ›</span></div>
   </div>`;
+}
+
+// 「我遇到的诗」卡：沿用原手账卡版式——朱砂大字诗句打头 + 时间·诗名·作者 + 后续诗句淡色预览，
+// 点诗句看全诗、点卡片其余处「用这句写」。与「我写过的」形成一浓一淡的层次。
+function poemEncounterCard(item, index) {
+  const lines = Array.isArray(item.paragraphs) && item.paragraphs.length
+    ? item.paragraphs
+    : [item.content || item.first_line || ''];
+  const seed = item.content || item.first_line || lines[0] || '';
+  const shown = fullLine(item);
+  const rest = lines.filter((l) => !sameLine(l, seed) && !sameLine(l, shown));
+  const preview = rest.slice(0, 2).join('　');
+  const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
+  const meta = [fmtTime(item.last_at), item.title || '未题', byline].filter(Boolean).join(' · ');
+  return `<article class="node encounter" data-start-verse="${index}">
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
+    <div class="cnt"><span>${disp(meta)}</span><span class="vc-write">用这句写 ›</span></div>
+    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
+  </article>`;
 }
 
 // 意象版图 chip：朝代/作者进现有索引页，意象进意象索引页（复用全局委托）。
@@ -1586,7 +1605,7 @@ async function renderLibrary(q, myEpoch, scope) {
       setCards(items);
       body.innerHTML = items.length
         ? `<div class="sec-title"><span>共 ${total} 首</span><em>点诗句用这句写</em></div>`
-          + items.map((item, i) => verseCard(item, i)).join('')
+          + items.map((item, i) => poemEncounterCard(item, i)).join('')
         : emptyState({ title: '还没有遇到诗', text: '写一句感想，诗句会自己浮现。' });
     } catch (error) {
       if (epoch !== myEpoch) return;

@@ -404,7 +404,8 @@ def test_web_my_path_home(client):
     assert "stats.written ?? recent.length" in app and "stats.poems ?? poems.length" in app
     # 两条并列内容流：我写过的（具体评论）+ 我遇到的诗（诗句）
     assert "我写过的" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
-    assert "我遇到的诗" in app and "function verseCard(" in app
+    assert "我遇到的诗" in app and "function poemEncounterCard(" in app
+    assert '<article class="node encounter"' in app  # 沿用原手账卡版式
     assert 'data-expand="written"' in app and 'data-expand="poems"' in app
     assert "loadHomePublic" not in app and "id=\"mp-public\"" not in app
     # 意象 chip 复用全局委托
@@ -513,8 +514,9 @@ def test_web_page_architecture_v041(client):
     assert "id=\"mine-body\"" in app
     assert "api('/me/overview?poems_limit=500')" in app
     # 「用这句写」提为卡片主动作
-    assert 'class="vc-write"' in app and "用这句写 ›" in app
+    assert '<span class="vc-write">用这句写 ›</span>' in app
     assert ".vc-write{" in styles
+    assert ".node.encounter{" in styles and ".node .seed{" in styles and ".node .prev{" in styles
 
     # 发现页：以公共内容为主，v0.48.0 起文案收敛为四区块标题
     assert "function renderDiscoverPage(" in app
