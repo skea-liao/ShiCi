@@ -850,19 +850,12 @@ async function renderMyPath(myEpoch, focus) {
   }
 }
 
-// 两个真实数字：我写了多少句 / 关联了多少首，与下方两个列表完全对齐。
+// 成就条：只留两句「N 句心事 · N 首诗词」，一行紧凑呈现；点左/右展开对应内容流。
 function pathHero(written, poems) {
-  const who = session.user && session.user.nickname ? `${esc(session.user.nickname)} · ` : '';
-  const feedback = written
-    ? `你已经写下 ${written} 句心事，与 ${poems} 首诗词相遇。再写一句，就多一处印记。`
-    : '从一句诗开始，写下你的第一句。';
   return `<div class="mp-hero">
-    <div class="mp-hero-name">${who}我的诗路</div>
-    <div class="mp-stats">
-      <button class="mp-stat" data-stat="written"><b>${written}</b><span>我写了</span></button>
-      <button class="mp-stat" data-stat="poems"><b>${poems}</b><span>关联诗词</span></button>
-    </div>
-    <div class="mp-feedback">${feedback}</div>
+    <button class="mp-stat" data-stat="written"><b>${written}</b><span>句心事</span></button>
+    <i class="mp-sep" aria-hidden="true"></i>
+    <button class="mp-stat" data-stat="poems"><b>${poems}</b><span>首诗词</span></button>
   </div>`;
 }
 

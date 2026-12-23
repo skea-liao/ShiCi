@@ -224,23 +224,22 @@ input,textarea{font:inherit;color:inherit}
 
 .mp-primary{margin-top:16px}
 
+/* 成就条：一行「N 句心事 · N 首诗词」，紧凑留白、朱砂点题，点各半展开对应流 */
 .mp-hero{
+  display:flex;align-items:center;
   background:linear-gradient(135deg,var(--accent-soft),var(--card));
-  border:1px solid var(--line);border-radius:12px;
-  padding:14px 15px;margin-bottom:6px;box-shadow:var(--shadow);
+  border:1px solid var(--line);border-radius:11px;
+  padding:11px 6px;margin:10px 0 2px;box-shadow:var(--shadow);
 }
-.mp-hero-name{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:1px}
-.mp-stats{display:flex;gap:8px;margin:11px 0 9px}
 .mp-stat{
-  position:relative;flex:1;text-align:center;background:var(--card);
-  border:1px solid var(--line);border-radius:9px;padding:9px 3px;
-  font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  flex:1;display:flex;align-items:baseline;justify-content:center;gap:4px;
+  background:none;border:0;padding:0;font-family:inherit;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
 }
-.mp-stat:active{background:var(--accent-soft);transform:scale(.97)}
-.mp-stat b{display:block;font-size:calc(22px * var(--font-scale) * var(--viewport-scale));line-height:1.15;color:var(--accent);font-weight:600}
-.mp-stat span{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.mp-stat::after{content:"›";position:absolute;top:4px;right:8px;color:var(--accent);font-size:calc(13px * var(--font-scale) * var(--viewport-scale))}
-.mp-feedback{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);line-height:1.55}
+.mp-stat:active{opacity:.6}
+.mp-stat b{font-size:calc(20px * var(--font-scale) * var(--viewport-scale));line-height:1;color:var(--accent);font-weight:600}
+.mp-stat span{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}
+.mp-sep{flex:0 0 auto;width:1px;height:14px;background:var(--line)}
 .mp-sec{margin-top:14px}
 .mp-sec .sec-title{margin-bottom:8px}
 .mp-more{font-style:normal;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);white-space:nowrap}

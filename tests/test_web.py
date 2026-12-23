@@ -402,6 +402,9 @@ def test_web_my_path_home(client):
     assert 'data-stat="poems"' in app and "<b>${poems}</b>" in app
     assert "<b>${trees}</b>" not in app
     assert "stats.written ?? recent.length" in app and "stats.poems ?? poems.length" in app
+    # 成就条压缩为一行「N 句心事 · N 首诗词」，去掉昵称标题与长回馈语
+    assert "<span>句心事</span>" in app and "<span>首诗词</span>" in app
+    assert "mp-hero-name" not in app and "mp-feedback" not in app and "你已经写下" not in app
     # 两条并列内容流：我写过的（具体评论）+ 我遇到的诗（诗句）
     assert "我写过的" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
     assert "我遇到的诗" in app and "function poemEncounterCard(" in app
@@ -411,7 +414,7 @@ def test_web_my_path_home(client):
     # 意象 chip 复用全局委托
     assert "data-clue-kind" in app and "data-idx-kind" in app
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
-    assert ".mp-hero{" in styles and ".mp-stats{" in styles and ".mp-recent{" in styles
+    assert ".mp-hero{" in styles and ".mp-sep{" in styles and ".mp-recent{" in styles
     assert ".write-prompt{" in styles and ".mp-stat{" in styles and ".mp-expand{" in styles
     assert "color:var(--accent)" in styles
     assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles
