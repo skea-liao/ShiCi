@@ -143,6 +143,7 @@ def _tree_link_obj(conn, tree_id) -> dict | None:
         "verse_id": tree["root_verse_id"],
         "title": (verse["title"] if verse else "") or "",
         "content": (verse["content"] if verse else "") or tree["root_verse_id"],
+        "paragraphs": (verse["paragraphs"] if verse else []) or [],
         "author": (verse["author"] if verse else "") or "",
         "owner": owner.get("nickname") or "",
     }

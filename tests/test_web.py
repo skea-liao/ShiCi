@@ -714,3 +714,21 @@ def test_web_write_never_blocked_v0540(client):
     assert "还没找到可以依托的诗句" not in app
     # 联想候选文案保持「点一句作为线索」
     assert "点一句作为这首诗的线索" in app
+
+
+def test_web_full_line_everywhere_v0560(client):
+    """v0.56.0 所有诗句展示统一补全半句，不出现「国破山河在，」这类逗号半句卡。"""
+    app = client.get("/app/app.js").text
+    # 统一辅助：从段落把半句补成完整语义句
+    assert "function fullLine(item)" in app
+    assert "return completeVerse(seed, paras) || seed;" in app
+    # 我遇到的诗 / 订阅精选 / 搜索联想三处共用的 verseCard
+    assert "const line = fullLine(item);" in app
+    assert 'data-focus="${focus}">${disp(line)}</div>' in app
+    # 主题页树卡、手动关联命中、联想推荐、以此句起树弹层
+    assert "const shown = completeVerse(root.content || '', root.paragraphs)" in app
+    assert "<b>${disp(fullLine(item))}</b>" in app
+    assert "<b>${disp(fullLine(it))}</b>" in app
+    assert 'class="picked-poem">「${disp(fullLine(item))}」' in app
+    # 写作弹层主诗锚点展示也补全（锚点本身保留原短句供标红匹配）
+    assert "completeVerse(anchor.content, anchor.paragraphs || [])" in app

@@ -226,6 +226,18 @@ function completeVerse(seed, paragraphs) {
   return (head + tail) || raw;
 }
 
+// 从任意诗句条目取「完整语义句」：verse.content 是按逗号切分的半句，
+// 后端已给卡片/推荐/联想/主题树根补 paragraphs，前端据此补到终止标点收尾。
+// 兼容 paragraphs 挂在 item 顶层或 item.poem 下；无段落时退回原 content。
+function fullLine(item) {
+  if (!item) return '';
+  const seed = item.content || item.first_line || '';
+  const paras = (Array.isArray(item.paragraphs) && item.paragraphs)
+    || (item.poem && Array.isArray(item.poem.paragraphs) && item.poem.paragraphs)
+    || [];
+  return completeVerse(seed, paras) || seed;
+}
+
 // 把诗库 paragraphs 归一化成「语义句」。数据源分段粒度不统一：
 // 有的按整句分段（暮投石壕村，有吏夜捉人。），有的按分句分段（北国风光，/ 千里冰封，/ 万里雪飘。）
 // 统一按终止标点（。！？）合并成句，分号不断句，让每排容纳 2~3 个分句，
@@ -895,7 +907,7 @@ function renderFeedFeatured(tree) {
   const note = tree.last_note;
   const excerpt = note ? note.content.slice(0, 70) + (note.content.length > 70 ? '…' : '') : '';
   box.innerHTML = `<a class="ftree" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-    <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
+    <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
     <div class="ftree-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}</div>
     ${note ? `<div class="ftree-note">${disp(note.author)}：「${disp(excerpt)}」</div>` : ''}
     <div class="ftree-foot"><span>${fmtNumber(tree.public_nodes)} 条接力</span><span>接着评 ›</span></div>
@@ -927,7 +939,7 @@ function renderFeedTrees(trees) {
     const note = tree.last_note;
     const excerpt = note ? note.content.slice(0, 60) + (note.content.length > 60 ? '…' : '') : '';
     return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-      <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
+      <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
       <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力</div>
       ${note ? `<div class="prev">${disp(note.author)}：${disp(excerpt)}</div>` : ''}
     </a>`;
@@ -985,10 +997,11 @@ async function renderTheme(themeId, myEpoch) {
 
 function themeTreeCard(tree) {
   const root = tree.root || {};
+  const shown = completeVerse(root.content || '', root.paragraphs) || root.content || '';
   return `<a class="poem" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-    <div class="t poem-look" title="查看全诗" data-verse-q="${esc(root.title || root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.title || '未题')}</div>
+    <div class="t poem-look" title="查看全诗" data-verse-q="${esc(root.title || shown)}" data-focus="${esc(shown)}">${disp(root.title || '未题')}</div>
     <div class="a">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
-    <div class="l hi poem-look" title="查看全诗" data-verse-q="${esc(root.content || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || '')}</div>
+    <div class="l hi poem-look" title="查看全诗" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
     <div class="from">
       <span>${fmtNumber(tree.public_nodes)} 条接力 · 最近 ${fmtTime(tree.last_active_at)}</span>
     </div>
@@ -1052,9 +1065,10 @@ function drawTree(tree, viewMode) {
   // 标题区只留诗名（不加书名号）：有独立诗名显示诗名，否则以首句作标题；点击可看全诗。
   // 不再重复展示大字引用句——该句已作为全诗首句在下方标红。
   const poemTitle = (rootVerse && rootVerse.title) || root.title || '';
+  const fullQuote = completeVerse(quote, paragraphs) || quote;
   const titleText = poemTitle && poemTitle !== quote
     ? disp(poemTitle)
-    : disp(quote);
+    : disp(fullQuote);
 
   const stanzasForTree = (rootVerse && rootVerse.poem && rootVerse.poem.stanzas)
     || root.stanzas;
@@ -1429,7 +1443,7 @@ function journalCard(tree, rootVerse) {
   const privateTree = tree.visibility === 'private';
 
   return `<article class="node" data-open-tree="${esc(tree.id)}">
-    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(shown)}" data-focus="${esc(seed)}">${disp(shown)}</div>
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(rootVerse && rootVerse.verse_id || '')}" data-verse-q="${rootVerse ? '' : esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
     <div class="cnt">${fmtTime(stats.last_active_at)} · ${disp(root.title || '')} · ${disp(root.author || '佚名')}｜${fmtNumber(stats.public_nodes)} 条接力${privateTree ? ' · 私密' : ''}</div>
     ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
   </article>`;
@@ -1616,10 +1630,11 @@ async function renderLibrary(q, myEpoch, scope) {
   // 点诗句（data-verse-id）仍可看全诗，点卡片空白（data-start-verse）仍可起树。
   function verseCard(item, index) {
     const verseId = esc(item.verse_id || '');
-    const focus = esc(item.content || '');
+    const line = fullLine(item);
+    const focus = esc(line);
     const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
     return `<div class="verse-card" data-start-verse="${index}">
-      <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(item.content || '')}</div>
+      <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(line)}</div>
       <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》<span class="vc-write">用这句写 ›</span></div>
     </div>`;
   }
@@ -2657,12 +2672,12 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 
   async function search(q) {
     try {
-      const data = await api('/verses/search', { method: 'POST', body: { q, limit: 8 } });
+      const data = await api('/verses/search', { method: 'POST', body: { q, limit: 8, include: 'poem' } });
       st.results = data.items || [];
       if (!st.results.length) { hitsEl.hidden = true; return; }
       hitsEl.hidden = false;
       hitsEl.innerHTML = st.results.map((item, index) => `<div class="hit" data-ml-idx="${index}">
-        <b>${disp(item.content)}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
+        <b>${disp(fullLine(item))}</b><small>${disp(item.author)}《${disp(item.title)}》</small>
       </div>`).join('');
     } catch { hitsEl.hidden = true; }
   }
@@ -2698,9 +2713,11 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
 
   const root = (tree && tree.root) || {};
   // 因诗写：预填的诗即主诗（anchor），也是新树的根。
+  // anchor.content 保留原始短句供正文标红兜底匹配（如「万语千言」），展示另走 fullLine。
   const verseAnchor = verse ? {
     verse_id: verse.verse_id || '',
     content: verse.content || (Array.isArray(verse.paragraphs) && verse.paragraphs[0]) || '',
+    paragraphs: verse.paragraphs || (verse.poem && verse.poem.paragraphs) || [],
     author: verse.author || '',
     title: verse.title || '',
     dynasty: verse.dynasty || '',
@@ -2710,6 +2727,8 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     content: (tree && tree.__rootVerse && tree.__rootVerse.content)
       || (Array.isArray(root.paragraphs) && root.paragraphs[0])
       || '',
+    paragraphs: (tree && tree.__rootVerse && tree.__rootVerse.paragraphs)
+      || root.paragraphs || [],
     author: root.author || '',
     title: root.title || '',
   };
@@ -2769,7 +2788,10 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
 
   function renderAnchor() {
     const anchor = currentAnchor();
-    const quote = anchor.content ? `「${esc(anchor.content)}」` : esc(anchor.title || '');
+    const shown = anchor.content
+      ? completeVerse(anchor.content, anchor.paragraphs || []) || anchor.content
+      : '';
+    const quote = shown ? `「${esc(shown)}」` : esc(anchor.title || '');
     const label = mode === 'branch' ? '新树根' : (st.explicit ? '已挂' : '承接');
     anchorNoteEl.innerHTML = `${label} <b>${quote}</b>${st.explicit && mode !== 'branch' ? '<button data-reset>取消</button>' : ''}`;
   }
@@ -2840,7 +2862,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     suggestEl.hidden = false;
     suggestEl.innerHTML = `<div class="suggest-label">没认出诗句？为你想到——点一句作为这首诗的线索</div>`
       + st.suggestions.map((it, i) => `<div class="suggest-item" data-suggest-idx="${i}">
-          <b>${disp(it.content)}</b><small>${disp([it.dynasty, it.author].filter(Boolean).join(' · ') || '佚名')}《${disp(it.title || '')}》</small>
+          <b>${disp(fullLine(it))}</b><small>${disp([it.dynasty, it.author].filter(Boolean).join(' · ') || '佚名')}《${disp(it.title || '')}》</small>
         </div>`).join('');
   }
 
@@ -3137,7 +3159,7 @@ function openStartTreeSheet(item) {
   const st = { busy: false };
 
   const { el, close } = openSheet(`<div class="sheet-head"><b>以此句起树</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
-    <div class="picked-poem">「${disp(item.content)}」
+    <div class="picked-poem">「${disp(fullLine(item))}」
       <div class="by">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}《${disp(item.title)}》</div>
     </div>
     <button class="btn" data-create>以此起树</button>`);

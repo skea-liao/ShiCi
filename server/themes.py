@@ -329,6 +329,7 @@ def theme_detail(conn: sqlite3.Connection, theme_id: str) -> dict | None:
                     "author": verse["author"] if verse else "",
                     "title": verse["title"] if verse else "",
                     "content": verse["content"] if verse else "",
+                    "paragraphs": verse["paragraphs"] if verse else [],
                 },
                 "public_nodes": stats["public_nodes"],
                 "last_active_at": stats["last_active_at"],

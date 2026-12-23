@@ -293,6 +293,18 @@ def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
                 row["reason_kind"] = "classic"
                 row["reason"] = "经典"
                 deduped.append(row)
-        return {"items": deduped[:limit], "imagery": tags}
+        # 附全诗段落：verse.content 是按逗号切分的半句，前端据此补全为完整语义句，
+        # 避免出现「国破山河在，」这类半句卡片。按 poem_id 缓存，代价可忽略。
+        out = deduped[:limit]
+        para_cache: dict[str, list[str]] = {}
+        for item in out:
+            pid = item.get("poem_id")
+            if not pid:
+                continue
+            if pid not in para_cache:
+                poem = index.get_poem(pid)
+                para_cache[pid] = poem["paragraphs"] if poem else []
+            item["paragraphs"] = para_cache[pid]
+        return {"items": out, "imagery": tags}
     finally:
         index.close()

@@ -122,3 +122,10 @@ def test_poem_verses_endpoint(client):
     assert items[1]["verse_id"] == "v_test_2"
     assert items[1]["line_no"] == 1
     assert client.get("/api/v1/poems/not_exist/verses").status_code == 404
+
+
+def test_associate_and_theme_carry_paragraphs_v0560(client, db_file):
+    """v0.56.0 联想与主题树根带全诗段落，供前端把半句补成完整语义句。"""
+    body = client.post("/api/v1/verses/associate", json={"text": "今晚月色真好", "limit": 3}).json()
+    assert body["items"]
+    assert all(isinstance(it.get("paragraphs"), list) and it["paragraphs"] for it in body["items"])
