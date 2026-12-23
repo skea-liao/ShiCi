@@ -66,9 +66,20 @@ def test_associate_imagery(client):
     assert all("reason" in item for item in body["items"])
 
 
-def test_associate_no_hit_is_empty(client):
+def test_associate_no_hit_falls_back_to_classic(client):
+    """v0.54.0 意象词典没命中也要给经典候选，写作不被「必须挂诗」堵死。"""
     body = client.post("/api/v1/verses/associate", json={"text": "今天天气不错"}).json()
-    assert body["items"] == []
+    assert body["items"], "无意象命中也应兜底给可作线索的经典诗句"
+    assert all(item.get("reason_kind") == "classic" and "reason" in item for item in body["items"])
+
+
+def test_associate_relationship_thought_hits_love_imagery(client):
+    """v0.54.0「夫妻相处/相伴一生」等白话命中情感意象，联想到相通情诗。"""
+    text = "夫妻本是同林鸟，大难临头各自飞。夫妻之间，该如何相处，相伴一生？"
+    body = client.post("/api/v1/verses/associate", json={"text": text, "limit": 2}).json()
+    assert "情" in body["imagery"]
+    assert body["items"]
+    assert all("reason" in item for item in body["items"])
 
 
 def test_public_trees_lists_all_public_hides_private(client):

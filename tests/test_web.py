@@ -703,3 +703,14 @@ def test_web_tree_source_in_header_and_branch_comment_v0520(client):
     # 挂接节点正文照常渲染，仅留简洁进树入口、不再显示新树根诗句
     assert '<span class="cb-label">↗ 已另起一树' in app
     assert "cb-line" not in app and ".cmt-branch .cb-line" not in styles
+
+
+def test_web_write_never_blocked_v0540(client):
+    """v0.54.0 无意象命中时联想兜底经典、提交现场兜底，写作不再被「必须挂诗」堵死。"""
+    app = client.get("/app/app.js").text
+    # 提交时若联想尚未返回，现场再拉一次联想取首句作线索，而非直接拦下
+    assert "body: { text: note || '此刻', limit: 2 }" in app
+    assert "autoMatched = true;" in app
+    assert "还没找到可以依托的诗句" not in app
+    # 联想候选文案保持「点一句作为线索」
+    assert "点一句作为这首诗的线索" in app

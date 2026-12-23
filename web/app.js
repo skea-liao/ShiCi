@@ -3028,7 +3028,24 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       // 无树模式（从零写 / 因诗写）：先以主诗为根建树。
       if (!editNode && !targetTree) {
         if (!primary || !primary.verse_id) {
-          toast('还没找到可以依托的诗句，再写几句或手动挑一句');
+          // 联想尚未返回或未命中意象：现场兜底取一首名篇作线索，绝不堵住写作。
+          try {
+            const res = await api('/verses/associate', {
+              method: 'POST',
+              body: { text: note || '此刻', limit: 2 },
+            });
+            const p = (res.items || [])[0];
+            if (p) {
+              primary = {
+                verse_id: p.verse_id, content: p.content,
+                author: p.author || '', title: p.title || '', dynasty: p.dynasty || '',
+              };
+              autoMatched = true;
+            }
+          } catch { /* 兜底失败才落到下方提示 */ }
+        }
+        if (!primary || !primary.verse_id) {
+          toast('稍等一下再写下，或点下方一句诗作线索');
           st.busy = false;
           button.disabled = false;
           button.textContent = '写下';

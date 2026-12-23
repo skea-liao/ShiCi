@@ -23,6 +23,7 @@ IMAGERY_LEXICON: dict[str, str] = {
     "山水": "山水", "旅行": "山水", "远行": "山水",
     "边塞": "边塞", "从军": "边塞",
     "怀古": "怀古", "历史": "怀古",
+    "夫妻": "情", "相伴": "情", "相守": "情", "患难": "情", "一生": "情", "相处": "情",
 }
 
 # 未订阅 / 匿名时的默认推荐（教材级名家，保证冷启动也有好内容）。
@@ -54,6 +55,7 @@ IMAGERY_ANCHORS: dict[str, list[str]] = {
     "边塞": ["大漠孤烟直", "长河落日圆", "醉卧沙场君莫笑", "黄沙百战穿金甲"],
     "山水": ["白日依山尽", "黄河入海流", "欲穷千里目", "飞流直下"],
     "怀古": ["大江东去", "千古江山", "念奴娇"],
+    "情": ["在天愿作比翼鸟", "两情若是久长时", "愿得一心人", "曾经沧海难为水", "只愿君心似我心", "结发为夫妻"],
 }
 
 
@@ -271,6 +273,26 @@ def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
                 seen_open.add(opening)
             item["reason_kind"] = "imagery"
             deduped.append(item)
+        # 兜底：意象词典没命中（如「夫妻相处」这类白话）也不能让写作无诗可挂，
+        # 退回默认名家名篇，保证任何想法都至少联想到一句可作线索的诗。
+        if not deduped:
+            seen_poems = {item.get("poem_id") for item in deduped}
+            for poet in DEFAULT_POETS[:3]:
+                for row in _author_verse(index, poet)[:1]:
+                    if row["poem_id"] not in seen_poems:
+                        row["reason_kind"] = "classic"
+                        row["reason"] = "经典"
+                        deduped.append(row)
+                        seen_poems.add(row["poem_id"])
+                    if len(deduped) >= min(limit, 2):
+                        break
+                if len(deduped) >= min(limit, 2):
+                    break
+        if not deduped:
+            for row in index.top_verses(min(limit, 2)):
+                row["reason_kind"] = "classic"
+                row["reason"] = "经典"
+                deduped.append(row)
         return {"items": deduped[:limit], "imagery": tags}
     finally:
         index.close()
