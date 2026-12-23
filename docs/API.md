@@ -898,6 +898,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.47.0`：发现页诗句补全 · 不再半句（后端+前端）——`/public/trees` 的 `root` 增返 `paragraphs`（整诗段落），前端 `loadPublicTrees` 复用手账页 `completeVerse(root.content, root.paragraphs)` 把「秦时明月汉时关，」「北国风光，」这类逗号结尾的半句补成完整语义句（「秦时明月汉时关，万里长征人未还。」），并带 `data-verse-id` 仍可点开全诗高亮原句。全套 184 例测试通过（新增后端 1 例、web 1 例）。
 - `0.46.0`：新版本提醒弹窗居中 + 单关闭按钮（纯前端，接口零改动）——`promptNewVersionOnLaunch` 由底部抽屉改居中对话框（`openSheet` 返回 overlay 加 `.ver-overlay` 类，CSS `align-items:center` + 缩放入场），去掉「稍后/去看看」双按钮，仅留单个「知道了」（`data-close`），`onClose` 写 `shici.seenVersion` 使同版本只提醒一次。全套 183 例测试通过（新增 web 1 例）。
 - `0.45.0`：发现页显示全部公共树（后端+前端）——修复发现页只显示 2 棵树：原 `loadPublicTrees` 绕道 `/rank/daily` 前 3 个主题的 `/themes/{id}` 并截断 `trees.slice(0,6)`，未进主题榜单的公共树全部不可见；新增 `GET /api/v1/public/trees?limit` 直接查 `visibility='public'` 的全部树、按 `public_stats.last_active_at` 降序（匿名可用、排除私密树），返回 `tree_id/owner/root/public_nodes/participants/last_active_at/created_at`；前端发现页直连该接口渲染全部公共树，与主题榜单解耦，卡片显示树主与参与人数。全套 182 例测试通过（新增后端 1 例、web 1 例）。
 - `0.44.0`：主诗句标红 · 新版本进应用提醒（纯前端，接口零改动）——修复接力回复里主诗对应诗句不标红：写入时不再把 primary 从 `verse_links` 过滤掉（`const links = st.links`），正文提到的诗句（含主诗）都可点开看全诗；历史数据兜底 `anchorLinkInText()`：老回复虽只存 `anchor_verse_id`、`verse_links` 为空，只要正文出现该句（`foldedChars` 去标点+繁简归一后定位）就补一个可点 `.vlink`，例如「自有万语千言不可说」里的「万语千言」指向沈瀛《行香子》。新增 `promptNewVersionOnLaunch()`：进入应用时若 `latest_version !== shici.seenVersion` 弹对话框显示版本号+更新要点，「去看看」跳 `/changelog` 并标记已读、「稍后」保留未读下次再提醒，首次安装（无 seenVersion）不打扰，离线静默跳过。与「我的」页检查更新卡片共用已读标记。全套 180 例测试通过（新增 web 1 例）。

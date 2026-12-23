@@ -949,9 +949,11 @@ async function loadPublicTrees(myEpoch) {
 
     box.innerHTML = trees.map((tree) => {
       const root = tree.root || {};
+      // 与手账页一致：按整诗段落把半句补成完整语义句，不再出现「秦时明月汉时关，」这类逗号结尾。
+      const shown = completeVerse(root.content || root.title || '', root.paragraphs);
       const owner = tree.owner && tree.owner.nickname ? `${disp(tree.owner.nickname)} 起树 · ` : '';
       return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-        <div class="seed poem-look" title="查看全诗" data-verse-q="${esc(root.content || root.title || '')}" data-focus="${esc(root.content || '')}">${disp(root.content || root.title || '未题')}</div>
+        <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
         <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
         <div class="prev">${owner}${fmtNumber(tree.participants || 1)} 人参与 · <span class="mp-continue">接着评 ›</span></div>
       </a>`;

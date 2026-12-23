@@ -1216,6 +1216,7 @@ def list_public_trees(
                     "author": verse["author"] if verse else "",
                     "title": verse["title"] if verse else "",
                     "content": verse["content"] if verse else "",
+                    "paragraphs": verse["paragraphs"] if verse else [],
                 },
                 "public_nodes": stats["public_nodes"],
                 "participants": stats["participants"],

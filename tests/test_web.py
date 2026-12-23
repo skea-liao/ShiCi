@@ -652,3 +652,10 @@ def test_web_version_prompt_centered_single_close_v0460(client):
     assert "onClose: () => localStorage.setItem('shici.seenVersion', latest)" in app
     assert ".sheet-overlay.ver-overlay{align-items:center}" in styles
     assert ".sheet-overlay.ver-overlay.on .sheet{transform:none}" in styles
+
+
+def test_web_discover_complete_verse_v0470(client):
+    """v0.47.0 发现页诗句按整诗段落补全半句，与手账页一致。"""
+    app = client.get("/app/app.js").text
+    assert "completeVerse(root.content || root.title || '', root.paragraphs)" in app
+    assert 'data-verse-id="${esc(root.verse_id || \'\')}"' in app
