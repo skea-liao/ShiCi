@@ -50,6 +50,7 @@ from server.db import (
     list_subscriptions,
     remove_subscription,
 )
+from server import collections as collections_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
@@ -233,8 +234,8 @@ class SuggestionsBody(BaseModel):
 
 
 class SubscriptionBody(BaseModel):
-    kind: Literal["poet", "imagery"]
-    value: str = Field(min_length=1, max_length=20)
+    kind: Literal["poet", "imagery", "collection"]
+    value: str = Field(min_length=1, max_length=40)
 
 
 class AssociateBody(BaseModel):
@@ -727,6 +728,31 @@ def discover(
     """诗库首页流：订阅推荐 + 冷启动精选（匿名可用）。"""
     subs = list_subscriptions(conn, user["id"]) if user else []
     return recommendations(db_path(), subs, limit=limit)
+
+
+@app.get("/api/v1/collections")
+def get_collections(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """诗单目录与挑战进度：已订阅 + 可选挑战，同一套诗单（需登录）。"""
+    subs = list_subscriptions(conn, user["id"])
+    return collections_mod.challenge_overview(conn, user["id"], str(db_path()), subs)
+
+
+@app.get("/api/v1/collections/{collection_id}")
+def get_collection_detail(
+    collection_id: str,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """一份诗单的全部诗词，附「是否遇见过」点亮状态（匿名可用）。"""
+    data = collections_mod.collection_poems(
+        conn, str(db_path()), collection_id, user["id"] if user else ""
+    )
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "诗单不存在")
+    return data
 
 
 @app.post("/api/v1/verses/associate")

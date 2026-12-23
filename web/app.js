@@ -72,6 +72,7 @@ let headerTimer = 0;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
+let libSegment = 'sub'; // 'sub' | 'challenge'：诗库页分段
 
 /* ---------- 基础工具 ---------- */
 
@@ -875,21 +876,29 @@ function pathRecentCard(item) {
   </article>`;
 }
 
-// 极简诗句卡：完整句一行 + 作者《诗名》+「用这句写」；点诗句看全诗。
-// 灵感页「我遇到的诗」与诗库共用，保证两处展示与计数完全一致。
-function verseCard(item, index) {
-  const verseId = esc(item.verse_id || '');
+// 全站诗句卡统一版式（公共树卡）：朱砂大字整句 + 虚线 + 诗名·作者｜补充 + 可选预览。
+// 点诗句看全诗，点卡片其余处「用这句写」（由各页 data-start-verse 委托处理）。
+// 灵感页、订阅流、检索结果、联想、索引、我遇到的诗、诗单详情全部走这一个函数。
+function poemCard(item, opt = {}) {
+  const { index = -1, meta = '', write = true, preview = '' } = opt;
   const line = fullLine(item);
-  const focus = esc(line);
   const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
-  return `<div class="verse-card" data-start-verse="${index}">
-    <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${disp(line)}</div>
-    <div class="vc-meta">${disp(byline)}《${disp(item.title || '未题')}》<span class="vc-write">用这句写 ›</span></div>
-  </div>`;
+  const title = item.title || '未题';
+  const parts = [disp(title), disp(byline), meta ? disp(meta) : ''].filter(Boolean);
+  const tail = write ? '<span class="vc-write">用这句写 ›</span>' : '';
+  return `<article class="node encounter"${index >= 0 ? ` data-start-verse="${index}"` : ''}>
+    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">${disp(line)}</div>
+    <div class="cnt"><span>${parts.join(' · ')}</span>${tail}</div>
+    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
+  </article>`;
 }
 
-// 「我遇到的诗」卡：沿用原手账卡版式——朱砂大字诗句打头 + 时间·诗名·作者 + 后续诗句淡色预览，
-// 点诗句看全诗、点卡片其余处「用这句写」。与「我写过的」形成一浓一淡的层次。
+// 兼容薄包装：统一到 poemCard，保留函数名供检索联想/订阅流调用。
+function verseCard(item, index) {
+  return poemCard(item, { index });
+}
+
+// 「我遇到的诗」卡：公共树卡版式 + 后续诗句淡色预览。
 function poemEncounterCard(item, index) {
   const lines = Array.isArray(item.paragraphs) && item.paragraphs.length
     ? item.paragraphs
@@ -898,13 +907,18 @@ function poemEncounterCard(item, index) {
   const shown = fullLine(item);
   const rest = lines.filter((l) => !sameLine(l, seed) && !sameLine(l, shown));
   const preview = rest.slice(0, 2).join('　');
-  const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
-  const meta = [item.last_at ? fmtTime(item.last_at) : '', item.title || '未题', byline].filter(Boolean).join(' · ');
-  return `<article class="node encounter" data-start-verse="${index}">
-    <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
-    <div class="cnt"><span>${disp(meta)}</span><span class="vc-write">用这句写 ›</span></div>
-    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
-  </article>`;
+  const meta = item.last_at ? fmtTime(item.last_at) : '';
+  return poemCard(item, { index, meta, preview });
+}
+
+// 诗句后续句预览（检索/索引卡补充一联，让卡片有层次但不堆整诗）。
+function nextLinesPreview(item, max = 2) {
+  const lines = Array.isArray(item.paragraphs) && item.paragraphs.length
+    ? item.paragraphs
+    : [];
+  const shown = fullLine(item);
+  return lines.filter((l) => !sameLine(l, shown) && l && !/^[，。！？]$/.test(l))
+    .slice(0, max).join('　');
 }
 
 // 意象版图 chip：朝代/作者进现有索引页，意象进意象索引页（复用全局委托）。
@@ -1389,10 +1403,24 @@ function bindTreeActions(tree, viewMode) {
 
 const POET_PRESETS = ['李白', '苏轼', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游'];
 const IMAGERY_PRESETS = ['月', '思乡', '送别', '相思', '酒', '春', '秋', '边塞', '山水', '怀古'];
+const SUBSCRIPTION_BOOKS = [
+  ['tang300', '唐诗三百首'], ['song300', '宋词三百首'], ['yuan300', '元曲三百首'],
+  ['primary', '小学必背'], ['middle', '中学必背'], ['high', '高中必背'],
+];
+const SUBSCRIPTION_AUTHORS = ['苏轼', '曹操', '李白', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游', '屈原', '李商隐', '杜牧'];
 
-function feedLayout() {
+function feedLayout(segment = 'sub') {
   viewEl.innerHTML = `<section class="page">
-    <div id="feed-body">${loading('为你挑几句好诗…')}</div>
+    <div class="segbar" role="tablist" aria-label="诗库分段">
+      <button class="seg${segment === 'sub' ? ' on' : ''}" data-lib-seg="sub" role="tab">我的订阅</button>
+      <button class="seg${segment === 'challenge' ? ' on' : ''}" data-lib-seg="challenge" role="tab">打卡挑战</button>
+    </div>
+    <div id="lib-sub-bar" class="sub-bar" ${segment === 'sub' ? '' : 'hidden'}>
+      <div class="sub-chips" id="sub-chips"></div>
+      <button class="chip-btn add" data-open-subs>＋ 订阅</button>
+    </div>
+    <div id="feed-body" ${segment === 'sub' ? '' : 'hidden'}>${loading('为你挑几句好诗…')}</div>
+    <div id="challenge-body" ${segment === 'challenge' ? '' : 'hidden'}></div>
   </section>`;
 }
 
@@ -1418,25 +1446,13 @@ function searchLayout() {
 
 // ── 朝代 / 作者索引页 ──
 
-// 索引页里的一首诗：接近一行（合句成完整语义句）+ 诗名，沿用诗库极简卡片。
-// 显示规则与树卡一致：leadLines 取一联、clauseSpans 分句整体换行，
-// 不再出现「国破山河在，」这类半句。data-focus 仍用原始首句保证弹层高亮定位。
-// withAuthor=true（意象/情感索引）时，署名带上作者，与诗名之间用中点分隔。
+// 索引页里的一首诗：统一公共树卡版式，完整句 + 虚线 + 诗名·作者 + 后续句预览。
+// withAuthor 保留参数兼容调用方；统一卡一律在署名行带上作者，不再区分索引维度。
 function idxPoemCard(item, withAuthor = false) {
-  const verseId = esc(item.verse_id || '');
-  const focus = esc(item.first_line_simple || item.first_line || item.content || '');
-  const paras = Array.isArray(item.paragraphs) && item.paragraphs.length
-    ? item.paragraphs
-    : [item.first_line || item.content || ''];
-  const line = leadLines(paras) || (item.first_line || item.content || '');
-  const title = item.title || '未题';
-  const meta = withAuthor && item.author
-    ? `${disp(item.author)} · ${disp(title)}`
-    : disp(title);
-  return `<div class="verse-card idx-card">
-    <div class="vc-line poem-look" data-verse-id="${verseId}" data-focus="${focus}">${clauseSpans(line)}</div>
-    <div class="vc-meta">${meta}</div>
-  </div>`;
+  return poemCard(item, {
+    write: false,
+    preview: nextLinesPreview(item, 2),
+  });
 }
 
 function indexHead(title, sub) {
@@ -1553,7 +1569,7 @@ async function renderImageryIndex(value, myEpoch) {
 
 async function renderLibrary(q, myEpoch, scope) {
   // scope=mine：从首页数字「诗词」进入，直接展示「我遇到的诗」。
-  // 仍是同一个诗库，只是首屏用我的诗词列表替代订阅精选；顶栏一搜即切回检索。
+  // 否则诗库首屏 = 「我的订阅 / 打卡挑战」两个分段，顶栏一搜即切回检索。
   let mode = String(q || '').trim() ? 'search' : (scope === 'mine' ? 'mine' : 'feed');
   let cardItems = [];
 
@@ -1562,13 +1578,11 @@ async function renderLibrary(q, myEpoch, scope) {
     libraryResults = cardItems;
   }
 
-  // 诗笺卡片复用全局 verseCard（完整句一行 + 作者《诗名》+「用这句写」）。
-
   async function loadSubs() {
     const box = $('#sub-chips');
     if (!box) return;
     if (!session.token) {
-      box.innerHTML = `<span class="sub-empty">登录后可订阅诗人与意象</span>`;
+      box.innerHTML = `<span class="sub-empty">登录后可订阅诗人与诗单</span>`;
       return;
     }
     try {
@@ -1576,8 +1590,13 @@ async function renderLibrary(q, myEpoch, scope) {
       if (epoch !== myEpoch || !box.isConnected) return;
       const items = data.items || [];
       box.innerHTML = items.length
-        ? items.map((s) => `<span class="sub-chip" data-sub-chip="${esc(s.kind)}|${esc(s.value)}">${esc(s.value)}<button data-sub-remove="${esc(s.kind)}|${esc(s.value)}" aria-label="取消订阅">×</button></span>`).join('')
-        : `<span class="sub-empty">还没有订阅，点右侧添加</span>`;
+        ? items.map((s) => {
+            const label = s.kind === 'collection' && s.value.startsWith('author:')
+              ? s.value.slice(7) + '诗词'
+              : s.value;
+            return `<span class="sub-chip" data-sub-chip="${esc(s.kind)}|${esc(s.value)}">${esc(label)}<button data-sub-remove="${esc(s.kind)}|${esc(s.value)}" aria-label="取消订阅">×</button></span>`;
+          }).join('')
+        : `<span class="sub-empty">还没有订阅，点右侧「＋ 订阅」挑喜欢的诗词</span>`;
     } catch {
       if (box.isConnected) box.innerHTML = `<span class="sub-empty">订阅读取失败</span>`;
     }
@@ -1593,7 +1612,39 @@ async function renderLibrary(q, myEpoch, scope) {
       setCards(items);
       body.innerHTML = items.length
         ? items.map((item, i) => verseCard(item, i)).join('')
-        : emptyState({ title: '还没有精选诗句', text: '点上方「＋订阅」挑几位诗人' });
+        : emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
+    } catch (error) {
+      if (epoch !== myEpoch) return;
+      if (body.isConnected) body.innerHTML = errorView(error.message);
+    }
+  }
+
+  // 打卡挑战：已订阅的诗单显示进度，未订阅的作为可选挑战；点卡片看诗单详情。
+  async function loadChallenges() {
+    const body = $('#challenge-body');
+    if (!body) return;
+    if (!session.token) {
+      body.innerHTML = loginCard('登录后开启打卡挑战', '订阅想读的诗单，写评论时牵涉到哪首，就自动点亮哪首。');
+      bindLoginForm(() => route());
+      return;
+    }
+    body.innerHTML = loading('整理你的打卡进度…');
+    try {
+      const data = await api('/collections');
+      if (epoch !== myEpoch || !body.isConnected) return;
+      const subscribed = data.subscribed || [];
+      const catalog = data.catalog || [];
+      const card = (c) => `<article class="chal" data-open-collection="${esc(c.id)}">
+        <div class="chal-head"><b>${disp(c.name)}</b>${c.subscribed ? '<span class="chal-tag">进行中</span>' : '<span class="chal-add">＋ 加入</span>'}</div>
+        <div class="chal-desc">${disp(c.desc)}</div>
+        <div class="chal-bar"><i style="width:${c.total ? Math.round(c.done / c.total * 100) : 0}%"></i></div>
+        <div class="chal-foot"><span>已遇 ${c.done} / ${c.total} 首</span><span>${c.remaining ? `还差 ${c.remaining} 首` : '已全部点亮 ✓'}</span></div>
+      </article>`;
+      const big = (arr) => arr.map(card).join('');
+      body.innerHTML = `
+        ${subscribed.length ? `<div class="sec-title"><span>我的挑战</span><em>${subscribed.length} 个</em></div>${big(subscribed)}` : ''}
+        <div class="sec-title"><span>选一个开始</span><em>写评论即自动点亮</em></div>
+        ${catalog.length ? big(catalog) : '<div class="empty">诗单载入中，稍后再看</div>'}`;
     } catch (error) {
       if (epoch !== myEpoch) return;
       if (body.isConnected) body.innerHTML = errorView(error.message);
@@ -1633,9 +1684,10 @@ async function renderLibrary(q, myEpoch, scope) {
         return;
       }
       mode = 'feed';
-      feedLayout();
+      feedLayout(libSegment);
       await loadSubs();
-      await loadFeed();
+      if (libSegment === 'challenge') await loadChallenges();
+      else await loadFeed();
       return;
     }
     if (mode !== 'search') {
@@ -1699,8 +1751,26 @@ async function renderLibrary(q, myEpoch, scope) {
 
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
+    // 分段切换：我的订阅 / 打卡挑战
+    const seg = event.target.closest('[data-lib-seg]');
+    if (seg) {
+      libSegment = seg.dataset.libSeg;
+      $$('[data-lib-seg]', viewEl).forEach((b) => b.classList.toggle('on', b === seg));
+      $('#lib-sub-bar').hidden = libSegment !== 'sub';
+      $('#feed-body').hidden = libSegment !== 'sub';
+      $('#challenge-body').hidden = libSegment !== 'challenge';
+      if (libSegment === 'challenge') loadChallenges();
+      else loadFeed();
+      return;
+    }
     if (event.target.closest('[data-open-subs]')) {
-      openSubscriptionSheet(() => { loadSubs(); if (mode === 'feed') loadFeed(); });
+      openSubscriptionSheet(() => {
+        loadSubs();
+        if (mode === 'feed') {
+          if (libSegment === 'challenge') loadChallenges();
+          else loadFeed();
+        }
+      });
       return;
     }
     const rm = event.target.closest('[data-sub-remove]');
@@ -1708,8 +1778,24 @@ async function renderLibrary(q, myEpoch, scope) {
       event.stopPropagation();
       const [kind, value] = rm.dataset.subRemove.split('|');
       api('/subscriptions', { method: 'DELETE', body: { kind, value } })
-        .then(() => { loadSubs(); if (mode === 'feed') loadFeed(); })
+        .then(() => {
+          loadSubs();
+          if (mode === 'feed') {
+            if (libSegment === 'challenge') loadChallenges();
+            else loadFeed();
+          }
+        })
         .catch((e) => toast(e.message));
+      return;
+    }
+    // 挑战卡 → 打开诗单详情（全部诗词 + 点亮状态）
+    const colCard = event.target.closest('[data-open-collection]');
+    if (colCard) {
+      openCollectionSheet(colCard.dataset.openCollection, () => {
+        loadSubs();
+        if (libSegment === 'challenge') loadChallenges();
+        else loadFeed();
+      });
       return;
     }
     // 卡片空白 → 以这句诗起写（写完自动成树）；看全文由全局捕获委托处理。
@@ -1743,10 +1829,17 @@ function openSubscriptionSheet(onDone) {
     const chosen = (kind) => new Set(current.filter((s) => s.kind === kind).map((s) => s.value));
     const poets = chosen('poet');
     const imgs = chosen('imagery');
+    const cols = chosen('collection');
     const chips = (list, kind, chosenSet) => list.map((v) =>
-      `<button class="sub-opt${chosenSet.has(v) ? ' on' : ''}" data-toggle="${esc(kind)}|${esc(v)}">${esc(v)}</button>`).join('');
+      `<button class="sub-opt${chosenSet.has(v.value ?? v) ? ' on' : ''}" data-toggle="${esc(kind)}|${esc(v.value ?? v)}">${esc(v.label ?? v)}</button>`).join('');
+    const bookOpts = SUBSCRIPTION_BOOKS.map((b) => ({ value: b[0], label: b[1] }));
+    const authorOpts = SUBSCRIPTION_AUTHORS.map((a) => ({ value: `author:${a}`, label: a }));
     box.innerHTML = `
-      <div class="sub-group-t">诗人</div>
+      <div class="sub-group-t">经典选本与教材 · 订阅即挑战</div>
+      <div class="sub-opts">${chips(bookOpts, 'collection', cols)}</div>
+      <div class="sub-group-t">想学完的诗人</div>
+      <div class="sub-opts">${chips(authorOpts, 'collection', cols)}</div>
+      <div class="sub-group-t">订阅诗人</div>
       <div class="sub-opts">${chips(POET_PRESETS, 'poet', poets)}</div>
       <div class="sub-group-t">意象</div>
       <div class="sub-opts">${chips(IMAGERY_PRESETS, 'imagery', imgs)}</div>
@@ -1785,28 +1878,79 @@ function openSubscriptionSheet(onDone) {
   load();
 }
 
-function libraryCard(item, index) {
-  const paragraphs = groupIntoLines((item.poem && item.poem.paragraphs) || [item.content]);
-  const hitIndex = paragraphs.findIndex((line) => sameLine(line, item.content));
-  const start = hitIndex > 5 ? Math.max(0, hitIndex - 2) : 0;
-  const shown = paragraphs.slice(start, start + 6);
-  const lines = shown.map((line) => {
-    const hit = sameLine(line, item.content);
-    return `<div class="l${hit ? ' hi' : ''}">${clauseSpans(line)}</div>`;
-  }).join('');
-  const clipped = [
-    start > 0 ? '<div class="l" style="color:var(--ink-3)">…</div>' : '',
-    lines,
-    paragraphs.length > start + 6 ? '<div class="l" style="color:var(--ink-3)">…</div>' : '',
-  ].join('');
+// 诗单详情：全部诗词 + 是否点亮 + 一键订阅/退订（订阅与挑战共用同一诗单）。
+function openCollectionSheet(colId, onDone) {
+  const { el } = openSheet(`<div class="sheet-head"><b>诗单</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="col-sheet" data-col-sheet>${loading('载入诗单…')}</div>`);
+  const box = $('[data-col-sheet]', el);
+  let data = null;
+  let subscribed = false;
 
-  const verseId = esc(item.verse_id || '');
-  return `<div class="poem" data-start-verse="${index}">
-    <div class="t poem-look" title="查看全诗" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}">${disp(item.title || '未题')}</div>
-    <div class="a">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}</div>
-    <div class="lines-group" data-verse-id="${verseId}" data-focus="${esc(item.content || '')}" title="查看全诗">${clipped}</div>
-    <div class="from"><span>${esc(item.match ? (MATCH_LABEL[item.match] || item.match) : '')}</span></div>
-  </div>`;
+  async function load() {
+    try {
+      data = await api(`/collections/${encodeURIComponent(colId)}`);
+      if (!box.isConnected) return;
+      try {
+        const subs = await api('/subscriptions');
+        subscribed = (subs.items || []).some((s) =>
+          s.kind === 'collection' && s.value === colId
+          || s.kind === 'poet' && `author:${s.value}` === colId);
+      } catch { subscribed = false; }
+      render();
+    } catch (e) {
+      if (box.isConnected) box.innerHTML = errorView(e.message);
+    }
+  }
+
+  function render() {
+    const items = data.items || [];
+    const pct = data.total ? Math.round(data.done / data.total * 100) : 0;
+    box.innerHTML = `
+      <div class="col-head">
+        <div class="col-title">${disp(data.name)}</div>
+        <div class="col-desc">${disp(data.desc)}</div>
+        <div class="col-bar"><i style="width:${pct}%"></i></div>
+        <div class="col-foot"><span>已遇 ${data.done} / ${data.total} 首</span><span>${data.remaining ? `还差 ${data.remaining} 首` : '已全部点亮 ✓'}</span></div>
+        <button class="btn ${subscribed ? 'ghost' : ''} small" data-col-toggle>${subscribed ? '已订阅 · 取消订阅' : '＋ 订阅并打卡'}</button>
+      </div>
+      <div class="col-list">${items.map((it, i) => `
+        <div class="col-item${it.done ? ' on' : ''}" data-col-verse="${i}">
+          <span class="col-dot">${it.done ? '✓' : '○'}</span>
+          <div class="col-item-txt">
+            <div class="col-item-line poem-look" data-verse-id="${esc(it.verse_id || '')}" data-focus="${esc(fullLine(it))}">${disp(fullLine(it))}</div>
+            <div class="col-item-meta">${disp([it.dynasty, it.author].filter(Boolean).join(' · '))}《${disp(it.title || '未题')}》</div>
+          </div>
+        </div>`).join('')}</div>`;
+    $('[data-col-toggle]', box).onclick = async () => {
+      try {
+        const s = subscribed ? { kind: colId.startsWith('author:') ? 'poet' : 'collection',
+          value: colId.startsWith('author:') ? colId.slice(7) : colId }
+          : { kind: 'collection', value: colId };
+        await api('/subscriptions', { method: subscribed ? 'DELETE' : 'POST', body: s });
+        if (onDone) onDone();
+        await load();
+      } catch (e) { toast(e.message); }
+    };
+    $$('[data-col-verse]', box).forEach((row) => {
+      row.onclick = (event) => {
+        const it = items[Number(row.dataset.colVerse)];
+        if (!it) return;
+        if (event.target.closest('[data-verse-id]')) return;
+        openWriteSheet({ mode: 'verse', verse: it });
+      };
+    });
+  }
+
+  load();
+}
+
+function libraryCard(item, index) {
+  // 统一公共树卡版式：命中句补全成完整语义句打头，后续句作预览；
+  // 不再暴露「精确/前缀/包含」等检索术语标签。
+  return poemCard(item, {
+    index,
+    preview: nextLinesPreview(item, 2),
+  });
 }
 
 /* ---------- 我的 ---------- */

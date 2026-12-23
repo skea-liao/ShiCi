@@ -265,7 +265,9 @@
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
 | 3h | GET | `/api/v1/discover/feed` | 发现页聚合：今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题） |
-| 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象订阅（需登录） |
+| 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象 / 诗单订阅（需登录，v0.62.0 扩展 `collection`） |
+| 3i | GET | `/api/v1/collections` | 诗单目录与打卡进度（需登录，v0.62.0） |
+| 3j | GET | `/api/v1/collections/{collection_id}` | 诗单详情与点亮状态（匿名可用，v0.62.0） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
@@ -571,13 +573,29 @@ v0.23.0 新增。诗库首页流：按订阅推荐 + 冷启动精选。匿名可
 
 #### GET / POST / DELETE `/api/v1/subscriptions`
 
-v0.23.0 新增。诗人 / 意象订阅，需登录（`401`）。`kind` 为 `poet` 或 `imagery`，`value` 长 1–20。POST 幂等（重复不产生重复项），DELETE 按 `kind`+`value` 删除。
+v0.23.0 新增，v0.62.0 扩展 `collection`。诗人 / 意象 / 诗单订阅，需登录（`401`）。`kind` 为 `poet`、`imagery` 或 `collection`，`value` 长 1–40。POST 幂等（重复不产生重复项），DELETE 按 `kind`+`value` 删除。
 
 ```json
-// POST / DELETE 请求
+// POST / DELETE 请求（诗单订阅：订阅即开启对应打卡挑战）
+{ "kind": "collection", "value": "tang300" }
+{ "kind": "collection", "value": "author:曹操" }
 { "kind": "poet", "value": "苏轼" }
-// 三种方法均响应 { "items": [ { "kind": "poet", "value": "苏轼" } ] }
+// 三种方法均响应 { "items": [ ... ] }
 ```
+
+`collection` 的 `value` 为诗单 id（见 `/api/v1/collections`）。订阅诗单后 `/api/v1/discover` 从该诗单名篇轮转喂句，`sources` 含 `订阅·<诗单名>`。
+
+#### GET `/api/v1/collections`
+
+v0.62.0 新增。诗单目录与打卡进度（需登录，`401`），**订阅与挑战共用同一套诗单**。一次返回 `subscribed`（已订阅诗单进度）与 `catalog`（可选挑战，按已遇进度降序）。每份诗单含 `id`/`name`/`group`/`desc`/`total`/`done`/`remaining`/`subscribed`/`sample`（前 3 首）。
+
+进度口径：诗单成员按 `fold_key("".join(paragraphs))[:14]` 繁简归一指纹与「我遇到的诗」（写评论时 `anchor_verse_id` + `verse_links` 牵涉的 poem）求交，写评论即自动点亮，不额外打卡。成员解析走 `(author, normalized_simple LIKE '锚点%')` 索引（作者名简繁双写法），按库 mtime 缓存在 `<db>.collections.json`，只读不改库。
+
+预置诗单：`tang300`/`song300`/`yuan300`（经典选本）、`primary`/`middle`/`high`（教材篇目）、`author:<名>`（作者专题，动态取名篇至多 60 首）。
+
+#### GET `/api/v1/collections/{collection_id}`
+
+v0.62.0 新增。一份诗单的全部诗词，附 `done`（是否遇见过）点亮状态，匿名可用；不存在返回 `404`。响应含 `id`/`name`/`group`/`desc`/`total`/`done`/`remaining`/`items`（每项含 `verse_id`/`poem_id`/`dynasty`/`author`/`title`/`content`/`paragraphs`/`done`）。
 
 #### POST `/api/v1/trees`
 
@@ -935,6 +953,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.62.0`：诗库订阅与打卡挑战 + 全站卡片统一（后端+前端）——新增 `server/collections.py` 与 `server/collections_data.json`（247 条验证过的名篇锚点，按作者+首句前缀走索引、作者名简繁双写法、缓存到 `<db>.collections.json`），新接口 `GET /api/v1/collections`、`GET /api/v1/collections/{id}`，`/subscriptions` 扩展 `kind=collection`，`/discover` 支持诗单订阅流；前端全站诗句卡统一为 `poemCard()`（公共树卡版式：朱砂大字整句 + 虚线 + 诗名·作者 + 后续句预览，`verseCard`/`poemEncounterCard`/`idxPoemCard`/`libraryCard` 全收敛），诗库页改「我的订阅 / 打卡挑战」两分段并修好断链的订阅入口，订阅弹层加选本/教材/作者专题，新增诗单详情弹层；写评论牵涉到诗单里的诗即自动点亮进度。全套 210 例测试通过（新增 `test_collections.py` 4 例、更新 `test_web.py`/`test_index.py` 4 例）。
 - `0.61.0`：新用户灵感页起步（后端+前端）——`GET /api/v1/me/overview` 对「还没写过任何内容」的新用户附 `starters`（4 句教材级名篇，含 `verse_id/paragraphs`，按 author + normalized_simple 锚点精确命中，只读、毫秒级）；前端在 `written=0 且 poems=0` 且 `starters` 非空时，隐藏「0 句 / 0 首」空壳，改渲染「先借一句诗起笔」手账卡（复用 `poemEncounterCard`，点诗句看全诗、点卡片用这句写），写过之后自动回到常规布局。全套 206 例测试通过（更新 `test_overview.py` 2 例、`test_web.py` 1 例）。
 - `0.60.0`：发现页跨区块去重（后端+前端）——同一条评论不再在「今日一树」预览、「动人一评」与「公共树」预览里重复出现：`/api/v1/discover/feed` 的 `trees` 排除已作为 `featured` 展示的那棵树，`_select_highlights` 新增 `exclude_keys`（所有展示树预览的评论按去标点+繁简归一指纹 `_comment_key` 去重，且精选内部也按指纹去重）；`_public_trees` 对分枝相连双树共享的相同预览按优先级去重（改选本树另一条有分量评论，无则只显诗句卡、不删树）；每棵树、每条评论整页只出现一次，前端空区块隐藏标题与误导性空态。全套 206 例测试通过（更新 `test_feed.py` 3 例、新增 1 例）。
 - `0.49.0`：全诗选句 · 接到当前树（后端+前端）——新增 `GET /api/v1/poems/{poem_id}/verses` 按句序返回逐句 `verse_id`/原文；全诗弹层按归一文本给每分句绑定 verse_id、可点选任意一句（`.clause.pickable`/`.picked`），选句作主诗；从树页点开的弹层带 `activeTree` 与被点节点，底部「用这句写」改走 `openWriteSheet({mode:'reply', tree, parent, anchorVerse})` 直接接到原树（另起新树仅在没有树上下文时发生），让不同诗句的讨论汇入同一条接力。全套 191 例测试通过（新增 `test_discover.py` 1 例、`test_web.py` 1 例，更新 web 1 例）。

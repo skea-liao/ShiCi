@@ -121,6 +121,7 @@ def recommendations(
     limit = max(1, min(limit, 12))
     poets: list[str] = []
     imageries: list[str] = []
+    collections: list[str] = []
     for sub in subscriptions:
         kind = sub.get("kind")
         value = (sub.get("value") or "").strip()
@@ -130,6 +131,8 @@ def recommendations(
             poets.append(value)
         elif kind == "imagery" and value not in imageries:
             imageries.append(value)
+        elif kind == "collection" and value not in collections:
+            collections.append(value)
 
     index = VerseIndex(db_path)
     try:
@@ -162,8 +165,40 @@ def recommendations(
                 item["subscribed"] = subscribed
                 items.append(item)
 
+        # 诗单订阅优先：按诗单名篇逐份轮转取句，多份订阅不互相挤掉
+        if collections:
+            from server import collections as cols
+            from server.clues import _poem_paragraphs, clean_title
+            all_cols = cols.load_collections(index.conn, db_path, collections)
+            rows_by_col = []
+            for cid in collections:
+                members = all_cols.get(cid) or []
+                picked = []
+                for m in members:
+                    paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
+                    picked.append({
+                        "verse_id": m["verse_id"],
+                        "poem_id": m["poem_id"],
+                        "dynasty": m.get("dynasty") or "",
+                        "author": m.get("author") or "",
+                        "title": clean_title(m.get("title") or ""),
+                        "content": m.get("content") or (paras[0] if paras else ""),
+                        "normalized_simple": (paras[0] if paras else ""),
+                        "subscribed": True,
+                    })
+                if picked:
+                    rows_by_col.append(picked)
+            for i in range(limit):
+                for picked in rows_by_col:
+                    if i < len(picked):
+                        absorb([picked[i]], subscribed=True)
+                        if len(items) >= limit:
+                            break
+                if len(items) >= limit:
+                    break
+
         # 诗人订阅优先：名家走锚点代表作，其余走通用启发式
-        if poets:
+        if poets and len(items) < limit:
             curated = []
             for poet in poets:
                 curated.extend(_author_verse(index, poet))
@@ -180,7 +215,7 @@ def recommendations(
                 absorb(_anchored_verses(index, imageries, room, set(seen_poems)), subscribed=True)
 
         # 无任何订阅 / 仍有空位：默认名家名篇 + 经典意象兜底
-        if not poets and not imageries:
+        if not poets and not imageries and not collections:
             for poet in DEFAULT_POETS[:3]:
                 absorb(_author_verse(index, poet)[:1])
         room = limit - len(items)
@@ -196,10 +231,15 @@ def recommendations(
             for top in index.top_verses(limit):
                 absorb([top])
 
+        from server import collections as cols
+        source_names = (
+            [f"订阅·{cols.collection_info(c)['name']}" for c in collections if cols.collection_info(c)]
+            + [f"订阅·{p}" for p in poets]
+            + [f"意象·{t}" for t in imageries]
+        )
         return {
             "items": items[:limit],
-            "sources": ([f"订阅·{p}" for p in poets] + [f"意象·{t}" for t in imageries])
-            or ["为你精选"],
+            "sources": source_names or ["为你精选"],
         }
     finally:
         index.close()

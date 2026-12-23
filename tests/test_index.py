@@ -144,17 +144,17 @@ def test_web_index_chips_and_routes(client):
 
 
 def test_index_card_uses_tree_card_line_rules(client):
-    """索引卡首句与树卡同款合句规则：groupIntoLines + clauseSpans，不再显示半句。"""
+    """v0.62.0 索引卡与全站诗句卡统一为公共树卡版式（poemCard），不再显示半句。"""
     app = client.get("/app/app.js").text
-    # idxPoemCard 函数体内应调用 leadLines 取 2~3 句并分句渲染
+    # idxPoemCard 委托 poemCard，整句补全打头 + 后续句预览
     fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
-    assert "leadLines(paras)" in fn
-    assert "clauseSpans(line)" in fn
-    assert "item.paragraphs" in fn
-    # data-focus 仍用原始首句，保证点开弹层高亮定位
-    assert "data-focus=" in fn and "first_line_simple" in fn
+    assert "poemCard(item" in fn
+    assert "nextLinesPreview(item, 2)" in fn
+    # poemCard 内 data-focus 用补全整句，保证点开弹层高亮定位
+    pcard = app[app.index("function poemCard("):app.index("// 兼容薄包装")]
+    assert "data-focus=" in pcard and "fullLine(item)" in pcard
     styles = client.get("/app/styles.css").text
-    assert ".idx-card .vc-line .clause" in styles
+    assert ".node .seed{" in styles and "border-bottom:1px dashed var(--line)" in styles
 
 
 def test_index_card_shows_about_one_line(client):
@@ -203,15 +203,13 @@ console.log(JSON.stringify(out));
 
 
 def test_imagery_card_shows_author(client):
-    """意象/情感索引卡：署名带作者；朝代/作者索引卡只显示诗名。"""
+    """v0.62.0 统一公共树卡：署名行一律带作者，索引页不再区分维度。"""
     app = client.get("/app/app.js").text
-    assert "idxPoemCard(it, true)" in app       # 意象页传 withAuthor
-    # 作者页 / 朝代页仍只传 item，不带作者
+    assert "idxPoemCard(it, true)" in app       # 意象页仍传 withAuthor（兼容签名）
     assert "items.map((it) => idxPoemCard(it))" in app
     assert "featured.map((it) => idxPoemCard(it))" in app
-    fn = app[app.index("function idxPoemCard("):app.index("function indexHead(")]
-    assert "withAuthor && item.author" in fn
-    assert '${disp(item.author)} · ${disp(title)}' in fn
+    pcard = app[app.index("function poemCard("):app.index("// 兼容薄包装")]
+    assert "item.author" in pcard and "disp(byline)" in pcard
 
 
 def test_author_alias_merges_courtesy_name(client, db_file):

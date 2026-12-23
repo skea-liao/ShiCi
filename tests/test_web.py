@@ -218,10 +218,10 @@ def test_web_library_entry_hall(client):
     assert "'/subscriptions'" in app
     assert "'/discover'" in app
     assert "'/verses/associate'" in app
-    # 极简诗笺卡片与意念相合
+    # 统一公共树卡（poemCard）与意念相合
     assert "verseCard" in app
-    assert "vc-line" in app
-    assert "vc-meta" in app
+    assert "function poemCard(" in app
+    assert 'class="node encounter"' in app
     assert "意念相合" in app
     assert "以此起树" in app
     # 卡片上的提示信息全部移除
@@ -731,9 +731,9 @@ def test_web_full_line_everywhere_v0560(client):
     # 统一辅助：从段落把半句补成完整语义句
     assert "function fullLine(item)" in app
     assert "return completeVerse(seed, paras) || seed;" in app
-    # 我遇到的诗 / 订阅精选 / 搜索联想三处共用的 verseCard
+    # 全站诗句卡统一走 poemCard：整句补全打头 + 虚线 + 署名
     assert "const line = fullLine(item);" in app
-    assert 'data-focus="${focus}">${disp(line)}</div>' in app
+    assert 'data-focus="${esc(line)}">${disp(line)}</div>' in app
     # 主题页树卡、手动关联命中、联想推荐、以此句起树弹层
     assert "const shown = completeVerse(root.content || '', root.paragraphs)" in app
     assert "<b>${disp(fullLine(item))}</b>" in app
