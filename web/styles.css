@@ -709,8 +709,12 @@ a.me-item:active{background:var(--accent-soft)}
 .poem-sheet-lines .l .clause{
   display:inline-block;white-space:nowrap;
 }
+/* 可点选的分句：轻提示可点，点中即作为「这句」挂到评论 */
+.poem-sheet-lines .l .clause.pickable{cursor:pointer}
+.poem-sheet-lines .l .clause.pickable:active{color:var(--accent)}
 /* 当前句：与树卡高亮完全一致——纯朱砂加粗，无底色竖线 */
 .poem-sheet-lines .l.hi{color:var(--accent);font-weight:600}
+.poem-sheet-lines .l .clause.picked{color:var(--accent);font-weight:600}
 /* 组诗分首：首与首之间空一行 + 淡色小标（其一/其二），树卡与弹层同款 */
 .stanza-gap{height:calc(11px * var(--font-scale) * var(--viewport-scale))}
 .stanza-label{

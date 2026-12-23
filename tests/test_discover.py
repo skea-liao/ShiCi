@@ -98,3 +98,16 @@ def test_public_trees_lists_all_public_hides_private(client):
     from tests.conftest import PARAGRAPHS
     assert item["root"]["paragraphs"] == PARAGRAPHS
     assert item["public_nodes"] >= 1
+
+
+def test_poem_verses_endpoint(client):
+    """v0.49.0 整诗逐句 verse_id，供全诗弹层点选任意一句精确挂诗。"""
+    r = client.get("/api/v1/poems/p_test_jingyesi/verses")
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert len(items) == 2
+    assert items[0]["verse_id"] == "v_test_1"
+    assert items[0]["content"] == "床前明月光，疑是地上霜。"
+    assert items[1]["verse_id"] == "v_test_2"
+    assert items[1]["line_no"] == 1
+    assert client.get("/api/v1/poems/not_exist/verses").status_code == 404

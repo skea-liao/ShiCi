@@ -483,9 +483,9 @@ def test_web_write_first_refactor(client):
     # v0.44.0 起主诗也保留进 verse_links，保证正文里提到的诗句能标红可点开。
     assert "const links = st.links;" in app
 
-    # 诗句涌现：看全文主按钮改为「用这句写」
+    # 诗句涌现：看全文主按钮改为「用这句写」（v0.49.0 起传入选中的句子 chosen）
     assert "用这句写" in app
-    assert "openWriteSheet({ mode: 'verse', verse })" in app
+    assert "openWriteSheet({ mode: 'verse', verse: chosen })" in app
 
     # 发现独立页 + 路由
     assert "function renderDiscoverPage(" in app
@@ -658,3 +658,21 @@ def test_web_discover_complete_verse_v0470(client):
     app = client.get("/app/app.js").text
     assert "completeVerse(root.content || root.title || '', root.paragraphs)" in app
     assert 'data-verse-id="${esc(root.verse_id || \'\')}"' in app
+
+
+def test_web_poem_sheet_pick_line_and_reply_to_tree_v0490(client):
+    """v0.49.0 全诗弹层可点选任意一句，选句写评论接到当前树而非另起新树。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 逐句映射 + 可点选分句
+    assert "/poems/${encodeURIComponent(verse.poem_id)}/verses" in app
+    assert "function poemSheetLines(verse, focusLine, byNorm)" in app
+    assert 'class="clause pickable" data-pick-verse=' in app
+    assert ".clause.pickable{cursor:pointer}" in styles
+    assert ".clause.picked{color:var(--accent);font-weight:600}" in styles
+    # 委托传当前树与被点节点
+    assert "openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: activeTree, parent });" in app
+    # 有树上下文 → mode:'reply' 接到原树；选句作主诗
+    assert "openWriteSheet({ mode: 'reply', tree, parent: parent || null, anchorVerse: chosen," in app
+    assert "anchorVerse = null" in app
+    assert "explicit: pickedAnchor ||" in app

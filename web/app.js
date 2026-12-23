@@ -272,7 +272,7 @@ function clauseSpans(line) {
 // 组诗（如「回乡偶书二首」）按首分段渲染：每首各自走 groupIntoLines 保持合句节奏，
 // 首与首之间插一个淡色「其一/其二」小标 + 空行。后端只在能用分首版逐句精确还原时才给 stanzas，
 // 拿不到就走单段逻辑，绝不会把诗切坏。focusLine 高亮仍在整诗范围内按 sameLine 判断。
-function stanzaLines(stanzas, focusLine) {
+function stanzaLines(stanzas, focusLine, renderClause = clauseSpans) {
   const groups = Array.isArray(stanzas) && stanzas.length > 1 ? stanzas : null;
   if (!groups) return null;
   return groups.map((st, idx) => {
@@ -283,7 +283,7 @@ function stanzaLines(stanzas, focusLine) {
       : '';
     const gap = idx > 0 ? '<div class="stanza-gap"></div>' : '';
     const lines = groupIntoLines(paras).map((line) =>
-      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
+      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${renderClause(line)}</div>`).join('');
     return gap + head + lines;
   }).join('');
 }
@@ -2447,7 +2447,33 @@ function openSheet(html, { onClose } = {}) {
 /* ---------- 诗文全文查看 ---------- */
 // 任何显示诗句的元素加 data-verse-id（有句 id）或 data-verse-q（仅文本，搜索兜底），
 // 由 document 捕获阶段的全局委托打开全文弹层。focus 用于高亮当前引用的那句。
-async function openPoemSheet({ verseId, q, focus = '' } = {}) {
+// 逐句渲染全诗弹层正文：每个分句对应 verse 表一条记录时标为可点选，
+// 点选即把它作为「这句」挂到评论上；focus 只决定初始高亮行。
+function poemSheetLines(verse, focusLine, byNorm) {
+  // 与 clauseSpans 同样的分句粒度，仅为 verse 表命中的分句加可点选属性。
+  const renderClause = (line) => {
+    const html = disp(line);
+    let parts = html.match(/[^，。！？；、]+[，。！？；、]?|[，。！？；、]+/g) || [html];
+    const merged = [];
+    for (const part of parts) {
+      if (netLen(part) <= 1 && merged.length) merged[merged.length - 1] += part;
+      else merged.push(part);
+    }
+    return merged.map((part) => {
+      const v = byNorm.get(norm(toSimple(part)));
+      return v
+        ? `<span class="clause pickable" data-pick-verse="${esc(v.verse_id)}" data-pick-content="${esc(v.content)}" title="选这句接着写">${part}</span>`
+        : `<span class="clause">${part}</span>`;
+    }).join('');
+  };
+  const stanzas = verse.poem && verse.poem.stanzas;
+  return stanzaLines(stanzas, focusLine, renderClause)
+    || groupIntoLines(verse.paragraphs).map((line) =>
+      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${renderClause(line)}</div>`).join('');
+}
+
+// 诗文全文查看：tree/parent 为树页上下文，选句写评论时直接接到原树，不另起新树。
+async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = null, onDone } = {}) {
   // 关闭按钮在建层时就存在，由 openSheet 内置绑定；内容注入独立容器。
   const { el, close } = openSheet(`<div class="poem-sheet">
     <button class="sheet-x poem-sheet-x" data-close title="关闭" aria-label="关闭">×</button>
@@ -2482,11 +2508,28 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
     return;
   }
 
+  // 逐句 verse_id：按归一文本建索引，供点选任意一句时精确挂到该句。
+  const byNorm = new Map();
+  if (verse.poem_id) {
+    try {
+      const verseData = await api(`/poems/${encodeURIComponent(verse.poem_id)}/verses`, { token: '' });
+      for (const item of verseData.items || []) {
+        const key = norm(toSimple(item.content || ''));
+        if (key && !byNorm.has(key)) {
+          byNorm.set(key, {
+            verse_id: item.verse_id,
+            content: item.content,
+            author: verse.author || '',
+            title: verse.title || '',
+            dynasty: verse.dynasty || '',
+          });
+        }
+      }
+    } catch { /* 逐句映射不可用时仍可看全诗、以触发句写 */ }
+  }
+
   const focusLine = focus || verse.content || '';
-  const stanzas = verse.poem && verse.poem.stanzas;
-  const lines = stanzaLines(stanzas, focusLine)
-    || groupIntoLines(verse.paragraphs).map((line) =>
-      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('');
+  const lines = poemSheetLines(verse, focusLine, byNorm);
   const prologue = (verse.prologue || '').trim();
   const prologueHtml = prologue
     ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>`
@@ -2506,11 +2549,43 @@ async function openPoemSheet({ verseId, q, focus = '' } = {}) {
       <button class="btn ghost" data-close>关闭</button>
     </div>`;
 
+  // 当前选中的「这句」：默认触发弹层的那句，点选某分句后改为该句。
+  let picked = {
+    verse_id: verse.verse_id || '',
+    content: verse.content || '',
+    author: verse.author || '',
+    title: verse.title || '',
+    dynasty: verse.dynasty || '',
+  };
+  const linesEl = $('.poem-sheet-lines', el);
+  if (linesEl) {
+    linesEl.addEventListener('click', (event) => {
+      const span = event.target.closest('.clause.pickable');
+      if (!span) return;
+      linesEl.querySelectorAll('.clause.picked').forEach((n) => n.classList.remove('picked'));
+      linesEl.querySelectorAll('.l.hi').forEach((n) => n.classList.remove('hi'));
+      span.classList.add('picked');
+      picked = {
+        verse_id: span.dataset.pickVerse || '',
+        content: span.dataset.pickContent || '',
+        author: verse.author || '',
+        title: verse.title || '',
+        dynasty: verse.dynasty || '',
+      };
+    });
+  }
+
   const startBtn = $('[data-poem-start]', el);
   if (startBtn) {
     startBtn.onclick = () => {
       close();
-      openWriteSheet({ mode: 'verse', verse });
+      const chosen = picked.verse_id ? picked : verse;
+      if (tree && tree.id && tree.permissions && tree.permissions.can_reply) {
+        // 树页上下文：接到当前正在看的这棵树（被点接力的下一层），不另起新树。
+        openWriteSheet({ mode: 'reply', tree, parent: parent || null, anchorVerse: chosen, onDone: onDone || refreshCurrent });
+      } else {
+        openWriteSheet({ mode: 'verse', verse: chosen });
+      }
     };
   }
   // 底部「关闭」是异步注入的，手动补绑（顶部 × 已由 openSheet 绑定）。
@@ -2585,7 +2660,7 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 
 // 统一写作内核：四种入口（从零写 / 续自己 / 评别人 / 因诗写）都走这里。
 // mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）。
-function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, onDone, editNode = null, presetText = '' } = {}) {
+function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, onDone, editNode = null, presetText = '' } = {}) {
   if (!session.token) {
     toast('登录后才能写');
     navigate('/me');
@@ -2610,6 +2685,14 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     title: root.title || '',
   };
   const rootAnchor = verseAnchor || fallbackAnchor;
+  // 从全诗弹层选中的句子：即便在树页「接一句」，也以选中的这句为主诗（anchor + 标红）。
+  const pickedAnchor = anchorVerse ? {
+    verse_id: anchorVerse.verse_id || '',
+    content: anchorVerse.content || '',
+    author: anchorVerse.author || '',
+    title: anchorVerse.title || '',
+    dynasty: anchorVerse.dynasty || '',
+  } : null;
 
   const parentLabel = parent
     ? `${parent.author ? parent.author.nickname : '匿名'}「${truncate(parent.content || (parent.anchor && parent.anchor.content) || '引诗', 14)}」`
@@ -2620,8 +2703,8 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     mode, tree, verse,
     parentId: parent ? parent.id : null,
     anchor: editNode ? (editNode.anchor || rootAnchor) : (parent ? parent.anchor : rootAnchor),
-    // 因诗写预填主诗；其余模式由识别/推荐/自动匹配决定。
-    explicit: mode === 'verse' && verseAnchor ? verseAnchor : null,
+    // 因诗写、或从全诗弹层选中的句子，直接作为主诗；其余模式由识别/推荐/自动匹配决定。
+    explicit: pickedAnchor || (mode === 'verse' && verseAnchor ? verseAnchor : null),
     token: makeToken(),
     busy: false,
     links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
@@ -3053,7 +3136,13 @@ document.addEventListener('click', (event) => {
   if (!verseId && !q) return; // 属性为空时不拦截，保证卡片原有点击正常
   event.preventDefault();
   event.stopPropagation();
-  openPoemSheet({ verseId, q, focus: link.dataset.focus || '' });
+  // 若在树页里点开（如接力正文中标红的诗句），带上当前树与被点节点：
+  // 选句写评论时直接接到这棵树，不另起新树。
+  const nodeEl = link.closest('.cmt[data-node]');
+  const parent = nodeEl && activeTree
+    ? (activeTree.nodes || []).find((n) => n.id === nodeEl.dataset.node) || null
+    : null;
+  openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: activeTree, parent });
 }, true);
 
 document.addEventListener('click', (event) => {

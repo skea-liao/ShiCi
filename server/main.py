@@ -546,6 +546,33 @@ def get_poem(poem_id: str, conn=Depends(get_db)):
     return poem
 
 
+@app.get("/api/v1/poems/{poem_id}/verses")
+def get_poem_verses(poem_id: str, conn=Depends(get_db)):
+    """整诗逐句 verse_id + 原文，供全诗弹层点选任意一句时精确绑定挂诗。"""
+    exists = conn.execute("SELECT 1 FROM poem WHERE id = ?", (poem_id,)).fetchone()
+    if exists is None:
+        raise ApiError("NOT_FOUND", 404, "诗不存在")
+    rows = conn.execute(
+        """
+        SELECT id, line_no, content, content_simple
+        FROM verse WHERE poem_id = ?
+        ORDER BY line_no, id
+        """,
+        (poem_id,),
+    ).fetchall()
+    return {
+        "items": [
+            {
+                "verse_id": row["id"],
+                "line_no": row["line_no"],
+                "content": row["content"],
+                "content_simple": row["content_simple"],
+            }
+            for row in rows
+        ]
+    }
+
+
 @app.get("/api/v1/authors/{author}")
 def get_author_poems(
     author: str,

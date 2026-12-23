@@ -268,6 +268,7 @@
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象订阅（需登录） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
+| 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（名篇优先排序、分页、带总数） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
@@ -899,6 +900,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.49.0`：全诗选句 · 接到当前树（后端+前端）——新增 `GET /api/v1/poems/{poem_id}/verses` 按句序返回逐句 `verse_id`/原文；全诗弹层按归一文本给每分句绑定 verse_id、可点选任意一句（`.clause.pickable`/`.picked`），选句作主诗；从树页点开的弹层带 `activeTree` 与被点节点，底部「用这句写」改走 `openWriteSheet({mode:'reply', tree, parent, anchorVerse})` 直接接到原树（另起新树仅在没有树上下文时发生），让不同诗句的讨论汇入同一条接力。全套 191 例测试通过（新增 `test_discover.py` 1 例、`test_web.py` 1 例，更新 web 1 例）。
 - `0.48.1`：发现页同诗去重（后端）——`/api/v1/discover/feed` 的 `trees`/`featured` 按根诗补全后繁简归一指纹（`fold_key(_completed_verse)`）合并同诗多树，保留预览最有分量的一棵（不改原始库），修复「洛阳亲友如相问，一片冰心在玉壶。」两张重复卡片；「动人一评」仍按作者多样性精选，同诗不同人的好评都保留。全套 189 例测试通过（新增 `test_feed.py` 1 例）。
 - `0.48.0`：发现页焕新 · 今日一树与动人一评（后端+前端）——新增 `GET /api/v1/discover/feed` 一次聚合今日一树（活跃度最高的公共树 + 有分量一评预览）、动人一评（精选公开接力：30–260 字、有句读、挂诗、标红加权、同作者至多 2 条）、全部公共树（按活跃排序，预览优先取有分量一评）、按意象（带代表诗）；匿名可用。`settle_daily()` 在应用启动与 `/discover/feed` 当天未结算时自动触发，修活「今日热门脉络」停在旧快照的问题。前端发现页改为四区块公共广场、文案极简、去掉示例兜底，样式新增 `.ftree`/`.hl`。全套 188 例测试通过（新增 `test_feed.py` 4 例、更新 web 2 例）。
 - `0.47.0`：发现页诗句补全 · 不再半句（后端+前端）——`/public/trees` 的 `root` 增返 `paragraphs`（整诗段落），前端 `loadPublicTrees` 复用手账页 `completeVerse(root.content, root.paragraphs)` 把「秦时明月汉时关，」「北国风光，」这类逗号结尾的半句补成完整语义句（「秦时明月汉时关，万里长征人未还。」），并带 `data-verse-id` 仍可点开全诗高亮原句。全套 184 例测试通过（新增后端 1 例、web 1 例）。
