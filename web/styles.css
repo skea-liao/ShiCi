@@ -962,5 +962,15 @@ a.me-item:active{background:var(--accent-soft)}
   line-height:1.55;padding-left:14px;position:relative;margin:5px 0;
 }
 .ver-changes li::before{content:"·";position:absolute;left:2px;color:var(--accent);font-weight:700}
-.ver-actions{display:flex;gap:9px;margin-top:14px}
+.ver-actions{display:flex;gap:9px;margin-top:16px}
 .ver-actions .btn{flex:1;margin-top:0}
+/* v0.46.0 新版本提醒改为屏幕居中对话框，只保留一个关闭按钮 */
+.sheet-overlay.ver-overlay{align-items:center}
+.sheet-overlay.ver-overlay .sheet{
+  width:calc(100% - 44px);max-width:380px;border-radius:16px;
+  padding:22px 20px 20px;max-height:80vh;transform:scale(.92);
+}
+.sheet-overlay.ver-overlay.on .sheet{transform:none}
+.ver-sheet{padding:0}
+.ver-head{margin-top:12px}
+.ver-changes{margin-bottom:2px}

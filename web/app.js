@@ -2240,8 +2240,8 @@ async function checkForUpdate(myEpoch) {
   }
 }
 
-// 进入应用时：若已有新版本（且不是首次安装），弹一次对话框提醒。
-// 与「我的」页检查更新卡片共用 shici.seenVersion；「稍后」不改已读，下次进来仍提醒。
+// 进入应用时：若已有新版本（且不是首次安装），居中弹一次提醒，单个「知道了」关闭。
+// 与「我的」页检查更新卡片共用 shici.seenVersion；关闭后即视为已读，同一版本只提醒一次。
 let updatePrompted = false;
 async function promptNewVersionOnLaunch() {
   if (updatePrompted) return;
@@ -2254,22 +2254,18 @@ async function promptNewVersionOnLaunch() {
     if (!latest || seen === latest) return;
     const rel = (info.releases || []).find((r) => r.version === latest) || {};
     const changes = (rel.changes || []).slice(0, 3).map((c) => `<li>${disp(c)}</li>`).join('');
-    const { el, close } = openSheet(`<div class="ver-sheet">
+    const { el } = openSheet(`<div class="ver-sheet">
       <div class="ver-badge">发现新版本</div>
       <div class="ver-head">v${esc(latest)}</div>
       ${rel.title ? `<div class="ver-title">${esc(rel.title)}</div>` : ''}
       ${changes ? `<ul class="ver-changes">${changes}</ul>` : ''}
       <div class="ver-actions">
-        <button class="btn ghost" data-ver-later>稍后</button>
-        <button class="btn" data-ver-go>去看看</button>
+        <button class="btn" data-close>知道了</button>
       </div>
-    </div>`);
-    $('[data-ver-later]', el).addEventListener('click', close);
-    $('[data-ver-go]', el).addEventListener('click', () => {
-      localStorage.setItem('shici.seenVersion', latest);
-      close();
-      navigate('/changelog');
+    </div>`, {
+      onClose: () => localStorage.setItem('shici.seenVersion', latest),
     });
+    el.classList.add('ver-overlay');
   } catch { /* 离线不打扰，静默跳过 */ }
 }
 

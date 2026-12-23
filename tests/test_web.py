@@ -620,11 +620,12 @@ def test_web_anchor_verse_highlight_and_update_prompt_v0440(client):
     assert "renderLinkedText(node.content, node.verse_links, anchor)" in app
     assert "data-verse-id" in app and 'class="vlink poem-look"' in app
 
-    # 进入应用新版本弹窗：拉取 changelog、对比 seenVersion、稍后/去看看两按钮。
+    # 进入应用新版本弹窗：拉取 changelog、对比 seenVersion、单个「知道了」关闭按钮。
     assert "function promptNewVersionOnLaunch(" in app
     assert "promptNewVersionOnLaunch();" in app
     assert "shici.seenVersion" in app
-    assert "data-ver-later" in app and "data-ver-go" in app
+    assert "data-close>知道了" in app
+    assert "data-ver-later" not in app and "data-ver-go" not in app
     assert ".ver-sheet{" in styles and ".ver-badge{" in styles
 
     # 资源版本号与 VERSION 一致
@@ -641,3 +642,13 @@ def test_web_public_trees_all_v0450(client):
     assert "rankItems.slice(0, 3)" not in app
     assert "trees.slice(0, 6)" not in app
     assert "renderDemoPublicTrees" not in app
+
+
+def test_web_version_prompt_centered_single_close_v0460(client):
+    """v0.46.0 新版本提醒弹层居中 + 单关闭按钮，关闭即标记已读。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "el.classList.add('ver-overlay');" in app
+    assert "onClose: () => localStorage.setItem('shici.seenVersion', latest)" in app
+    assert ".sheet-overlay.ver-overlay{align-items:center}" in styles
+    assert ".sheet-overlay.ver-overlay.on .sheet{transform:none}" in styles
