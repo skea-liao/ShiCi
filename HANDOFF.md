@@ -3,7 +3,7 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.60.0，主分支 main，测试 205 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.60.0，主分支 main，测试 206 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
@@ -27,9 +27,9 @@
 
 用户反馈：「这个页面，有人踏江而来，出现了两次」。实测真实库同一条「有人踏江而来，自有万语千言不可说……」出现三次：`featured`（今日一树）的 `last_note`、`highlights`（动人一评）第 3 条、`trees`（公共树）第 1 条预览；且 `featured` 本身就是 `trees[0]`。方案：
 
-- **后端**（`server/feed.py`）：新增 `_comment_key()`（去标点 + `fold_key` 繁简归一）；`_select_highlights(conn, limit, exclude_keys)` 跳过 `exclude_keys` 与内部重复指纹（过滤后再计作者配额）；`discover_feed` 的 `trees` 排除 `featured.tree_id`、并把所有展示树预览的评论指纹传给 `_select_highlights`，保证同一棵树/同一条评论整页只出现一次，不改原始库。
+- **后端**（`server/feed.py`）：新增 `_comment_key()`（去标点 + `fold_key` 繁简归一）；`_select_highlights(conn, limit, exclude_keys)` 跳过 `exclude_keys` 与内部重复指纹（过滤后再计作者配额）；`discover_feed` 的 `trees` 排除 `featured.tree_id`、并把所有展示树预览的评论指纹传给 `_select_highlights`；`_public_trees` 末尾对分枝相连双树共享的相同预览评论按展示优先级去重（改选本树另一条有分量评论、无则只显诗句卡、不删树），保证同一棵树/同一条评论整页只出现一次，不改原始库。
 - **前端**（`web/app.js`）：`#feed-hl-title`/`#feed-trees-title` 按数据显隐；有 `featured` 而其余 `trees` 为空时不显示空态提示。
-- **测试/文档**：更新 `test_feed.py` 3 例断言并补 `featured_note` 不重复断言；`docs/API.md` 增 `0.60.0` 条；VERSION / index.html / changelog_data / HANDOFF 同步 `0.60.0`，全套 **205 例**过；改完即发布。
+- **测试/文档**：更新 `test_feed.py` 3 例断言并补 `featured_note` 不重复断言；`docs/API.md` 增 `0.60.0` 条；VERSION / index.html / changelog_data / HANDOFF 同步 `0.60.0`，全套 **206 例**过；改完即发布。
 
 ### v0.59.0（成就条瘦身 · 一句心事一句诗，纯前端）
 

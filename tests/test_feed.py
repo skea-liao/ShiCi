@@ -120,6 +120,32 @@ def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
     assert body["featured"]["tree_id"] == t2["id"]
 
 
+def test_discover_feed_dedup_shared_preview_across_trees(client):
+    """分枝相连的双树共享同一条评论，公共树预览只出现一次且两棵树都保留。"""
+    owner, oh = login(client, "种树人")
+    a, ah = login(client, "甲")
+    b, bh = login(client, "乙")
+    t1 = create_tree(client, oh, verse="v_test_1")
+    t2 = create_tree(client, ah, verse="v_test_2")
+    other = "月上柳梢头，人约黄昏后。这样的月夜总让人想起旧时相约的光景，久了便成了心口一点温热。"
+    shared = "床前明月光，疑是地上霜。举头望明月，低头思故乡。月色照进窗来，忽然就想起远方的家。"
+    post_node(client, ah, t1["id"], type="note", content=other)
+    post_node(client, bh, t1["id"], type="note", content=shared)
+    post_node(client, bh, t2["id"], type="note", content=shared)
+
+    body = client.get("/api/v1/discover/feed").json()
+    shown_ids = {t["tree_id"] for t in body["trees"]}
+    if body["featured"]:
+        shown_ids.add(body["featured"]["tree_id"])
+    assert shown_ids == {t1["id"], t2["id"]}  # 两棵树都保留
+    notes = [((body["featured"] or {}).get("last_note") or {}).get("content", "")]
+    notes += [(t.get("last_note") or {}).get("content", "") for t in body["trees"]]
+    notes += [h["content"] for h in body["highlights"]]
+    notes = [n for n in notes if n]
+    assert sum("月色照进窗来" in n for n in notes) == 1
+    assert sum("月上柳梢头" in n for n in notes) == 1
+
+
 def test_discover_feed_hides_private_trees(client):
     _, h = login(client, "私密者")
     create_tree(client, h, visibility="private")

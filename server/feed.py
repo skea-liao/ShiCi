@@ -145,6 +145,43 @@ def _public_trees(conn: sqlite3.Connection) -> list[dict]:
     items.sort(key=lambda x: x["tree_id"])
     items.sort(key=lambda x: x["last_active_at"] or "", reverse=True)
     items.sort(key=lambda x: x["activity"], reverse=True)
+
+    # 分枝相连的双树可能共享同一条评论，导致不同树卡露出完全相同的预览；
+    # 按展示优先级保留首次出现，其余树改选本树另一条有分量评论，没有则只显诗句卡，不删树。
+    used_notes: set[str] = set()
+    for item in items:
+        note = item.get("last_note")
+        if not note or not note.get("content"):
+            continue
+        key = _comment_key(note["content"])
+        if key not in used_notes:
+            used_notes.add(key)
+            continue
+        notes = conn.execute(
+            """
+            SELECT content, author_id FROM node
+            WHERE tree_id = ? AND status = 'visible'
+            ORDER BY created_at DESC, id DESC
+            """,
+            (item["tree_id"],),
+        ).fetchall()
+        alt = next(
+            (
+                n for n in notes
+                if _comment_key(n["content"]) not in used_notes
+                and len((n["content"] or "").strip()) >= 30
+                and sum((n["content"] or "").count(p) for p in "，。！？；、") >= 2
+            ),
+            None,
+        )
+        if alt:
+            item["last_note"] = {
+                "content": alt["content"],
+                "author": _nickname(conn, alt["author_id"]),
+            }
+            used_notes.add(_comment_key(alt["content"]))
+        else:
+            item["last_note"] = None
     return items
 
 
