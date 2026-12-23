@@ -52,6 +52,7 @@ from server.db import (
 )
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
+from server.feed import discover_feed
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
 from server.themes import (
@@ -59,8 +60,10 @@ from server.themes import (
     normalize_date,
     rank_page,
     settled_at_for,
+    settle_daily,
     theme_detail,
     theme_page,
+    utc_today,
 )
 from server.trees import build_nodes, public_stats, serialize_tree
 
@@ -92,6 +95,8 @@ async def lifespan(_: FastAPI):
         init_schema(conn)
     finally:
         conn.close()
+    # 启动即结算当天主题，避免榜单停在历史快照；空库时写入 0 条，幂等无副作用。
+    settle_daily()
     yield
 
 
@@ -1226,6 +1231,17 @@ def list_public_trees(
         )
     items.sort(key=lambda x: (x["last_active_at"] or "", x["tree_id"]), reverse=True)
     return {"items": items[:limit], "total": len(items)}
+
+
+@app.get("/api/v1/discover/feed")
+def discover_feed_endpoint(conn=Depends(get_db)):
+    """发现页聚合：今日一树、动人一评、全部公共树、按意象逛（匿名可用）。
+
+    当天尚未结算主题时顺带结算，保证跨天不用重启也能刷新意象入口。
+    """
+    if latest_settled_date(conn) != utc_today():
+        settle_daily()
+    return discover_feed(conn)
 
 
 # ---------- 主题 / 日榜 ----------

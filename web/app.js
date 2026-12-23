@@ -74,16 +74,6 @@ let librarySearch = null;
 let libraryResults = [];
 let homeSegment = null; // 'discover' | 'journal'；灵感页内分段，null 表示按登录态自动决定
 
-// 发现页预置示例数据：榜单/公共树尚未结算时用来自填充，避免空页体验。
-// 榜单暂不可用时的示例主题；卡片 href 指向诗库（#/library），不产生失效的详情链接。
-const DEMO_HOME = {
-  rank: [
-    { rank: 1, theme: { id: 'demo-yue', name: '月下怀人' }, tags: ['月', '思乡'], participants: 12, score: 9.2 },
-    { rank: 2, theme: { id: 'demo-bie', name: '折柳送别' }, tags: ['柳', '离别'], participants: 8, score: 6.8 },
-    { rank: 3, theme: { id: 'demo-shan', name: '山水闲居' }, tags: ['山', '田园'], participants: 5, score: 4.6 },
-  ],
-};
-
 /* ---------- 基础工具 ---------- */
 
 function readJSON(key) {
@@ -858,14 +848,11 @@ function pathClueChip(clue) {
   return `<a class="mp-clue" ${attr}="${kind}" ${valAttr}="${esc(clue.value)}" title="查看相关诗词">#${disp(clue.value)}<i>${clue.count}</i></a>`;
 }
 
-// 发现独立页（底栏「发现」tab）：复用发现流渲染逻辑，套一层独立 page 容器。
+// 发现独立页（底栏「发现」tab）：公共广场，聚焦今日一树与动人一评。
 async function renderDiscoverPage(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page">
-    <div class="page-head">
-      <h2>发现</h2>
-      <p class="page-sub">接着别人评，顺着好诗遇见同好</p>
-    </div>
+    <div class="page-head"><h2>发现</h2></div>
     <div id="home-body"></div>
   </section>`;
   await renderDiscover(myEpoch);
@@ -876,91 +863,92 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="sec-title"><span>接着别人评</span><em>全部公共树</em></div>
-    <div id="public-list">${loading('读取公共树…')}</div>
-    <div class="sec-title"><span>今日热门脉络</span></div>
-    <div id="theme-list">${loading('读取榜单…')}</div>`;
+    <div class="sec-title"><span>今日一树</span></div>
+    <div id="feed-featured"></div>
+    <div class="sec-title"><span>动人一评</span></div>
+    <div id="feed-highlights"></div>
+    <div class="sec-title"><span>公共树</span></div>
+    <div id="public-list">${loading('…')}</div>
+    <div class="sec-title"><span>按意象</span></div>
+    <div id="theme-list"></div>`;
 
-  // 公共树列表与主题榜单相互独立：即使榜单未结算/为空，也要显示所有公共树。
-  loadPublicTrees(myEpoch);
   try {
-    const [rank, themes] = await Promise.all([
-      api('/rank/daily?limit=20'),
-      api('/themes?limit=100'),
-    ]);
+    const data = await api('/discover/feed');
     if (epoch !== myEpoch) return;
-
-    const tagsById = new Map(
-      ((themes && themes.items) || []).map((item) => [item.theme_id, item.imagery_tags || []]),
-    );
-    const list = $('#theme-list');
-
-    if (!rank.items || rank.items.length === 0) {
-      list.innerHTML = demoThemeRows();
-      return;
-    }
-    list.innerHTML = rank.items
-      .map((item, index) => themeRow(item, tagsById.get(item.theme.id) || [], index))
-      .join('');
+    renderFeedFeatured(data.featured);
+    renderFeedHighlights(data.highlights || []);
+    renderFeedTrees(data.trees || []);
+    renderFeedThemes(data.themes || []);
   } catch {
-    if (epoch !== myEpoch) return;
-    // 榜单暂不可用也用示例内容兜底，避免首页空白
-    $('#theme-list').innerHTML = demoThemeRows();
+    if (epoch === myEpoch) {
+      $('#public-list').innerHTML = '';
+    }
   }
 }
 
-function demoThemeRows() {
-  return DEMO_HOME.rank.map((item, index) => `<a class="theme${index < 3 ? ' top' : ''}" href="#/library">
-      <div class="rk">${item.rank}</div>
-      <div class="info">
-        <b>${esc(item.theme.name)}</b>
-        <small>${esc(item.tags.slice(0, 3).join(' · '))} · ${fmtNumber(item.participants)} 人参与</small>
-      </div>
-      <div class="heat">热度 ${Number(item.score || 0).toFixed(1)}</div>
-    </a>`).join('');
-}
-
-function themeRow(item, tags, index) {
-  const theme = item.theme || {};
-  const tagText = (tags || []).slice(0, 3).join(' · ');
-  const meta = [tagText, `${fmtNumber(item.participants)} 人参与`].filter(Boolean).join(' · ');
-  return `<a class="theme${index < 3 ? ' top' : ''}" href="#/theme/${encodeURIComponent(theme.id)}">
-    <div class="rk">${item.rank}</div>
-    <div class="info">
-      <b>${esc(theme.name)}</b>
-      <small>${esc(meta)}</small>
-    </div>
-    <div class="heat">热度 ${Number(item.score || 0).toFixed(1)}</div>
+function renderFeedFeatured(tree) {
+  const box = $('#feed-featured');
+  if (!box) return;
+  if (!tree) { box.innerHTML = ''; return; }
+  const root = tree.root || {};
+  const shown = completeVerse(root.content || root.title || '', root.paragraphs);
+  const note = tree.last_note;
+  const excerpt = note ? note.content.slice(0, 70) + (note.content.length > 70 ? '…' : '') : '';
+  box.innerHTML = `<a class="ftree" href="#/tree/${encodeURIComponent(tree.tree_id)}">
+    <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
+    <div class="ftree-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}</div>
+    ${note ? `<div class="ftree-note">${disp(note.author)}：「${disp(excerpt)}」</div>` : ''}
+    <div class="ftree-foot"><span>${fmtNumber(tree.public_nodes)} 条接力</span><span>接着评 ›</span></div>
   </a>`;
 }
 
-async function loadPublicTrees(myEpoch) {
+function renderFeedHighlights(items) {
+  const box = $('#feed-highlights');
+  if (!box) return;
+  box.innerHTML = items.map((item) => {
+    const root = item.root || {};
+    return `<a class="hl" href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}">
+      <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
+      <div class="hl-meta">${disp(item.author)}${root.title ? ` · ${disp(root.title)}` : ''}</div>
+    </a>`;
+  }).join('');
+}
+
+function renderFeedTrees(trees) {
   const box = $('#public-list');
   if (!box) return;
-
-  try {
-    const data = await api('/public/trees?limit=100');
-    if (epoch !== myEpoch) return;
-    const trees = (data && data.items) || [];
-    if (!trees.length) {
-      box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始，种下第一棵。', cta: '去诗库起树', href: '#/library' });
-      return;
-    }
-
-    box.innerHTML = trees.map((tree) => {
-      const root = tree.root || {};
-      // 与手账页一致：按整诗段落把半句补成完整语义句，不再出现「秦时明月汉时关，」这类逗号结尾。
-      const shown = completeVerse(root.content || root.title || '', root.paragraphs);
-      const owner = tree.owner && tree.owner.nickname ? `${disp(tree.owner.nickname)} 起树 · ` : '';
-      return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-        <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
-        <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力 · ${shortTime(tree.last_active_at)}</div>
-        <div class="prev">${owner}${fmtNumber(tree.participants || 1)} 人参与 · <span class="mp-continue">接着评 ›</span></div>
-      </a>`;
-    }).join('');
-  } catch {
-    if (epoch === myEpoch) box.innerHTML = '';
+  if (!trees.length) {
+    box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始。', cta: '去诗库起树', href: '#/library' });
+    return;
   }
+  box.innerHTML = trees.map((tree) => {
+    const root = tree.root || {};
+    const shown = completeVerse(root.content || root.title || '', root.paragraphs);
+    const note = tree.last_note;
+    const excerpt = note ? note.content.slice(0, 60) + (note.content.length > 60 ? '…' : '') : '';
+    return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
+      <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(root.content || shown)}">${disp(shown || '未题')}</div>
+      <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力</div>
+      ${note ? `<div class="prev">${disp(note.author)}：${disp(excerpt)}</div>` : ''}
+    </a>`;
+  }).join('');
+}
+
+function renderFeedThemes(items) {
+  const box = $('#theme-list');
+  if (!box) return;
+  box.innerHTML = items.map((item, index) => {
+    const rep = item.representative || {};
+    const shown = rep.content ? completeVerse(rep.content, rep.paragraphs) : '';
+    return `<a class="theme${index < 3 ? ' top' : ''}" href="#/theme/${encodeURIComponent(item.theme_id)}">
+      <div class="rk">${index + 1}</div>
+      <div class="info">
+        <b>${esc(item.name)}</b>
+        <small>${disp(shown || (item.imagery_tags || []).slice(0, 3).join(' · '))}</small>
+      </div>
+      <div class="heat">${fmtNumber(item.tree_count)} 棵</div>
+    </a>`;
+  }).join('');
 }
 
 /* ---------- 主题页 ---------- */

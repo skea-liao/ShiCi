@@ -264,6 +264,7 @@
 | 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
+| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：今日一树 + 动人一评 + 全部公共树 + 按意象（匿名可用，自动结算当天主题） |
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象订阅（需登录） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
@@ -898,6 +899,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.48.0`：发现页焕新 · 今日一树与动人一评（后端+前端）——新增 `GET /api/v1/discover/feed` 一次聚合今日一树（活跃度最高的公共树 + 有分量一评预览）、动人一评（精选公开接力：30–260 字、有句读、挂诗、标红加权、同作者至多 2 条）、全部公共树（按活跃排序，预览优先取有分量一评）、按意象（带代表诗）；匿名可用。`settle_daily()` 在应用启动与 `/discover/feed` 当天未结算时自动触发，修活「今日热门脉络」停在旧快照的问题。前端发现页改为四区块公共广场、文案极简、去掉示例兜底，样式新增 `.ftree`/`.hl`。全套 188 例测试通过（新增 `test_feed.py` 4 例、更新 web 2 例）。
 - `0.47.0`：发现页诗句补全 · 不再半句（后端+前端）——`/public/trees` 的 `root` 增返 `paragraphs`（整诗段落），前端 `loadPublicTrees` 复用手账页 `completeVerse(root.content, root.paragraphs)` 把「秦时明月汉时关，」「北国风光，」这类逗号结尾的半句补成完整语义句（「秦时明月汉时关，万里长征人未还。」），并带 `data-verse-id` 仍可点开全诗高亮原句。全套 184 例测试通过（新增后端 1 例、web 1 例）。
 - `0.46.0`：新版本提醒弹窗居中 + 单关闭按钮（纯前端，接口零改动）——`promptNewVersionOnLaunch` 由底部抽屉改居中对话框（`openSheet` 返回 overlay 加 `.ver-overlay` 类，CSS `align-items:center` + 缩放入场），去掉「稍后/去看看」双按钮，仅留单个「知道了」（`data-close`），`onClose` 写 `shici.seenVersion` 使同版本只提醒一次。全套 183 例测试通过（新增 web 1 例）。
 - `0.45.0`：发现页显示全部公共树（后端+前端）——修复发现页只显示 2 棵树：原 `loadPublicTrees` 绕道 `/rank/daily` 前 3 个主题的 `/themes/{id}` 并截断 `trees.slice(0,6)`，未进主题榜单的公共树全部不可见；新增 `GET /api/v1/public/trees?limit` 直接查 `visibility='public'` 的全部树、按 `public_stats.last_active_at` 降序（匿名可用、排除私密树），返回 `tree_id/owner/root/public_nodes/participants/last_active_at/created_at`；前端发现页直连该接口渲染全部公共树，与主题榜单解耦，卡片显示树主与参与人数。全套 182 例测试通过（新增后端 1 例、web 1 例）。

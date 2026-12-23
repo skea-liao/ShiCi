@@ -1,0 +1,198 @@
+"""发现页聚合：今日一树、动人一评、全部公共树、按意象逛。
+
+只读、匿名可用；精选均为确定性规则，无模型、无随机，随内容增长自动更新。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from server.db import fetch_user, fetch_verse
+from server.themes import latest_settled_date, theme_page
+from server.trees import public_stats
+
+
+def _root_of(conn: sqlite3.Connection, verse_id: str | None) -> dict:
+    verse = fetch_verse(conn, verse_id) if verse_id else None
+    if not verse:
+        return {
+            "verse_id": verse_id or "",
+            "title": "",
+            "author": "",
+            "content": "",
+            "paragraphs": [],
+        }
+    return {
+        "verse_id": verse_id or "",
+        "title": verse["title"],
+        "author": verse["author"],
+        "content": verse["content"],
+        "paragraphs": verse["paragraphs"],
+    }
+
+
+def _nickname(conn: sqlite3.Connection, user_id: str | None) -> str:
+    if not user_id:
+        return "匿名"
+    user = fetch_user(conn, user_id)
+    return user["nickname"] if user else "匿名"
+
+
+def _public_trees(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute("SELECT * FROM tree WHERE visibility = 'public'").fetchall()
+    items = []
+    for tree in rows:
+        stats = public_stats(conn, tree)
+        notes = conn.execute(
+            """
+            SELECT content, author_id FROM node
+            WHERE tree_id = ? AND status = 'visible'
+            ORDER BY created_at DESC, id DESC
+            """,
+            (tree["id"],),
+        ).fetchall()
+        # 优先取够分量的一条作预览，避免恰好露出「好」「边塞诗人有哪些呢」这类应付句
+        last = next(
+            (
+                n for n in notes
+                if len((n["content"] or "").strip()) >= 30
+                and sum((n["content"] or "").count(p) for p in "，。！？；、") >= 2
+            ),
+            notes[0] if notes else None,
+        )
+        activity = round(stats["public_nodes"] * 0.6 + stats["participants"] * 0.4, 2)
+        items.append(
+            {
+                "tree_id": tree["id"],
+                "owner": {"id": tree["owner_id"], "nickname": _nickname(conn, tree["owner_id"])},
+                "root": _root_of(conn, tree["root_verse_id"]),
+                "public_nodes": stats["public_nodes"],
+                "participants": stats["participants"],
+                "last_active_at": stats["last_active_at"],
+                "created_at": tree["created_at"],
+                "activity": activity,
+                "last_note": {
+                    "content": (last["content"] or "") if last else "",
+                    "author": _nickname(conn, last["author_id"]) if last else "",
+                } if last and last["content"] else None,
+            }
+        )
+    # 先按 tree_id 升序打底，再依次按时间、活跃度稳定降序
+    items.sort(key=lambda x: x["tree_id"])
+    items.sort(key=lambda x: x["last_active_at"] or "", reverse=True)
+    items.sort(key=lambda x: x["activity"], reverse=True)
+    return items
+
+
+def _select_highlights(conn: sqlite3.Connection, limit: int) -> list[dict]:
+    """精选公开接力：正文标红诗句、篇幅适中、被接力者为优，同一作者至多 2 条。"""
+    rows = conn.execute(
+        """
+        SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
+               n.anchor_verse_id, n.created_at, t.root_verse_id
+        FROM node n JOIN tree t ON t.id = n.tree_id
+        WHERE t.visibility = 'public' AND n.status = 'visible'
+        """
+    ).fetchall()
+    candidates = []
+    for row in rows:
+        content = (row["content"] or "").strip()
+        if not (30 <= len(content) <= 260):
+            continue
+        if sum(content.count(p) for p in "，。！？；、") < 2:
+            continue
+        if not row["anchor_verse_id"]:
+            continue
+        try:
+            links = json.loads(row["verse_links"] or "[]")
+        except (ValueError, TypeError):
+            links = []
+        if not isinstance(links, list):
+            links = []
+        children = conn.execute(
+            "SELECT COUNT(*) FROM node WHERE parent_id = ? AND status = 'visible'",
+            (row["id"],),
+        ).fetchone()[0]
+        link_score = min(len(links), 12)
+        len_score = 3 if 60 <= len(content) <= 200 else 1
+        score = 1 + link_score + len_score + children * 2
+        candidates.append((score, row, links, content))
+
+    # 稳定多轮排序：id 打底 → 时间降序 → 分数降序
+    candidates.sort(key=lambda x: x[1]["id"])
+    candidates.sort(key=lambda x: x[1]["created_at"] or "", reverse=True)
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    picked: list[dict] = []
+    per_author: dict[str, int] = {}
+    for _score, row, links, content in candidates:
+        author_id = row["author_id"] or ""
+        if per_author.get(author_id, 0) >= 2:
+            continue
+        per_author[author_id] = per_author.get(author_id, 0) + 1
+        picked.append(
+            {
+                "node_id": row["id"],
+                "tree_id": row["tree_id"],
+                "content": content,
+                "verse_links": links,
+                "author": _nickname(conn, author_id),
+                "root": _root_of(conn, row["root_verse_id"]),
+            }
+        )
+        if len(picked) >= limit:
+            break
+    return picked
+
+
+def _imagery_entries(conn: sqlite3.Connection, limit: int) -> list[dict]:
+    """最近结算日的主题，附代表诗句与关联树数。"""
+    date = latest_settled_date(conn)
+    if not date:
+        return []
+    items, _ = theme_page(conn, date, limit, None)
+    entries = []
+    for item in items:
+        rep = conn.execute(
+            """
+            SELECT t.root_verse_id, tt.weight FROM theme_tree tt
+            JOIN tree t ON t.id = tt.tree_id
+            WHERE tt.theme_id = ? AND t.visibility = 'public'
+            ORDER BY tt.weight DESC, tt.tree_id ASC LIMIT 1
+            """,
+            (item["theme_id"],),
+        ).fetchone()
+        count = conn.execute(
+            """
+            SELECT COUNT(*) FROM theme_tree tt
+            JOIN tree t ON t.id = tt.tree_id
+            WHERE tt.theme_id = ? AND t.visibility = 'public'
+            """,
+            (item["theme_id"],),
+        ).fetchone()[0]
+        entries.append(
+            {
+                "theme_id": item["theme_id"],
+                "name": item["name"],
+                "imagery_tags": item["imagery_tags"],
+                "tree_count": count,
+                "representative": _root_of(conn, rep["root_verse_id"]) if rep else None,
+            }
+        )
+    return entries
+
+
+def discover_feed(
+    conn: sqlite3.Connection,
+    limit_trees: int = 100,
+    limit_highlights: int = 3,
+    limit_themes: int = 8,
+) -> dict:
+    trees = _public_trees(conn)
+    featured = trees[0] if trees and trees[0]["public_nodes"] > 0 else None
+    return {
+        "featured": featured,
+        "highlights": _select_highlights(conn, limit_highlights),
+        "trees": trees[:limit_trees],
+        "themes": _imagery_entries(conn, limit_themes),
+    }

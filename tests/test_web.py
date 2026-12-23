@@ -517,10 +517,9 @@ def test_web_page_architecture_v041(client):
     assert 'class="vc-write"' in app and "用这句写 ›" in app
     assert ".vc-write{" in styles
 
-    # 发现页承接「接着别人评」：公共树为主展示、带接着评提示
-    assert "接着别人评" in app and "全部公共树" in app
-    assert "接着评 ›" in app
+    # 发现页：以公共内容为主，v0.48.0 起文案收敛为四区块标题
     assert "function renderDiscoverPage(" in app
+    assert "今日一树" in app and "动人一评" in app and "公共树" in app
 
 
 def test_web_notifications_and_visibility_v042(client):
@@ -634,14 +633,14 @@ def test_web_anchor_verse_highlight_and_update_prompt_v0440(client):
 
 
 def test_web_public_trees_all_v0450(client):
-    """v0.45.0 发现页直接列出全部公共树，不再依赖主题榜单与 6 条截断。"""
+    """v0.45.0 发现页直接列出全部公共树；v0.48.0 起合并进 /discover/feed 聚合。"""
     app = client.get("/app/app.js").text
-    assert "api('/public/trees?limit=100')" in app
-    assert "loadPublicTrees(myEpoch);" in app
-    assert "全部公共树" in app
+    assert "api('/discover/feed')" in app
+    assert "renderFeedTrees" in app
     assert "rankItems.slice(0, 3)" not in app
     assert "trees.slice(0, 6)" not in app
     assert "renderDemoPublicTrees" not in app
+    assert "DEMO_HOME" not in app
 
 
 def test_web_version_prompt_centered_single_close_v0460(client):
