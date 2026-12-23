@@ -744,9 +744,17 @@ def test_web_full_line_everywhere_v0560(client):
 
 
 def test_web_api_has_timeout_and_get_retry_v0630(client):
-    """v0.63.1：fetch 加超时 + GET 自动重试，网关/重启窗口挂起不再永久转圈。"""
+    """v0.63.1/v0.64.0：fetch 加超时 + 只读请求重试，网关挂起不再永久转圈。
+
+    超时须覆盖 fetch 与响应体读取全过程：网关有时只送到响应头、body 挂起，
+    若只读完头就清定时器，response.json() 仍会永久等待（搜索检索/联想卡住）。
+    """
     app = client.get("/app/app.js").text
     assert "const ctrl = new AbortController();" in app
     assert "setTimeout(() => ctrl.abort(), timeout)" in app
-    assert "const tries = method === 'GET' ? 2 : 1;" in app
+    assert "const readOnly = method === 'GET'" in app
+    assert "/verses\\/(search|associate)" in app
+    assert "const tries = readOnly ? 2 : 1;" in app
+    assert "if (ctrl.signal.aborted) throw err;" in app
+    assert "data = await response.json();" in app
     assert "载入超时，请点重试" in app

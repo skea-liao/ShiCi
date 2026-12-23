@@ -259,3 +259,56 @@ def test_author_map_uses_t2s_not_s2t(client, db_file):
         assert "刘禹锡" in variants and "劉禹錫" in variants
     finally:
         idx.close()
+
+
+def test_search_author_name_prefers_famous_poems(db_file):
+    """v0.64.0：搜作者名时名篇优先，不再被单字标题冷僻诗霸榜。
+
+    库内 fame 全 0，原诗名查询按 LENGTH(title_simple) ASC 取前 N，
+    只捞到《闷》《麂》这类单字标题辑佚诗；3b 分支按 _fame_key
+    补入作者名篇首句，让「春望/春夜喜雨」排在冷僻诗之前。
+    """
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+        "VALUES ('p_dufu_men','唐','shi','杜甫','闷','[\"瘴疠浮三蜀，\"]','杜甫','闷',0)"
+    )
+    conn.execute(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+        "VALUES ('p_dufu_chunwang','唐','shi','杜甫','春望','[\"国破山河在，\"]','杜甫','春望',0)"
+    )
+    conn.commit()
+    conn.close()
+    _add_verse(db_file, "v_dufu_men", "p_dufu_men", "唐", "杜甫", "闷", 0, "瘴疠浮三蜀，")
+    _add_verse(db_file, "v_dufu_chunwang", "p_dufu_chunwang", "唐", "杜甫", "春望", 0, "国破山河在，")
+
+    idx = VerseIndex(db_file)
+    try:
+        hits = idx.search("杜甫", limit=10, fuzzy=True)
+        assert hits and hits[0]["title"] == "春望", "名篇《春望》应排在《闷》之前"
+    finally:
+        idx.close()
+
+
+def test_search_short_exact_refrain_not_on_top(db_file):
+    """v0.64.0：二字叠句 exact 命中（如「明月。」）不压过名篇/诗名命中。"""
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+        "VALUES ('p_diaoling','宋','ci','曹勋','明月词','[\"明月。\"]','曹勋','明月词',0)"
+    )
+    conn.execute(
+        "INSERT INTO poem (id,dynasty,kind,author,title,paragraphs,author_simple,title_simple,fame) "
+        "VALUES ('p_shui','宋','ci','苏轼','水调歌头','[\"明月几时有，\"]','苏轼','水调歌头',0)"
+    )
+    conn.commit()
+    conn.close()
+    _add_verse(db_file, "v_diaoling", "p_diaoling", "宋", "曹勋", "明月词", 0, "明月。")
+    _add_verse(db_file, "v_shui", "p_shui", "宋", "苏轼", "水调歌头", 0, "明月几时有，")
+
+    idx = VerseIndex(db_file)
+    try:
+        hits = idx.search("明月", limit=10, fuzzy=True)
+        assert hits and hits[0]["title"] != "明月词", "「明月。」叠句不应霸榜"
+    finally:
+        idx.close()

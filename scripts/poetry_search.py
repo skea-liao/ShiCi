@@ -670,6 +670,41 @@ class VerseIndex:
                 poem_score = 880
             add([first], "poem", poem_score)
 
+        # 3b. 精确作者名（如「杜甫」「苏轼」）：库内 fame 全为 0，上面的诗名查询
+        #     按 LENGTH(title_simple) ASC 取前 limit*3，只会捞到《闷》《麂》《猿》
+        #     这类单字标题冷僻诗，名篇根本进不了候选。此处按作者名精确命中，
+        #     用 _fame_key 从该作者全部诗的首句里挑出名篇补进候选，让搜作者名
+        #     呈现的是「春望/望岳/春夜喜雨」而非辑佚残句。
+        is_exact_author = self.conn.execute(
+            "SELECT 1 FROM poem WHERE author_simple = ? LIMIT 1", (q,)
+        ).fetchone()
+        if is_exact_author:
+            # 先取该作者简繁写法，再走 idx_verse_author 索引取首句（毫秒级），
+            # 避免 poem×verse 关联全表扫描（曾达 3.4s）。
+            author_names = [
+                r[0] for r in self.conn.execute(
+                    "SELECT DISTINCT author FROM poem WHERE author_simple = ?", (q,)
+                )
+            ]
+            if author_names:
+                ph = ",".join("?" for _ in author_names)
+                author_firsts = self.conn.execute(
+                    f"SELECT * FROM verse WHERE author IN ({ph}) AND line_no = 0",
+                    author_names,
+                ).fetchall()
+                add(sorted(author_firsts, key=self._fame_key)[:limit * 3], "poem", 960)
+
+        def _rank(r: dict) -> tuple:
+            # 名篇优先 → 匹配精度 → 规整度（剔除残句/校记噪文）。
+            # 库内 fame 全 0，旧排序的 -fame 完全失效，等同按入库顺序。
+            fk = self._fame_key(r)
+            score = r["score"]
+            # 「明月，」「明月。」这类二字叠句 exact 命中得分 1000，会霸榜压过
+            # 「明月几时有」等名篇；极短 exact（≤3 字）降权到 poem 档之下。
+            if r["match"] == "exact" and len(r["normalized_simple"]) <= 3:
+                score = 700
+            return (fk[0], -score, fk[1], fk[2], fk[3], fk[4])
+
         # 4. 整诗全文 / 多字段（FTS5 trigram）：跨句组合（「兴百姓苦」）、
         #    标点不敏感、按朝代检索的核心。FTS5 子串匹配极快，正常都执行。
         self._add_fulltext(scored, q, limit, add)
@@ -680,10 +715,7 @@ class VerseIndex:
             for r in scored.values()
         )
         if has_strong:
-            results = sorted(
-                scored.values(),
-                key=lambda r: (-r["score"], -r["fame"], len(r["normalized_simple"]), r["verse_id"]),
-            )
+            results = sorted(scored.values(), key=_rank)
             return results[:limit]
 
         # 5. 包含：无 FTS5 索引且无任何结果时才做（全表扫描，约 1s/次）。
@@ -706,10 +738,7 @@ class VerseIndex:
                 if len(scored) >= limit * 2:
                     break
 
-        results = sorted(
-            scored.values(),
-            key=lambda r: (-r["score"], -r["fame"], len(r["normalized_simple"]), r["verse_id"]),
-        )
+        results = sorted(scored.values(), key=_rank)
         return results[:limit]
 
     def suggest(self, terms: list[str], limit: int = 3) -> tuple[list[dict], list[str]]:

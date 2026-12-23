@@ -953,6 +953,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.64.0`：搜索健壮性与排名（接口契约不变）——`web/app.js` 的 `api()` 超时覆盖 fetch 与响应体读取全过程，只读请求（GET 与 `/verses/search`、`/verses/associate`）自动重试一次，修复网关只送响应头、body 挂起时搜索永久停在「检索中…/正在联想…」；`scripts/poetry_search.py` 的 `search()` 排序接入 `_fame_key` 名篇优先 + 规整度降权（库内 fame 全 0 使 `-fame` 失效），精确作者名走 `idx_verse_author` 索引按名篇优先补入候选，极短 exact 叠句（≤3 字）降权不霸榜。全套 215 例测试通过（新增 test_index 2 例）。
 - `0.63.1`：前端请求健壮性（接口契约不变）——`web/app.js` 的 `api()` 用 `AbortController` 给所有 `fetch` 加 12s 超时，GET 请求超时或网络波动自动重试一次，仍失败抛「载入超时，请点重试」由页面重试按钮兜底；修复点作者名进作者页偶发卡在「载入作者诗词…」无限转圈（网关抖动/服务重启窗口导致单请求永久挂起）。全套 213 例测试通过（新增 `test_web.py` 1 例）。
 - `0.63.0`：订阅流修复（后端，接口契约不变）——修复「订阅苏轼只出现一首、其余被「月」意象兜底塞满别人诗」：`GET /api/v1/discover` 的 `_author_verse()` 每个锚点只取最完整一句、按 `poem_id` + `fold_key` 诗文指纹跨刻本去重，遍历全部锚点让不同锚点各贡献一首名篇；诗人订阅轮转取至 `limit`，锚点不足时用 `author:<名>` 作者专题名篇补足、多诗人轮转不互相挤掉；通用意象兜底只在无任何订阅时启用。全套 212 例测试通过（新增 `test_discover.py` 1 例）。
 - `0.62.0`：诗库订阅与打卡挑战 + 全站卡片统一（后端+前端）——新增 `server/collections.py` 与 `server/collections_data.json`（247 条验证过的名篇锚点，按作者+首句前缀走索引、作者名简繁双写法、缓存到 `<db>.collections.json`），新接口 `GET /api/v1/collections`、`GET /api/v1/collections/{id}`，`/subscriptions` 扩展 `kind=collection`，`/discover` 支持诗单订阅流；前端全站诗句卡统一为 `poemCard()`（公共树卡版式：朱砂大字整句 + 虚线 + 诗名·作者 + 后续句预览，`verseCard`/`poemEncounterCard`/`idxPoemCard`/`libraryCard` 全收敛），诗库页改「我的订阅 / 打卡挑战」两分段并修好断链的订阅入口，订阅弹层加选本/教材/作者专题，新增诗单详情弹层；写评论牵涉到诗单里的诗即自动点亮进度。全套 211 例测试通过（新增 `test_collections.py` 4 例、`test_discover.py` 1 例，更新 `test_web.py`/`test_index.py` 4 例；补修订阅流兜底句无 normalized_simple 导致的同诗开头重复）。

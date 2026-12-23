@@ -356,17 +356,29 @@ async function api(path, { method = 'GET', body, token = session.token, timeout 
   };
   if (method === 'GET') options.cache = 'no-store';
 
-  // 请求超时 + GET 自动重试一次：网关抖动或服务重启窗口可能让单个 fetch
-  // 永久挂起，此前没有超时会让页面一直「载入中…」转圈。超时后给出明确错误，
-  // 由页面的「重试」按钮兜底，不再卡死。
-  const tries = method === 'GET' ? 2 : 1;
+  // 请求超时 + 只读请求自动重试一次：网关抖动或服务重启窗口可能让单个 fetch
+  // 永久挂起，此前没有超时会让页面一直「载入中…」转圈。超时覆盖 fetch 与响应体
+  // 读取全过程——网关有时只送到响应头、body 挂起，若只读完头就清掉定时器，
+  // response.json() 仍会永久等待（搜索「检索中…/正在联想…」即卡在此处）。
+  // 写操作不重试，避免重复提交；检索/联想等只读 POST 与 GET 一样安全重试。
+  const readOnly = method === 'GET'
+    || (method === 'POST' && /^\/verses\/(search|associate)(\?|$)/.test(path));
+  const tries = readOnly ? 2 : 1;
   let response = null;
+  let data = null;
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
       response = await fetch(buildUrl(), { ...options, signal: ctrl.signal });
+      try {
+        data = await response.json();
+      } catch (err) {
+        // 超时中断响应体读取时向上抛，触发重试/超时提示；非 JSON 响应交给状态判断。
+        if (ctrl.signal.aborted) throw err;
+        data = null;
+      }
       lastErr = null;
       break;
     } catch (err) {
@@ -382,8 +394,6 @@ async function api(path, { method = 'GET', body, token = session.token, timeout 
   }
 
   if (response.status === 204) return null;
-
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && token) clearSession();
     const error = new Error(
