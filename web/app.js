@@ -1480,7 +1480,6 @@ function bindTreeActions(tree, viewMode) {
 
 /* ---------- 诗词库 / 溯源 ---------- */
 
-const POET_PRESETS = ['李白', '苏轼', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游'];
 const IMAGERY_PRESETS = ['月', '思乡', '送别', '相思', '酒', '春', '秋', '边塞', '山水', '怀古'];
 const SUBSCRIPTION_BOOKS = [
   ['tang300', '唐诗三百首'], ['song300', '宋词三百首'], ['yuan300', '元曲三百首'],
@@ -1668,8 +1667,12 @@ async function renderLibrary(q, myEpoch, scope) {
       const data = await api('/subscriptions');
       if (epoch !== myEpoch || !box.isConnected) return;
       const items = data.items || [];
-      box.innerHTML = items.length
-        ? items.map((s) => {
+      // poet:<名> 与 collection:author:<名> 在后端等价，只显示 poet 的那枚 chip，避免重复
+      const poets = new Set(items.filter((s) => s.kind === 'poet').map((s) => s.value));
+      const shown = items.filter((s) =>
+        !(s.kind === 'collection' && s.value.startsWith('author:') && poets.has(s.value.slice(7))));
+      box.innerHTML = shown.length
+        ? shown.map((s) => {
             const label = s.kind === 'collection' && s.value.startsWith('author:')
               ? s.value.slice(7) + '诗词'
               : s.value;
@@ -1689,8 +1692,10 @@ async function renderLibrary(q, myEpoch, scope) {
       if (epoch !== myEpoch || !body.isConnected) return;
       const items = (data.items || []).slice(0, 8);
       setCards(items);
+      const src = (data.sources || []).filter(Boolean).join(' · ');
+      const srcHead = src ? `<div class="sec-title"><span>${disp(src)}</span></div>` : '';
       body.innerHTML = items.length
-        ? items.map((item, i) => verseCard(item, i)).join('')
+        ? srcHead + items.map((item, i) => verseCard(item, i)).join('')
         : emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
     } catch (error) {
       if (epoch !== myEpoch) return;
@@ -1714,10 +1719,10 @@ async function renderLibrary(q, myEpoch, scope) {
       const subscribed = data.subscribed || [];
       const catalog = data.catalog || [];
       const card = (c) => `<article class="chal" data-open-collection="${esc(c.id)}">
-        <div class="chal-head"><b>${disp(c.name)}</b>${c.subscribed ? '<span class="chal-tag">进行中</span>' : '<span class="chal-add">＋ 加入</span>'}</div>
+        <div class="chal-head"><b>${disp(c.name)}</b>${c.subscribed ? '<span class="chal-tag">已订阅</span>' : '<span class="chal-add">＋ 订阅</span>'}</div>
         <div class="chal-desc">${disp(c.desc)}</div>
         <div class="chal-bar"><i style="width:${c.total ? Math.round(c.done / c.total * 100) : 0}%"></i></div>
-        <div class="chal-foot"><span>已遇 ${c.done} / ${c.total} 首</span><span>${c.remaining ? `还差 ${c.remaining} 首` : '已全部点亮 ✓'}</span></div>
+        <div class="chal-foot"><span>已遇 ${c.done} / ${c.total} 首</span>${c.subscribed ? `<span>${c.remaining ? `还差 ${c.remaining} 首` : '已全部点亮 ✓'}</span>` : ''}</div>
       </article>`;
       const big = (arr) => arr.map(card).join('');
       body.innerHTML = `
@@ -1912,14 +1917,18 @@ function openSubscriptionSheet(onDone) {
     const chips = (list, kind, chosenSet) => list.map((v) =>
       `<button class="sub-opt${chosenSet.has(v.value ?? v) ? ' on' : ''}" data-toggle="${esc(kind)}|${esc(v.value ?? v)}">${esc(v.label ?? v)}</button>`).join('');
     const bookOpts = SUBSCRIPTION_BOOKS.map((b) => ({ value: b[0], label: b[1] }));
-    const authorOpts = SUBSCRIPTION_AUTHORS.map((a) => ({ value: `author:${a}`, label: a }));
+    // 后端已把 poet:<名> 映射为打卡诗单 author:<名>，诗人只保留一组，
+    // 选中态兼容旧数据里的 collection:author:<名>，不再出现两组重复诗人。
+    const poetOpts = SUBSCRIPTION_AUTHORS.map((a) => ({
+      value: a,
+      on: poets.has(a) || cols.has(`author:${a}`),
+    }));
     box.innerHTML = `
       <div class="sub-group-t">经典选本与教材 · 订阅即挑战</div>
       <div class="sub-opts">${chips(bookOpts, 'collection', cols)}</div>
-      <div class="sub-group-t">想学完的诗人</div>
-      <div class="sub-opts">${chips(authorOpts, 'collection', cols)}</div>
-      <div class="sub-group-t">订阅诗人</div>
-      <div class="sub-opts">${chips(POET_PRESETS, 'poet', poets)}</div>
+      <div class="sub-group-t">诗人 · 订阅即打卡</div>
+      <div class="sub-opts">${poetOpts.map((p) =>
+        `<button class="sub-opt${p.on ? ' on' : ''}" data-toggle="poet|${esc(p.value)}">${esc(p.value)}</button>`).join('')}</div>
       <div class="sub-group-t">意象</div>
       <div class="sub-opts">${chips(IMAGERY_PRESETS, 'imagery', imgs)}</div>
       <div class="sub-custom"><input type="text" data-custom maxlength="20" placeholder="订阅其他诗人，回车添加"></div>`;
@@ -1929,10 +1938,20 @@ function openSubscriptionSheet(onDone) {
     const opt = event.target.closest('[data-toggle]');
     if (!opt) return;
     const [kind, value] = opt.dataset.toggle.split('|');
-    const exists = current.some((s) => s.kind === kind && s.value === value);
-    api('/subscriptions', { method: exists ? 'DELETE' : 'POST', body: { kind, value } })
-      .then(() => { load(); })
-      .catch((e) => toast(e.message));
+    const oldCol = kind === 'poet' ? `author:${value}` : '';
+    const exists = current.some((s) => s.kind === kind && s.value === value)
+      || (oldCol && current.some((s) => s.kind === 'collection' && s.value === oldCol));
+    const call = () => api('/subscriptions', { method: exists ? 'DELETE' : 'POST', body: { kind, value } });
+    // 切换诗人时一并清理等价的旧诗单订阅，保证单一来源、不重复计数
+    (async () => {
+      try {
+        await call();
+        if (exists && oldCol && current.some((s) => s.kind === 'collection' && s.value === oldCol)) {
+          await api('/subscriptions', { method: 'DELETE', body: { kind: 'collection', value: oldCol } });
+        }
+        await load();
+      } catch (e) { toast(e.message); }
+    })();
   };
   const custom = $('[data-custom]', box);
   if (custom) custom.onkeydown = (event) => {

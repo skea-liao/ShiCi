@@ -800,3 +800,24 @@ def test_web_api_has_timeout_and_get_retry_v0630(client):
     assert "if (ctrl.signal.aborted) throw err;" in app
     assert "data: await resp.json()" in app
     assert "载入超时，请点重试" in app
+
+
+def test_web_library_subscription_unified_v0660(client):
+    """v0.66.0 诗库页订阅收敛：诗人只一组、与打卡同源、去重不重复、未订阅不显示「还差」。"""
+    app = client.get("/app/app.js").text
+    # 后端已把 poet:<名> 映射成打卡诗单 author:<名>，前端不再摆两组重叠诗人
+    assert "POET_PRESETS" not in app
+    assert "想学完的诗人" not in app
+    assert "诗人 · 订阅即打卡" in app
+    assert 'data-toggle="poet|${esc(p.value)}"' in app
+    assert "poets.has(a) || cols.has(`author:${a}`)" in app
+    # 切换诗人时清理等价旧诗单订阅，避免双份数据
+    assert "const oldCol = kind === 'poet' ? `author:${value}` : ''" in app
+    # 顶部 chip 过滤与 poet 同源的 collection:author:<名>
+    assert "poets.has(s.value.slice(7))" in app
+    # 订阅流顶部显示归属来源
+    assert "const src = (data.sources || []).filter(Boolean).join(' · ');" in app
+    assert 'const srcHead = src ? `<div class="sec-title"><span>${disp(src)}</span></div>`' in app
+    # 未订阅诗单不显示「还差 X 首」（只有已订阅才谈还差）
+    assert "${c.subscribed ? `<span>${c.remaining ? `还差 ${c.remaining} 首`" in app
+    assert '<span class="chal-tag">已订阅</span>' in app
