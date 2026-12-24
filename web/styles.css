@@ -760,6 +760,12 @@ a.me-item:active{background:var(--accent-soft)}
 .poem-sheet-lines .l .clause{
   display:inline-block;white-space:nowrap;
 }
+/* 短句诗一句并排多句：句间留白、高亮粒度仍是单个语义句，不整排标红
+   （弹层与树卡同款；用户可调字号，间距随 --font-scale 同比例缩放） */
+.poem-sheet-lines .l .s + .s,
+.root-poem .l .s + .s{margin-left:calc(7px * var(--font-scale) * var(--viewport-scale))}
+.poem-sheet-lines .l .s.hi,
+.root-poem .l .s.hi{color:var(--accent);font-weight:600}
 /* 可点选的分句：轻提示可点，点中即作为「这句」挂到评论 */
 .poem-sheet-lines .l .clause.pickable{cursor:pointer}
 .poem-sheet-lines .l .clause.pickable:active{color:var(--accent)}

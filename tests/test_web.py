@@ -324,6 +324,47 @@ def test_web_group_into_lines(client):
     assert result["orphan"] == ["须知。系国安危。", "料节召、还趋浴凤池。"]
 
 
+def test_web_group_into_rows(client):
+    """短句诗几句并一排：曹操《陌上桑》每句自带句号，不再一句一行拉成长列。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "function groupIntoRows" in app
+    assert "function renderRows" in app
+    # 全文展示三处（弹层 / 树卡 / 组诗分首）统一走并排渲染
+    assert app.count("renderRows(groupIntoRows(") >= 3
+    # 高亮粒度仍是单个语义句：一排多句时只标红命中句，不整排标红
+    assert ".poem-sheet-lines .l .s.hi" in styles
+    assert ".root-poem .l .s.hi" in styles
+    assert "linesEl.querySelectorAll('.s.hi, .l.hi')" in app
+    # 抽取 netLen ~ renderRows 源码，在 node 中真实执行
+    src = app[app.index("const netLen ="):app.index("// 把一行诗按中文标点切成")]
+    cases = {
+        "cao": ["驾虹霓。", "乘赤云。", "登彼九疑历玉门。", "济天汉。", "至昆仑。", "见西王母。",
+                "谒东君。", "交赤松。", "及羡门。", "受要秘道爱精神。", "食芝英。", "饮醴泉。",
+                "拄杖桂枝佩秋兰。", "绝人事。", "游浑元。", "若疾风游欻飘翩。", "景未移。",
+                "行数千。", "寿如南山不忘愆。"],
+        "jingyesi": ["床前明月光，", "疑是地上霜。", "举头望山月，", "低头思故乡。"],
+        "chunwang": ["國破山河在，", "城春草木深。", "感時花濺淚，", "恨別鳥驚心。",
+                     "烽火連三月，", "家書抵萬金。", "白頭搔更短，", "渾欲不勝簪。"],
+    }
+    script = "const disp=s=>s, norm=s=>s, toSimple=s=>s;\n"
+    script += "function sameLine(a,b){return String(a||'').trim()===String(b||'').trim()}\n"
+    script += src + "\nconsole.log(JSON.stringify({"
+    script += ",".join(f'"{k}":groupIntoRows({json.dumps(v, ensure_ascii=False)})' for k, v in cases.items())
+    script += "}));\n"
+    out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+    result = json.loads(out.stdout.strip())
+    # 19 句短句诗收成 7 排，首排 3 句，不拆语义句
+    assert result["cao"][0] == ["驾虹霓。", "乘赤云。", "登彼九疑历玉门。"]
+    assert len(result["cao"]) == 7
+    net_len = lambda s: len("".join(c for c in s if c not in "，。！？；、：,.!?;: \t"))
+    assert all(len(r) <= 3 and sum(net_len(s) for s in r) <= 17 for r in result["cao"])
+    assert "".join("".join(r) for r in result["cao"]) == "".join(cases["cao"])  # 一字不漏
+    # 常规整句诗保持原节奏：一句一排
+    assert result["jingyesi"] == [["床前明月光，疑是地上霜。"], ["举头望山月，低头思故乡。"]]
+    assert len(result["chunwang"]) == 4
+
+
 def test_web_font_scale_control(client):
     """字号整体同比例缩放：全部 font-size 走 --font-scale，我的页有加减控件。"""
     styles = client.get("/app/styles.css").text

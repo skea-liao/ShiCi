@@ -239,8 +239,9 @@ function fullLine(item) {
 
 // 把诗库 paragraphs 归一化成「语义句」。数据源分段粒度不统一：
 // 有的按整句分段（暮投石壕村，有吏夜捉人。），有的按分句分段（北国风光，/ 千里冰封，/ 万里雪飘。）
-// 统一按终止标点（。！？）合并成句，分号不断句，让每排容纳 2~3 个分句，
-// 避免「一句一行」把词拉成长列。高亮仍用 sameLine 判断，合并后整句一起标红。
+// 统一按终止标点（。！？）合并成句，分号不断句，让每排容纳 2~3 个分句；
+// 若源数据每句自带句号仍是一句一段，再由 groupIntoRows 把短语义句并排。
+// 高亮仍用 sameLine 判断，合并后整句一起标红。
 // 规则：不漏一两个字单独成行——净字数≤2 的孤句并入相邻句；叠字体（通篇皆短句）保留原样。
 const netLen = (s) => String(s || '').replace(/[，。！？；、：,.!?;:\s]/g, '').length;
 function groupIntoLines(paragraphs) {
@@ -262,6 +263,42 @@ function groupIntoLines(paragraphs) {
     out.shift();
   }
   return out;
+}
+
+// 把语义句按完整句边界并成「排」：短句诗（如曹操《陌上桑》「驾虹霓。乘赤云。」，
+// 数据源每句自带句号、此前仍一句一行拉成长列）每排容纳 2~3 句，接近一行宽度即停。
+// 长句（单句已达一行）仍独占一排；常规整句诗（两句已近一行）不受影响。
+// 规则：不拆语义句、不出现半句/逗号结尾，每排最多 3 句、净字数不超过 17。
+const ROW_NET = 17;
+const ROW_MAX = 3;
+function groupIntoRows(paragraphs) {
+  const sentences = groupIntoLines(paragraphs);
+  const rows = [];
+  let row = [];
+  let net = 0;
+  for (const s of sentences) {
+    const n = netLen(s);
+    if (row.length && (net + n > ROW_NET || row.length >= ROW_MAX)) {
+      rows.push(row);
+      row = [];
+      net = 0;
+    }
+    row.push(s);
+    net += n;
+  }
+  if (row.length) rows.push(row);
+  return rows;
+}
+
+// 渲染排：每排一个 .l，排内每个语义句一个 .s，高亮/点选粒度仍是完整语义句。
+// 一排多句时只标红命中那一句，不会整排一起变红。
+function renderRows(rows, focusLine, renderSentence) {
+  return rows.map((row) => {
+    const inner = row.map((s) =>
+      `<span class="s${sameLine(s, focusLine) ? ' hi' : ''}">${renderSentence(s)}</span>`
+    ).join('');
+    return `<div class="l">${inner}</div>`;
+  }).join('');
 }
 
 // 把一行诗按中文标点切成若干「分句」，每句包成独立 inline-block。
@@ -293,8 +330,7 @@ function stanzaLines(stanzas, focusLine, renderClause = clauseSpans) {
       ? `<div class="stanza-label">${label}</div>`
       : '';
     const gap = idx > 0 ? '<div class="stanza-gap"></div>' : '';
-    const lines = groupIntoLines(paras).map((line) =>
-      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${renderClause(line)}</div>`).join('');
+    const lines = renderRows(groupIntoRows(paras), focusLine, renderClause);
     return gap + head + lines;
   }).join('');
 }
@@ -1199,7 +1235,7 @@ function drawTree(tree, viewMode) {
   const poemLines = stanzaHtml
     ? stanzaHtml
     : groupedLines.length
-      ? groupedLines.map((line) => `<div class="l${sameLine(line, quote) ? ' hi' : ''}">${clauseSpans(line)}</div>`).join('')
+      ? renderRows(groupIntoRows(paragraphs), quote, clauseSpans)
       : `<div class="l">诗库中暂未找到原文。</div>`;
 
   // 词前小序：与弹层一致，放在署名与正文之间
@@ -2607,8 +2643,7 @@ function poemSheetLines(verse, focusLine, byNorm, picks = []) {
   };
   const stanzas = verse.poem && verse.poem.stanzas;
   return stanzaLines(stanzas, focusLine, renderClause)
-    || groupIntoLines(verse.paragraphs).map((line) =>
-      `<div class="l${sameLine(line, focusLine) ? ' hi' : ''}">${renderClause(line)}</div>`).join('');
+    || renderRows(groupIntoRows(verse.paragraphs), focusLine, renderClause);
 }
 
 // 诗文全文查看：tree/parent 为树页上下文，选句写评论时直接接到原树，不另起新树。
@@ -2712,7 +2747,7 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       const span = event.target.closest('.clause.pickable');
       if (!span) return;
       linesEl.querySelectorAll('.clause.picked').forEach((n) => n.classList.remove('picked'));
-      linesEl.querySelectorAll('.l.hi').forEach((n) => n.classList.remove('hi'));
+      linesEl.querySelectorAll('.s.hi, .l.hi').forEach((n) => n.classList.remove('hi'));
       // 同一语义句的所有分句一起高亮，点哪段都是整句
       const group = span.dataset.pickGroup;
       if (group) {
@@ -2721,6 +2756,8 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       } else {
         span.classList.add('picked');
       }
+      const sent = span.closest('.s');
+      if (sent) sent.classList.add('hi');
       picked = {
         verse_id: span.dataset.pickVerse || '',
         content: span.dataset.pickContent || '',
