@@ -334,7 +334,7 @@ const MATCH_LABEL = {
 
 /* ---------- 接口 ---------- */
 
-async function api(path, { method = 'GET', body, token = session.token, timeout = 12000 } = {}) {
+async function api(path, { method = 'GET', body, token = session.token, timeout = 8000 } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -359,36 +359,51 @@ async function api(path, { method = 'GET', body, token = session.token, timeout 
   // 请求超时 + 只读请求自动重试一次：网关抖动或服务重启窗口可能让单个 fetch
   // 永久挂起，此前没有超时会让页面一直「载入中…」转圈。超时覆盖 fetch 与响应体
   // 读取全过程——网关有时只送到响应头、body 挂起，若只读完头就清掉定时器，
-  // response.json() 仍会永久等待（搜索「检索中…/正在联想…」即卡在此处）。
+  // response.json() 仍会永久等待（搜索「检索中…/正在联想…」、点作者名「载入作者诗词…」即卡在此处）。
+  // 更关键：部分移动 WebView 在响应头已到、body 挂起时，AbortController.abort()
+  // 并不能中断 response.json() 的 Promise。因此用 Promise.race 给整次尝试加一道
+  // 独立于 abort 的硬超时，到点必返回，杜绝无限转圈。
   // 写操作不重试，避免重复提交；检索/联想等只读 POST 与 GET 一样安全重试。
   const readOnly = method === 'GET'
     || (method === 'POST' && /^\/verses\/(search|associate)(\?|$)/.test(path));
   const tries = readOnly ? 2 : 1;
+  const withHardTimeout = (promise, onTimeout) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error('timeout'));
+    }, timeout);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (err) => { clearTimeout(timer); reject(err); },
+    );
+  });
   let response = null;
   let data = null;
   let lastErr = null;
   for (let i = 0; i < tries; i++) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
-      response = await fetch(buildUrl(), { ...options, signal: ctrl.signal });
-      try {
-        data = await response.json();
-      } catch (err) {
-        // 超时中断响应体读取时向上抛，触发重试/超时提示；非 JSON 响应交给状态判断。
-        if (ctrl.signal.aborted) throw err;
-        data = null;
-      }
+      const attempt = (async () => {
+        const resp = await fetch(buildUrl(), { ...options, signal: ctrl.signal });
+        try {
+          return { resp, data: await resp.json() };
+        } catch (err) {
+          // 超时中断响应体读取时向上抛，触发重试/超时提示；非 JSON 响应交给状态判断。
+          if (ctrl.signal.aborted) throw err;
+          return { resp, data: null };
+        }
+      })();
+      const result = await withHardTimeout(attempt, () => ctrl.abort());
+      response = result.resp;
+      data = result.data;
       lastErr = null;
       break;
     } catch (err) {
       lastErr = err;
-    } finally {
-      clearTimeout(timer);
     }
   }
   if (lastErr) {
-    throw new Error(lastErr.name === 'AbortError'
+    throw new Error(lastErr.message === 'timeout' || lastErr.name === 'AbortError'
       ? '载入超时，请点重试'
       : '网络连接失败，请确认服务已启动');
   }

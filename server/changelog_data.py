@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.65.2",
+        "date": "2026-12-24",
+        "title": "作者页不再无限转圈 · 请求硬超时保险",
+        "changes": [
+            "修复点 #曹操 等作者名进入作者页偶发一直「载入作者诗词…」：部分移动 WebView 在响应头已到、body 挂起时 AbortController 无法中断 response.json()，改用 Promise.race 给整次请求加独立硬超时，到点必放弃并自动重试或提示重试",
+            "默认超时 12s→8s，失败反馈更快；所有加载态统一受益",
+        ],
+    },
+    {
         "version": "0.65.1",
         "date": "2026-12-24",
         "title": "关键词提取不设上限 · 有多少提多少",

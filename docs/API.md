@@ -953,6 +953,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.65.2`：前端请求硬超时保险（接口契约不变）——`web/app.js` 的 `api()` 用 `Promise.race` 给 fetch 与响应体读取整段加独立于 `AbortController` 的硬超时，修复部分移动 WebView 在响应头已到、body 挂起时 abort 无法中断 `response.json()` 导致点作者名（如 #曹操）一直「载入作者诗词…」转圈；默认超时 12s→8s。全套 217 例测试通过（更新 test_web 1 例）。
 - `0.65.1`：关键词提取不设上限（接口契约变更：`POST /api/v1/clues/extract` 移除 `limit` 请求字段）——`server/clues.py` 的 `extract_clues()` 去掉 `limit` 参数与全部数量截断（原朝代/作者最多 6、意象最多 2、合计上限 8），命中即收、有多少提取多少；同值去重、重叠位置去重与排序不变。全套 217 例测试通过（更新 test_clues 1 例）。
 - `0.65.0`：评论线索不漏诗人（接口契约不变，`POST /api/v1/clues/extract` 的 `limit` 默认 4→8、上限 6→12）——`server/clues.py` 的 `extract_clues()` 排序改为朝代/作者按出现先后、意象按词长降序，名额从朝代/作者 `[:2]` 放宽到 `[:6]`，修复一条评论提到杜甫、王维、王之涣、刘禹锡时只显示后两位三字名、漏掉先提到的二字名的问题。全套 217 例测试通过（新增 test_clues 1 例、更新 1 例）。
 - `0.64.0`：搜索健壮性与排名（接口契约不变）——`web/app.js` 的 `api()` 超时覆盖 fetch 与响应体读取全过程，只读请求（GET 与 `/verses/search`、`/verses/associate`）自动重试一次，修复网关只送响应头、body 挂起时搜索永久停在「检索中…/正在联想…」；`scripts/poetry_search.py` 的 `search()` 排序接入 `_fame_key` 名篇优先 + 规整度降权（库内 fame 全 0 使 `-fame` 失效），精确作者名走 `idx_verse_author` 索引按名篇优先补入候选，名篇首句种子补召回让意象词顶出名句，极短 exact 叠句（≤3 字）降权不霸榜。全套 216 例测试通过（新增 test_index 3 例）。

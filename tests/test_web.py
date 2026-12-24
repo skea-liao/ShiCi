@@ -751,10 +751,11 @@ def test_web_api_has_timeout_and_get_retry_v0630(client):
     """
     app = client.get("/app/app.js").text
     assert "const ctrl = new AbortController();" in app
-    assert "setTimeout(() => ctrl.abort(), timeout)" in app
+    assert "const withHardTimeout = (promise, onTimeout)" in app
+    assert "await withHardTimeout(attempt, () => ctrl.abort())" in app
     assert "const readOnly = method === 'GET'" in app
     assert "/verses\\/(search|associate)" in app
     assert "const tries = readOnly ? 2 : 1;" in app
     assert "if (ctrl.signal.aborted) throw err;" in app
-    assert "data = await response.json();" in app
+    assert "data: await resp.json()" in app
     assert "载入超时，请点重试" in app
