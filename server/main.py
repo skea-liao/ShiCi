@@ -245,7 +245,6 @@ class AssociateBody(BaseModel):
 
 class ClueExtractBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
-    limit: int = Field(default=8, ge=1, le=12)
 
 
 # ---------- 系统 ----------
@@ -674,7 +673,7 @@ def detect_verses(body: DetectBody):
 @app.post("/api/v1/clues/extract")
 def extract_clue_items(body: ClueExtractBody):
     """从接力正文里提取朝代/作者/意象线索，供输入实时预览。匿名可用。"""
-    items = extract_clues_from_path(body.text.strip(), str(db_path()), body.limit)
+    items = extract_clues_from_path(body.text.strip(), str(db_path()))
     return {"items": items}
 
 

@@ -210,11 +210,11 @@ def _match_authors(text: str, authors: frozenset[str]) -> list[tuple[int, int, s
     return found
 
 
-def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 8) -> list[dict]:
-    """从一段文字里提取线索。
+def extract_clues(text: str, ctx: ClueContext | None = None) -> list[dict]:
+    """从一段文字里提取线索，命中即收，不设数量上限。
 
     返回 ``[{"kind": "dynasty"|"author"|"imagery", "value": 标签, "label": 展示词}]``。
-    朝代/作者按出现先后最多 6 个、意象按具体度最多 2 个，合计不超过 limit（默认 8）。
+    朝代/作者按出现先后、意象按具体度排序，同值去重、重叠位置去重，有多少提取多少。
     """
     text = str(text or "")
     if not text.strip():
@@ -272,15 +272,13 @@ def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 8) -> 
             if value not in picked_image:
                 picked_image.append(value)
 
-    front = picked_front[:6]
-    image = [("imagery", value) for value in picked_image[:2]]
-    result = (front + image)[:limit]
+    result = picked_front + [("imagery", value) for value in picked_image]
     return [{"kind": kind, "value": value, "label": value} for kind, value in result]
 
 
-def extract_clues_from_path(text: str, db_path: str, limit: int = 8) -> list[dict]:
+def extract_clues_from_path(text: str, db_path: str) -> list[dict]:
     """便捷入口：按库路径构建上下文后提取（API 预览用）。"""
-    return extract_clues(text, build_context(db_path), limit)
+    return extract_clues(text, build_context(db_path))
 
 
 def clue_search_terms(value: str) -> list[str]:

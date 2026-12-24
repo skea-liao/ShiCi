@@ -40,15 +40,16 @@ def test_imagery_normalized_and_deduped(db_file):
     assert values.count("月") == 1
 
 
-def test_front_limited_and_image_priority(db_file):
-    """朝代/作者最多 6 个，意象最多 2 个，合计不超过 8。"""
+def test_all_clues_extracted_without_limit(db_file):
+    """v0.65.1：关键词提取不设数量上限，命中即收、有多少提取多少。"""
     ctx = build_context(str(db_file))
-    items = extract_clues("李白杜甫白居易王维都写月亮和酒与边塞", ctx)
-    assert len(items) <= 8
-    front = [x for x in items if x["kind"] in ("dynasty", "author")]
-    assert len(front) <= 6
-    image = [x for x in items if x["kind"] == "imagery"]
-    assert len(image) <= 2
+    items = extract_clues("李白杜甫白居易王维苏轼辛弃疾都写月亮和酒与边塞与相思", ctx)
+    values = [x["value"] for x in items]
+    for author in ("李白", "杜甫", "白居易", "王维", "苏轼", "辛弃疾"):
+        assert author in values
+    for image in ("月", "酒", "边塞", "相思"):
+        assert image in values
+    assert len(values) == len(set(values)), "同值线索只保留一次"
 
 
 def test_multiple_authors_in_order_not_dropped_by_length(db_file):
