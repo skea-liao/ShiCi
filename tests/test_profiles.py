@@ -71,11 +71,22 @@ def test_profile_quotes_all_traceable():
         conn.close()
 
 
-@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
-def test_variant_quote_requires_note():
-    """校验不止于「与库一致」：把异文当唯一正文、note 未注明「异文」即报问题。"""
-    conn = sqlite3.connect(REAL_DB)
+def test_variant_quote_requires_note(tmp_path):
+    """校验不止于「与库一致」：引到已知异文句而 note 未写明「异文」即报问题。
+
+    用临时探针库构造该异文句，不依赖真实大库：真实库里重复的异文版《卜算子》
+    已于 v0.70.1 移除，但 QUOTE_VARIANT_NOTES 映射保留，防止外部诗源重建后异文回流。
+    """
+    conn = sqlite3.connect(tmp_path / "probe.db")
     conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE verse (id TEXT PRIMARY KEY, poem_id TEXT, author TEXT, "
+        "title TEXT, line_no INTEGER, content TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO verse VALUES (?, ?, ?, ?, ?, ?)",
+        ("5e1cff649b5bdc39", "p_probe", "苏轼", "卜算子", 3, "拣尽寒枝不肯栖，枫落吴江冷。"),
+    )
     try:
         base = {
             "id": "probe", "author": "苏轼", "dynasty": "宋",
