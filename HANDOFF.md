@@ -27,7 +27,7 @@
 
 用户新想法：喜欢苏轼，希望用一篇文章把生平与经典诗句串起来，既讲清这个人又穿插名句，订阅苏轼后在诗库页就能看到，先以苏轼为例打磨，后续扩展到李白/杜甫/辛弃疾等。经讨论确认体例：以生平为骨、名句为肉，文中名句可点开全诗、跟订阅强绑定、篇末「顺着读」进诗单打卡；静态精修文稿随版本发布，不走 AI 实时生成。
 
-- **数据**（`server/profiles_data.py`、`server/profiles.py`）：`PROFILES` 列表，每篇含 `intro`/`sections[].blocks`（`t="p"` 正文、`t="q"` 引诗带 `verse_id`/`focus`/`source`/`note`）/`outro`；首位苏轼 5 段生平、30 句引诗，全部绑定诗库真实 `verse_id`。`validate_profiles(conn)` 确定性校验 verse_id 存在、作者一致、focus 与库内原文逐字相同。
+- **数据**（`server/profiles_data.py`、`server/profiles.py`）：`PROFILES` 列表，每篇含 `intro`/`sections[].blocks`（`t="p"` 正文、`t="q"` 引诗带 `verse_id`/`focus`/`source`/`note`）/`outro`；首位苏轼 5 段生平、27 句引诗，全部绑定诗库真实 `verse_id`。`validate_profiles(conn)` 确定性校验 verse_id 存在、作者一致、focus 与库内原文逐字相同。
 - **接口**：`GET /api/v1/profiles` 摘要、`GET /api/v1/profiles/{author}` 全文（匿名可用，接受作者名或 id，未上架 404）。
 - **前端**（`web/app.js`、`web/styles.css`）：路由 `#/profile/<author>` → `renderProfile()`；订阅该诗人时 `loadFeed()` 并行 `loadProfileEntry()` 在订阅流顶部置顶长文卡；引诗块带 `data-verse-id`/`data-focus` 复用全局「看全文」委托，篇末「顺着读」+「进入作者诗单」按钮。新增 `.pf-*` 样式，全站字号缩放生效。
 - **测试**：新增 `tests/test_profiles.py` 5 例，全套 224 例过；扩展只需按体例往 `PROFILES` 追加一篇。
