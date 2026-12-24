@@ -245,7 +245,7 @@ class AssociateBody(BaseModel):
 
 class ClueExtractBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
-    limit: int = Field(default=4, ge=1, le=6)
+    limit: int = Field(default=8, ge=1, le=12)
 
 
 # ---------- 系统 ----------

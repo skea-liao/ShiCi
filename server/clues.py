@@ -210,11 +210,11 @@ def _match_authors(text: str, authors: frozenset[str]) -> list[tuple[int, int, s
     return found
 
 
-def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 4) -> list[dict]:
+def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 8) -> list[dict]:
     """从一段文字里提取线索。
 
     返回 ``[{"kind": "dynasty"|"author"|"imagery", "value": 标签, "label": 展示词}]``。
-    朝代/作者最多 2 个、意象最多 2 个，合计不超过 limit（默认 4）。
+    朝代/作者按出现先后最多 6 个、意象按具体度最多 2 个，合计不超过 limit（默认 8）。
     """
     text = str(text or "")
     if not text.strip():
@@ -248,9 +248,15 @@ def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 4) -> 
         for pos in _find_all(text, word):
             hits.append((pos, pos + len(word), 2, tag))
 
-    # 具体词优先：先按类别（朝代/作者在前），同类内按词长降序再按位置，
-    # 这样「故乡/边塞/豪迈」这类双字词不会被「月/山/云」单字泛词挤掉。
-    hits.sort(key=lambda h: (h[2], -(h[1] - h[0]), h[0]))
+    # 类别优先（朝代/作者在前）；朝代/作者按出现先后排序，让先提到的诗人
+    # 先成为线索——作者名之间无所谓谁更具体，若按词长降序，三字名「王之涣」
+    # 会压掉先提到的二字名「杜甫」「王维」。意象仍按词长降序再按位置，
+    # 保证「故乡/边塞/豪迈」不被「月/山/云」单字泛词挤掉。
+    hits.sort(key=lambda h: (
+        h[2],
+        h[0] if h[2] <= 1 else -(h[1] - h[0]),
+        h[0],
+    ))
     occupied: list[tuple[int, int]] = []
     picked_front: list[tuple[str, str]] = []  # (kind, value)：朝代 / 作者
     picked_image: list[str] = []
@@ -266,13 +272,13 @@ def extract_clues(text: str, ctx: ClueContext | None = None, limit: int = 4) -> 
             if value not in picked_image:
                 picked_image.append(value)
 
-    front = picked_front[:2]
+    front = picked_front[:6]
     image = [("imagery", value) for value in picked_image[:2]]
     result = (front + image)[:limit]
     return [{"kind": kind, "value": value, "label": value} for kind, value in result]
 
 
-def extract_clues_from_path(text: str, db_path: str, limit: int = 4) -> list[dict]:
+def extract_clues_from_path(text: str, db_path: str, limit: int = 8) -> list[dict]:
     """便捷入口：按库路径构建上下文后提取（API 预览用）。"""
     return extract_clues(text, build_context(db_path), limit)
 

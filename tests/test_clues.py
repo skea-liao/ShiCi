@@ -41,12 +41,26 @@ def test_imagery_normalized_and_deduped(db_file):
 
 
 def test_front_limited_and_image_priority(db_file):
-    """朝代/作者最多 2 个，意象最多 2 个，合计不超过 4。"""
+    """朝代/作者最多 6 个，意象最多 2 个，合计不超过 8。"""
     ctx = build_context(str(db_file))
     items = extract_clues("李白杜甫白居易王维都写月亮和酒与边塞", ctx)
-    assert len(items) <= 4
+    assert len(items) <= 8
     front = [x for x in items if x["kind"] in ("dynasty", "author")]
-    assert len(front) <= 2
+    assert len(front) <= 6
+    image = [x for x in items if x["kind"] == "imagery"]
+    assert len(image) <= 2
+
+
+def test_multiple_authors_in_order_not_dropped_by_length(db_file):
+    """v0.65.0：一条评论里点名的多位诗人按出现先后全部识别，
+    不再因三字名（王之涣/刘禹锡）排在二字名（杜甫/王维）前而被挤掉。"""
+    ctx = build_context(str(db_file))
+    text = (
+        "有杜甫的望岳，会当凌绝顶；有王维的，遥知兄弟登高处；"
+        "还有王之涣的，欲穷千里目；又想起刘禹锡的陋室铭。"
+    )
+    values = [x["value"] for x in extract_clues(text, ctx)]
+    assert values[:4] == ["杜甫", "王维", "王之涣", "刘禹锡"]
 
 
 def test_empty_text(db_file):
