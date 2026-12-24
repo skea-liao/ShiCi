@@ -204,6 +204,8 @@ input,textarea{font:inherit;color:inherit}
 .pf-entry-sub{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:3px}
 .pf-entry-go{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);margin-top:9px;text-align:right}
 .pf-page{padding-top:6px}
+/* 长文页自带连续墨色排版，不再叠加全局 poem-look 虚线提示 */
+.pf-page .poem-look::after{display:none}
 .pf-back-row{margin:2px 0 10px}
 .pf-back{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}
 .pf-head{text-align:center;padding:8px 4px 16px;border-bottom:1px solid var(--line);margin-bottom:16px}
