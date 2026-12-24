@@ -51,6 +51,7 @@ from server.db import (
     remove_subscription,
 )
 from server import collections as collections_mod
+from server import profiles as profiles_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
@@ -751,6 +752,21 @@ def get_collection_detail(
     )
     if data is None:
         raise ApiError("NOT_FOUND", 404, "诗单不存在")
+    return data
+
+
+@app.get("/api/v1/profiles")
+def get_profiles():
+    """已上架的人物串诗长文摘要（匿名可用），供订阅页判断是否有人物文章入口。"""
+    return {"items": profiles_mod.list_profiles()}
+
+
+@app.get("/api/v1/profiles/{author}")
+def get_profile(author: str):
+    """一位名人的生平串诗长文，文中每句引诗可点开全诗（匿名可用）。"""
+    data = profiles_mod.load_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
     return data
 
 

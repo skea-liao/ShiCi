@@ -685,7 +685,7 @@ function navigate(path) {
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
     ? 'home'
-    : path.startsWith('/library') || path === '/new'
+    : path.startsWith('/library') || path.startsWith('/profile/') || path === '/new'
       ? 'library'
       : path === '/discover' || path.startsWith('/theme/')
         ? 'discover'
@@ -728,6 +728,8 @@ async function route(options = {}) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
+    } else if (path.startsWith('/profile/')) {
+      await renderProfile(decodeURIComponent(path.slice('/profile/'.length)), myEpoch);
     } else if (path.startsWith('/author/')) {
       await renderAuthorIndex(decodeURIComponent(path.slice('/author/'.length)), myEpoch);
     } else if (path.startsWith('/dynasty/')) {
@@ -1497,6 +1499,7 @@ function feedLayout(segment = 'sub') {
       <div class="sub-chips" id="sub-chips"></div>
       <button class="chip-btn add" data-open-subs>＋ 订阅</button>
     </div>
+    <div id="profile-entry" ${segment === 'sub' ? '' : 'hidden'}></div>
     <div id="feed-body" ${segment === 'sub' ? '' : 'hidden'}>${loading('为你挑几句好诗…')}</div>
     <div id="challenge-body" ${segment === 'challenge' ? '' : 'hidden'}></div>
   </section>`;
@@ -1684,9 +1687,39 @@ async function renderLibrary(q, myEpoch, scope) {
     }
   }
 
+  // 订阅了已上架人物（如苏轼）时，在订阅流顶部置顶一篇「生平串诗」长文入口。
+  async function loadProfileEntry() {
+    const box = $('#profile-entry');
+    if (!box) return;
+    try {
+      const [pdata, sdata] = await Promise.all([
+        api('/profiles', { token: '' }),
+        session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
+      ]);
+      if (epoch !== myEpoch || !box.isConnected) return;
+      const profs = pdata.items || [];
+      const subs = sdata.items || [];
+      const followed = new Set([
+        ...subs.filter((s) => s.kind === 'poet').map((s) => s.value),
+        ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
+          .map((s) => s.value.slice(7)),
+      ]);
+      const cards = profs.filter((p) => followed.has(p.author));
+      box.innerHTML = cards.map((p) => `<article class="pf-entry" data-open-profile="${esc(p.author)}">
+        <div class="pf-entry-kicker">人物长文 · ${disp(p.dynasty)} · ${disp(p.author)}</div>
+        <div class="pf-entry-title">${disp(p.title)}</div>
+        <div class="pf-entry-sub">${disp(p.subtitle)}</div>
+        <div class="pf-entry-go">读这篇 →</div>
+      </article>`).join('');
+    } catch {
+      if (box.isConnected) box.innerHTML = '';
+    }
+  }
+
   async function loadFeed() {
     const body = $('#feed-body');
     if (!body) return;
+    loadProfileEntry();
     try {
       const data = await api('/discover');
       if (epoch !== myEpoch || !body.isConnected) return;
@@ -1841,6 +1874,7 @@ async function renderLibrary(q, myEpoch, scope) {
       libSegment = seg.dataset.libSeg;
       $$('[data-lib-seg]', viewEl).forEach((b) => b.classList.toggle('on', b === seg));
       $('#lib-sub-bar').hidden = libSegment !== 'sub';
+      $('#profile-entry').hidden = libSegment !== 'sub';
       $('#feed-body').hidden = libSegment !== 'sub';
       $('#challenge-body').hidden = libSegment !== 'challenge';
       if (libSegment === 'challenge') loadChallenges();
@@ -1872,6 +1906,12 @@ async function renderLibrary(q, myEpoch, scope) {
         .catch((e) => toast(e.message));
       return;
     }
+    // 人物长文入口卡 → 生平串诗阅读页
+    const profCard = event.target.closest('[data-open-profile]');
+    if (profCard) {
+      navigate(`/profile/${encodeURIComponent(profCard.dataset.openProfile)}`);
+      return;
+    }
     // 挑战卡 → 打开诗单详情（全部诗词 + 点亮状态）
     const colCard = event.target.closest('[data-open-collection]');
     if (colCard) {
@@ -1896,6 +1936,65 @@ async function renderLibrary(q, myEpoch, scope) {
   } else {
     await doSearch(q);
   }
+}
+
+// 人物串诗长文阅读页：以生平为骨、名句为肉，文中每句引诗可点开全诗。
+async function renderProfile(author, myEpoch) {
+  const key = String(author || '').trim();
+  let data;
+  try {
+    data = await api(`/profiles/${encodeURIComponent(key)}`, { token: '' });
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+
+  const uniq = [];
+  const seen = new Set();
+  for (const sec of data.sections || []) {
+    for (const b of sec.blocks || []) {
+      if (b.t === 'q' && !seen.has(b.verse_id)) {
+        seen.add(b.verse_id);
+        uniq.push(b);
+      }
+    }
+  }
+  const renderBlock = (b) => b.t === 'p'
+    ? `<p class="pf-p">${disp(b.v)}</p>`
+    : `<div class="pf-quote">
+        <div class="pf-line poem-look" data-verse-id="${esc(b.verse_id)}" data-verse-q="${esc(b.text)}" data-focus="${esc(b.focus)}" title="点开看全诗">${disp(b.text)}</div>
+        <div class="pf-src">${disp(b.source)}</div>
+        <div class="pf-note">${disp(b.note)}</div>
+      </div>`;
+
+  viewEl.innerHTML = `<section class="page pf-page">
+    <div class="pf-back-row"><button class="pf-back" data-back>‹ 返回诗库</button></div>
+    <header class="pf-head">
+      <div class="pf-kicker">${disp(data.dynasty)} · ${disp(data.author)}</div>
+      <h2 class="pf-title">${disp(data.title)}</h2>
+      <div class="pf-sub">${disp(data.subtitle)}</div>
+    </header>
+    <div class="pf-intro">${(data.intro || []).map((p) => `<p class="pf-p">${disp(p)}</p>`).join('')}</div>
+    ${(data.sections || []).map((s) => `<section class="pf-sec">
+      <h3 class="pf-h">${disp(s.heading)}</h3>
+      ${(s.blocks || []).map(renderBlock).join('')}
+    </section>`).join('')}
+    <div class="pf-outro">${(data.outro || []).map((p) => `<p class="pf-p">${disp(p)}</p>`).join('')}</div>
+    <div class="pf-read">
+      <div class="pf-read-h">顺着读 · 文中 ${uniq.length} 句</div>
+      <div class="pf-read-list">${uniq.map((q) => `
+        <div class="pf-read-item poem-look" data-verse-id="${esc(q.verse_id)}" data-verse-q="${esc(q.text)}" data-focus="${esc(q.focus)}">
+          <span class="pf-read-line">${disp(q.text)}</span>
+          <span class="pf-read-src">${disp(q.source)}</span>
+        </div>`).join('')}</div>
+      <button class="btn pf-col-btn" data-profile-collection="${esc('author:' + data.author)}">进入${disp(data.author)}诗单 · 接着打卡</button>
+    </div>
+  </section>`;
+
+  const colBtn = $('[data-profile-collection]', viewEl);
+  if (colBtn) colBtn.onclick = () => openCollectionSheet(colBtn.dataset.profileCollection);
 }
 
 function openSubscriptionSheet(onDone) {
