@@ -762,9 +762,9 @@ def get_profiles():
 
 
 @app.get("/api/v1/profiles/{author}")
-def get_profile(author: str):
-    """一位名人的生平串诗长文，文中每句引诗可点开全诗（匿名可用）。"""
-    data = profiles_mod.load_profile(author)
+def get_profile(author: str, conn=Depends(get_db)):
+    """一位名人的生平串诗长文，文中每句引诗可点开全诗、人名可进作者页（匿名可用）。"""
+    data = profiles_mod.load_profile(conn, author)
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
     return data

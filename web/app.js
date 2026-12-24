@@ -1951,22 +1951,34 @@ async function renderProfile(author, myEpoch) {
   }
   if (epoch !== myEpoch) return;
 
+  const linkable = new Set(data.linkable_people || []);
+  // 正文里 [[人名]]：确有作者页的渲染为可点链接，点进出该作者的诗词索引。
+  const renderProse = (text) => String(text || '').replace(/\[\[([^\]]+)\]\]/g, (_, name) =>
+    linkable.has(name)
+      ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${disp(name)}</span>`
+      : disp(name));
+
   const uniq = [];
   const seen = new Set();
   for (const sec of data.sections || []) {
     for (const b of sec.blocks || []) {
-      if (b.t === 'q' && !seen.has(b.verse_id)) {
-        seen.add(b.verse_id);
-        uniq.push(b);
+      if (b.t === 'q') {
+        for (const line of b.lines || []) {
+          if (!seen.has(line.verse_id)) {
+            seen.add(line.verse_id);
+            uniq.push({ ...line, source: b.source || '' });
+          }
+        }
       }
     }
   }
   const renderBlock = (b) => b.t === 'p'
-    ? `<p class="pf-p">${disp(b.v)}</p>`
+    ? `<p class="pf-p">${renderProse(b.v)}</p>`
     : `<div class="pf-quote">
-        <div class="pf-line poem-look" data-verse-id="${esc(b.verse_id)}" data-verse-q="${esc(b.text)}" data-focus="${esc(b.focus)}" title="点开看全诗">${disp(b.text)}</div>
-        <div class="pf-src">${disp(b.source)}</div>
-        <div class="pf-note">${disp(b.note)}</div>
+        <div class="pf-lines">${(b.lines || []).map((ln) => `
+          <div class="pf-line poem-look" data-verse-id="${esc(ln.verse_id)}" data-verse-q="${esc(ln.text)}" data-focus="${esc(ln.focus)}" title="点开看全诗">${disp(ln.text)}</div>`).join('')}</div>
+        <div class="pf-src">${disp(b.source || '')}</div>
+        <div class="pf-note">${renderProse(b.note || '')}</div>
       </div>`;
 
   viewEl.innerHTML = `<section class="page pf-page">
@@ -1976,12 +1988,12 @@ async function renderProfile(author, myEpoch) {
       <h2 class="pf-title">${disp(data.title)}</h2>
       <div class="pf-sub">${disp(data.subtitle)}</div>
     </header>
-    <div class="pf-intro">${(data.intro || []).map((p) => `<p class="pf-p">${disp(p)}</p>`).join('')}</div>
+    <div class="pf-intro">${(data.intro || []).map((p) => `<p class="pf-p">${renderProse(p)}</p>`).join('')}</div>
     ${(data.sections || []).map((s) => `<section class="pf-sec">
       <h3 class="pf-h">${disp(s.heading)}</h3>
       ${(s.blocks || []).map(renderBlock).join('')}
     </section>`).join('')}
-    <div class="pf-outro">${(data.outro || []).map((p) => `<p class="pf-p">${disp(p)}</p>`).join('')}</div>
+    <div class="pf-outro">${(data.outro || []).map((p) => `<p class="pf-p">${renderProse(p)}</p>`).join('')}</div>
     <div class="pf-read">
       <div class="pf-read-h">顺着读 · 文中 ${uniq.length} 句</div>
       <div class="pf-read-list">${uniq.map((q) => `
@@ -1995,6 +2007,10 @@ async function renderProfile(author, myEpoch) {
 
   const colBtn = $('[data-profile-collection]', viewEl);
   if (colBtn) colBtn.onclick = () => openCollectionSheet(colBtn.dataset.profileCollection);
+  viewEl.onclick = (event) => {
+    const person = event.target.closest('[data-profile-person]');
+    if (person) navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`);
+  };
 }
 
 function openSubscriptionSheet(onDone) {

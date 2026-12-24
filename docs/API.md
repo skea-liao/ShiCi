@@ -269,7 +269,7 @@
 | 3i | GET | `/api/v1/collections` | 诗单目录与打卡进度（需登录，v0.62.0） |
 | 3j | GET | `/api/v1/collections/{collection_id}` | 诗单详情与点亮状态（匿名可用，v0.62.0） |
 | 3k | GET | `/api/v1/profiles` | 已上架人物串诗长文摘要（匿名可用，v0.67.0） |
-| 3l | GET | `/api/v1/profiles/{author}` | 某位名人的生平串诗长文，文中引诗绑定 verse_id（匿名可用，v0.67.0） |
+| 3l | GET | `/api/v1/profiles/{author}` | 某位名人的生平串诗长文，文中引诗绑定 verse_id、人名可点（匿名可用，v0.67.0） |
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
@@ -604,8 +604,8 @@ v0.62.0 新增。一份诗单的全部诗词，附 `done`（是否遇见过）�
 v0.67.0 新增。静态精修的「人物串诗长文」（`server/profiles_data.py`）：以生平为骨、名句为肉，按人生阶段分段，在叙事中穿插经典名句。匿名可用；首位上架苏轼（`#/profile/苏轼`）。
 
 - `GET /api/v1/profiles` 返回 `{"items": [{id, author, dynasty, title, subtitle}]}`，供订阅页判定是否显示人物长文入口（订阅该诗人后出现）。
-- `GET /api/v1/profiles/{author}` 接受作者名或 `id`，返回 `{id, author, dynasty, title, subtitle, intro, sections, outro}`；`sections[].blocks` 为有序块，`t="p"` 为正文段落（`v` 文本），`t="q"` 为引诗（`text` 展示文本、`verse_id` 精确溯源、`focus` 库中该句原文、`source` 出处、`note` 一句点题）。前端把引诗块渲染为可点诗句，复用全局「看全文」委托打开全诗弹层并高亮 `focus`；篇末「顺着读」列出文中全部引诗并可进入作者诗单打卡。
-- 引用完整性由 `server/profiles.validate_profiles(conn)` 确定性校验（verse_id 存在、作者一致、focus 与库内原文逐字相同），`tests/test_profiles.py` 覆盖；新增人物按同一体例追加即可自动上架。
+- `GET /api/v1/profiles/{author}` 接受作者名或 `id`，返回 `{id, author, dynasty, title, subtitle, intro, sections, outro, linkable_people}`；`sections[].blocks` 为有序块，`t="p"` 为正文段落（`v` 文本，其中 `[[人名]]` 标记可点人物），`t="q"` 为一首词/一篇的引诗卡（`source` 出处、`note` 点题、`lines[]` 为该首各句，每句含 `text`/`verse_id`/`focus`），一首一卡、出处不重复。前端把引诗行渲染为可点诗句，复用全局「看全文」委托打开全诗弹层并高亮 `focus`；`linkable_people` 为正文提及且在诗库确有作者页的人名，渲染为可点链接跳作者索引；篇末「顺着读」列出文中全部引句并可进入作者诗单打卡。
+- 引用完整性由 `server/profiles.validate_profiles(conn)` 确定性校验（verse_id 存在、作者一致、focus 与库内原文逐字相同、`[[人名]]` 有作者页），`tests/test_profiles.py` 覆盖；新增人物按同一体例追加即可自动上架。
 
 #### POST `/api/v1/trees`
 
@@ -963,6 +963,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.68.0`：苏轼长文深度打磨——引诗块由「一句一卡」改为「一首一卡」（`lines[]` 承载同首多句、共享 `source`/`note`），`/api/v1/profiles/{author}` 新增 `linkable_people` 字段；正文 `[[人名]]` 渲染为可点作者页链接，修正典故与时序、补入收束名句。全套 224 例测试通过。
 - `0.67.0`：人物串诗长文（新增 `GET /api/v1/profiles`、`GET /api/v1/profiles/{author}`）——以静态精修文稿把名人生平与经典名句串成一篇文章，文中每句绑定 `verse_id` 可点开全诗并高亮，篇末「顺着读」+ 作者诗单打卡；订阅该诗人后在「我的订阅」顶部置顶入口。首位上架苏轼，全套 224 例测试通过（新增 `test_profiles.py` 5 例）。
 - `0.66.1`：诗库订阅收敛（接口契约不变）——订阅弹层合并两组重叠诗人（后端已将 `poet:<名>` 映射为打卡诗单 `author:<名>`），统一为 `poet` 单一来源并清理等价旧诗单订阅；顶部订阅标签去重、订阅流顶部显示来源归属、打卡挑战未订阅诗单不再显示「还差 X 首」。全套 219 例测试通过（新增 test_web 1 例）。
 - `0.66.0`：短句诗并排排版（接口契约不变）——`web/app.js` 新增 `groupIntoRows()`/`renderRows()`，在 `groupIntoLines()` 得到的完整语义句边界上按每排 ≤3 句、净字数 ≤17 并排，修复曹操《陌上桑》等每句自带句号的短句诗一句一行拉成长列；弹层/树卡/组诗分首统一渲染，高亮点选粒度仍为单个语义句（`.s.hi`）；常规整句诗与索引卡一行预览不变。全套 218 例测试通过（新增 test_web 1 例）。
