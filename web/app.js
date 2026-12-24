@@ -1547,8 +1547,14 @@ function indexHead(title, sub) {
 async function renderAuthorIndex(author, myEpoch) {
   viewEl.innerHTML = `<section class="page">${loading('载入作者诗词…')}</section>`;
   let data;
+  let briefs = [];
   try {
-    data = await api(`/authors/${encodeURIComponent(author)}?offset=0&limit=30`);
+    const [authorData, profileData] = await Promise.all([
+      api(`/authors/${encodeURIComponent(author)}?offset=0&limit=30`),
+      api('/profiles').catch(() => ({ items: [] })),
+    ]);
+    data = authorData;
+    briefs = Array.isArray(profileData.items) ? profileData.items : [];
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
@@ -1561,14 +1567,23 @@ async function renderAuthorIndex(author, myEpoch) {
   let offset = items.length;
   const dyn = (items.find((x) => x.dynasty) || {}).dynasty || '';
   const sub = `${dyn ? dyn + ' · ' : ''}共 ${total} 首 · 名篇优先`;
+  const prof = briefs.find((p) => p.author === author || p.id === author);
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
+    ${prof ? `<article class="pf-entry author-profile-entry" data-open-profile="${esc(prof.author)}">
+      <div class="pf-entry-kicker">人物志 · 读${disp(prof.author)}</div>
+      <div class="pf-entry-title">${disp(prof.title)}</div>
+      <div class="pf-entry-sub">${disp(prof.subtitle)}</div>
+      <div class="pf-entry-go">读这篇 →</div>
+    </article>` : ''}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
     <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
   </section>`;
 
+  const profEntry = $('[data-open-profile]', viewEl);
+  if (profEntry) profEntry.onclick = () => navigate(`/profile/${encodeURIComponent(profEntry.dataset.openProfile)}`);
   const listEl = $('#author-list');
   const moreEl = $('#author-more');
   const moreBtn = $('[data-author-more]', viewEl);
@@ -1963,20 +1978,6 @@ async function renderProfile(author, myEpoch) {
       ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${disp(name)}</span>`
       : disp(name));
 
-  const uniq = [];
-  const seen = new Set();
-  for (const sec of data.sections || []) {
-    for (const b of sec.blocks || []) {
-      if (b.t === 'q') {
-        for (const line of b.lines || []) {
-          if (!seen.has(line.verse_id)) {
-            seen.add(line.verse_id);
-            uniq.push({ ...line, source: b.source || '' });
-          }
-        }
-      }
-    }
-  }
   const renderBlock = (b) => {
     if (b.t === 'p') return `<p class="pf-p">${renderProse(b.v)}</p>`;
     const pid = b.poem_id || '';
@@ -2023,18 +2024,15 @@ async function renderProfile(author, myEpoch) {
     </section>`).join('')}
     <div class="pf-outro">${(data.outro || []).map((p) => `<p class="pf-p">${renderProse(p)}</p>`).join('')}</div>
     <div class="pf-read">
-      <div class="pf-read-h">顺着读 · 文中 ${uniq.length} 句</div>
-      <div class="pf-read-list">${uniq.map((q) => `
-        <div class="pf-read-item poem-look" data-verse-id="${esc(q.verse_id)}" data-verse-q="${esc(q.text)}" data-focus="${esc(q.focus)}">
-          <span class="pf-read-line">${disp(q.text)}</span>
-          <span class="pf-read-src">${disp(q.source)}</span>
-        </div>`).join('')}</div>
+      <button class="btn ghost pf-col-btn" data-profile-author="${esc(data.author)}">看${disp(data.author)}全部诗作</button>
       <button class="btn pf-col-btn" data-profile-collection="${esc('author:' + data.author)}">进入${disp(data.author)}诗单 · 接着打卡</button>
     </div>
   </section>`;
 
   const colBtn = $('[data-profile-collection]', viewEl);
   if (colBtn) colBtn.onclick = () => openCollectionSheet(colBtn.dataset.profileCollection);
+  const authorBtn = $('[data-profile-author]', viewEl);
+  if (authorBtn) authorBtn.onclick = () => navigate(`/author/${encodeURIComponent(authorBtn.dataset.profileAuthor)}`);
   viewEl.onclick = (event) => {
     const person = event.target.closest('[data-profile-person]');
     if (person) navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`);

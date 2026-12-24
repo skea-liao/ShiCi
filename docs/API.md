@@ -605,7 +605,7 @@ v0.62.0 新增。一份诗单的全部诗词，附 `done`（是否遇见过）�
 v0.67.0 新增，v0.70.0 重写。静态精修的「人物串诗长文」（`server/profiles_data.py`）：以「处境与矛盾 → 真实反应 → 诗句作证」为骨，按年岁分段，在叙事中引出经典名句（含《狱中寄子由》《寒食雨》《纵笔》等课本外篇目）。匿名可用；首位上架苏轼（`#/profile/苏轼`）。
 
 - `GET /api/v1/profiles` 返回 `{"items": [{id, author, dynasty, title, subtitle}]}`，供诗库页「人物志」入口展示；v0.70.0 起对所有读者可见（不依赖订阅），订阅者仅在入口卡上显示「已订阅」小标。
-- `GET /api/v1/profiles/{author}` 接受作者名或 `id`，返回 `{id, author, dynasty, title, subtitle, intro, sections, outro, linkable_people, reading_counts}`；`sections[].blocks` 为有序块，`t="p"` 为正文段落（`v` 文本，其中 `[[人名]]` 标记可点人物），`t="q"` 为一首词/一篇的引诗块（`poem_id` 所属诗、`source` 出处、`note` 硬信息——年月/地点/处境/史实，异文须注明、`lines[]` 为该首各句，每句含 `text`/`verse_id`/`focus`），一首一块、出处不重复；`reading_counts` 为 `{poem_id: {total, participants}}`，即各首词的共读条数与参与人数。前端把引诗行渲染为可点诗句（引用块而非卡片），复用全局「看全文」委托打开全诗弹层并高亮 `focus`；`linkable_people` 为正文提及且在诗库确有作者页的人名，渲染为可点链接跳作者索引；篇末「顺着读」列出文中全部引句并可进入作者诗单打卡。
+- `GET /api/v1/profiles/{author}` 接受作者名或 `id`，返回 `{id, author, dynasty, title, subtitle, intro, sections, outro, linkable_people, reading_counts}`；`sections[].blocks` 为有序块，`t="p"` 为正文段落（`v` 文本，其中 `[[人名]]` 标记可点人物），`t="q"` 为一首词/一篇的引诗块（`poem_id` 所属诗、`source` 出处、`note` 硬信息——年月/地点/处境/史实，异文须注明、`lines[]` 为该首各句，每句含 `text`/`verse_id`/`focus`），一首一块、出处不重复；`reading_counts` 为 `{poem_id: {total, participants}}`，即各首词的共读条数与参与人数。前端把引诗行渲染为可点诗句（引用块而非卡片），复用全局「看全文」委托打开全诗弹层并高亮 `focus`；`linkable_people` 为正文提及且在诗库确有作者页的人名，渲染为可点链接跳作者索引；篇末提供「看作者全部诗作」与「进入诗单 · 接着打卡」两个出口（不再重复罗列引句）；作者页顶部也挂该人物志入口。v0.71.0 起校验同时核对整句 `text` 去标点后须能在同一首诗的 verse 原文中连续找到，拦住 `focus` 之外混入的异文。
 - 引用完整性由 `server/profiles.validate_profiles(conn)` 确定性校验（verse_id 存在、作者一致、focus 与库内原文逐字相同、`[[人名]]` 有作者页、note 非空），并由 `QUOTE_VARIANT_NOTES` 单独拦「把异文当唯一正文」的引用（引到异文句须在 note 写明「异文」，如《卜算子》末句“枫落吴江冷” vs 通行本“寂寞沙洲冷”）；文档明确其边界：只保证「与库一致」，不保证「库的内文即通行定本」。`tests/test_profiles.py` 覆盖；新增人物按同一体例追加即可自动上架。
 
 #### GET `/api/v1/readings`
@@ -971,6 +971,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.71.0`：苏轼长文二次整改（接口字段不变）——事实归正（神宗崩年、狱中诗通行本及库内三处同步归正、量移汝州、未见年数）、拆卡片墙（16 块→10 块、正文 1361→2621 字、注 1252→579 字）、拆命题（标题/副标题/结尾不再剧透）、补出狱诗与苏辙上书等材料；`validate_profiles` 新增整句 `text` 溯源校验；作者页挂人物志入口、长文尾删「顺着读」二次罗列改双出口。全套 232 例测试通过。<br>
 - `0.70.1`：数据修复（接口与响应不变）——移除库内重复的异文版苏轼《卜算子》（poem `ef1396564faf800a`、4 条 verse 及 `poem_fts` 索引），只留通行本「寂寞沙洲冷」；`QUOTE_VARIANT_NOTES` 映射保留，防外部诗源重建后异文回流。全套 230 例测试通过。<br>
 - `0.70.0`：苏轼长文推倒重写（接口契约不变，内容/校验/呈现/入口四层整改）——改「名句清单倒推生平」为「处境与矛盾→真实反应→诗句作证」，补课本外篇目与硬信息注释、订正史实；`validate_profiles(conn, profiles=None)` 新增 `QUOTE_VARIANT_NOTES` 拦「异文当唯一正文」；引诗改回引用块、共读收成 meta 小角标；「人物志」入口独立于订阅对所有读者可见。全套 230 例测试通过。<br>
 - `0.69.0`：人物长文开启共读（新增 `GET /api/v1/readings`；`/api/v1/profiles/{author}` 引诗卡补 `poem_id`、响应补 `reading_counts`）——按 `poem_id` 聚合不同用户在不同公共树上对同一首词的解读，正文保持策展，读者可看共读、点锚点看全诗、进整棵树、「我也写一句」复用因诗写内核汇入共读。全套 229 例测试通过（新增 `test_readings.py` 5 例）。

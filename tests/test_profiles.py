@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -20,7 +21,8 @@ def test_profiles_briefs(client):
     items = res.json()["items"]
     assert any(it["author"] == "苏轼" for it in items)
     su = next(it for it in items if it["author"] == "苏轼")
-    assert su["title"] == "一蓑烟雨任平生"
+    assert su["title"] == "他怕过，也嘴硬过"
+    assert su["subtitle"] == "读苏轼 · 从眉山到儋州"
     assert su["dynasty"] == "宋"
 
 
@@ -47,6 +49,19 @@ def test_profile_detail(client):
     assert len(jiangchengzi) == 1
     assert len(jiangchengzi[0]["lines"]) == 2
     assert all("source" not in ln for ln in jiangchengzi[0]["lines"])
+
+
+def test_profile_shape_is_article_not_card_wall():
+    """结构约束：引诗块不超过 10、正文不少于 2000 字、注总字数短于正文、单条注不超过 90 字。"""
+    p = PROFILES[0]
+    blocks = [b for s in p["sections"] for b in s["blocks"]]
+    cards = [b for b in blocks if b["t"] == "q"]
+    plain = sum(len(re.sub(r"\[\[|\]\]", "", b["v"])) for b in blocks if b["t"] == "p")
+    notes = sum(len(b.get("note", "")) for b in cards)
+    assert len(cards) <= 10
+    assert plain >= 2000
+    assert notes < plain
+    assert max(len(b.get("note", "")) for b in cards) <= 90
 
 
 def test_profile_by_id_and_missing(client):
@@ -110,6 +125,41 @@ def test_variant_quote_requires_note(tmp_path):
         conn.close()
 
 
+def test_quote_text_must_match_poem(tmp_path):
+    """整句 text 去标点后必须能在同一首诗里连续找到：focus 之外的偷换/异文也要报。"""
+    conn = sqlite3.connect(tmp_path / "probe.db")
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        "CREATE TABLE verse (id TEXT PRIMARY KEY, poem_id TEXT, author TEXT, "
+        "title TEXT, line_no INTEGER, content TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO verse VALUES (?, ?, ?, ?, ?, ?)",
+        ("v1", "p_probe", "苏轼", "定风波", 0, "莫听穿林打叶声。"),
+    )
+    try:
+        base = {
+            "id": "probe", "author": "苏轼", "dynasty": "宋",
+            "title": "测试", "subtitle": "测试", "intro": ["x"], "outro": ["y"],
+        }
+        block = {
+            "t": "q", "source": "《定风波》", "note": "元丰五年（1082）作。",
+            "lines": [{
+                "text": "莫听穿林打叶声。何妨吟啸且徐行。",
+                "verse_id": "v1",
+                "focus": "莫听穿林打叶声。",
+            }],
+        }
+        probe = {**base, "sections": [{"heading": "h", "blocks": [block]}]}
+        assert any("展示文本与库内诗文不符" in msg for msg in validate_profiles(conn, [probe]))
+
+        ok = {**block, "lines": [{**block["lines"][0], "text": "莫听穿林打叶声。"}]}
+        fixed = {**base, "sections": [{"heading": "h", "blocks": [ok]}]}
+        assert not any("展示文本" in msg for msg in validate_profiles(conn, [fixed]))
+    finally:
+        conn.close()
+
+
 def test_web_profile_rendering_contract(client):
     """前端：订阅后置顶入口、阅读页路由、引诗可点、人名可点、顺着读与诗单联动。"""
     app = client.get("/app/app.js").text
@@ -133,7 +183,14 @@ def test_web_profile_rendering_contract(client):
     assert "linkable.has(name)" in app
     assert 'data-profile-person="${esc(name)}"' in app
     assert "navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`)" in app
-    # 篇末「顺着读」与诗单联动
-    assert "顺着读 · 文中 ${uniq.length} 句" in app
+    # 篇末不再重复罗列引句；给「看全部诗作」与诗单打卡两个出口
+    assert "pf-read-list" not in app
+    assert "顺着读" not in app
+    assert 'data-profile-author="${esc(data.author)}"' in app
+    assert "看${disp(data.author)}全部诗作" in app
     assert "data-profile-collection=" in app
     assert "openCollectionSheet(colBtn.dataset.profileCollection)" in app
+    # 作者页也挂人物志入口（从搜索/索引进作者页即可读到长文）
+    assert "author-profile-entry" in app
+    assert "api('/profiles').catch" in app
+    assert "data-open-profile" in app

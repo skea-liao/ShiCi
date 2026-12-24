@@ -2,13 +2,15 @@
 
 文稿本身是静态精修数据（server/profiles_data.py），接口只读；
 本模块提供确定性校验函数，供测试核验每条引句的 verse_id 真实存在、
-focus 与库中原文一致、正文 [[人名]] 有作者页，避免上线后出现死链。
+focus 与库中原文一致、整句 text 也由库内诗文原样拼成、正文 [[人名]] 有作者页，
+避免上线后出现死链或把库外异文当正文。
 接口返回时附带 linkable_people（确有作者页的人名），前端据此渲染可点链接。
 """
 
 from __future__ import annotations
 
 import copy
+import re
 import sqlite3
 
 from server.profiles_data import (
@@ -76,12 +78,23 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
     }
 
 
+_PLAIN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
+
+
+def _plain(text: str) -> str:
+    """去标点、空白，便于核对整句 text 是否由库内原句连拼而成。"""
+    return _PLAIN_RE.sub("", text or "")
+
+
 def validate_profiles(conn, profiles=None) -> list[str]:
     """返回所有引用与链接问题；空列表表示引文可精确溯源、异文已注明、人名无死链。
 
-    边界：本函数保证「引文与库内原文逐字一致、作者相符」，不等于「库内文本即通行定本」
-    （库里同时存着异文时，逐字比对同样会放行）。已知异文由 QUOTE_VARIANT_NOTES
-    单独把关：引到异文句而 note 未写明「异文」，即报问题。
+    校验三层：① focus 与 verse 原文逐字一致（作者相符）；② 整句 text 去标点后
+    必须能在同一首诗的全部 verse 原文中连续找到——拦住 focus 之外偷换的异文；
+    ③ 已知异文句须在 note 写明「异文」。
+
+    边界：仍不保证「库内文本即通行定本」（库里若存异文，②也能通过）；库本归正
+    属于数据修复，已知异文由 QUOTE_VARIANT_NOTES 单独把关。
     """
     profiles = PROFILES if profiles is None else profiles
     problems: list[str] = []
@@ -108,7 +121,9 @@ def validate_profiles(conn, profiles=None) -> list[str]:
                         )
         for line in profile_lines(p):
             vid = line.get("verse_id")
-            row = conn.execute("SELECT content, author FROM verse WHERE id = ?", (vid,)).fetchone()
+            row = conn.execute(
+                "SELECT content, author, poem_id FROM verse WHERE id = ?", (vid,)
+            ).fetchone()
             if not row:
                 problems.append(f"{p['id']}: verse_id 不存在 {vid}")
                 continue
@@ -116,6 +131,15 @@ def validate_profiles(conn, profiles=None) -> list[str]:
                 problems.append(f"{p['id']}: {vid} 作者为 {row['author']}，非 {p['author']}")
             if row["content"].strip() != (line.get("focus") or "").strip():
                 problems.append(f"{p['id']}: {vid} focus 与库内原文不符")
-            if (line.get("focus") or "") not in (line.get("text") or ""):
+            text = line.get("text") or ""
+            if (line.get("focus") or "") not in text:
                 problems.append(f"{p['id']}: {vid} 展示文本未包含 focus")
+            # 整句 text 去标点后须能在同一首诗里连续找到：防 focus 之外的串改或异文混入
+            full = _plain("".join(
+                r[0] for r in conn.execute(
+                    "SELECT content FROM verse WHERE poem_id = ? ORDER BY line_no", (row["poem_id"],)
+                )
+            ))
+            if _plain(text) not in full:
+                problems.append(f"{p['id']}: {vid} 展示文本与库内诗文不符")
     return problems
