@@ -107,8 +107,9 @@ def validate_profiles(conn, profiles=None) -> list[str]:
     """返回所有引用与链接问题；空列表表示引文可精确溯源、异文已排除、无漏链。
 
     校验四层：
-    ① 引诗块 focus 与 verse 原文逐字一致（作者相符），整句 text 去标点后须能在
-       同一首诗的全部 verse 原文中连续找到——拦住 focus 之外偷换的异文；
+    ① 引诗块只给一段（lines 恰一条），focus 与 verse 原文逐字一致（作者相符），
+       整句 text 去标点后须能在同一首诗的全部 verse 原文中连续找到——既拦住偷换
+       的异文，也拦住把一首诗拆成几段、中间跳句的摘法；
     ② 已知异文句出现即报错，不再容许靠 note 注明；
     ③ 正文里凡是提到 PROFILE_PEOPLE 中的人名，每次都必须写成 [[人名]]；剥掉
        标记后的裸文本里不得残留这些人名，也不得出现未加链接的《篇名》或「诗句」；
@@ -132,6 +133,10 @@ def validate_profiles(conn, profiles=None) -> list[str]:
             for block in sec.get("blocks", []):
                 if block.get("t") != "q":
                     continue
+                if len(block.get("lines", [])) != 1:
+                    problems.append(
+                        f"{p['id']}: 引诗块 {block.get('source')} 应只给连贯的一段（lines 须恰为 1 条）"
+                    )
                 for line in block.get("lines", []):
                     vid = line.get("verse_id")
                     if vid in QUOTE_VARIANT_NOTES:

@@ -40,16 +40,16 @@ def test_profile_detail(client):
         b.get("v", "") for s in data["sections"] for b in s["blocks"]
     )
     lines = profile_lines(data)
-    assert len(lines) >= 20
+    assert len(lines) == 9
     assert any("十年生死两茫茫" in ln["text"] for ln in lines)
     for ln in lines:
         assert ln["verse_id"] and ln["focus"] and ln["text"] and ln["source"]
         assert ln["focus"] in ln["text"]
-    # 同一首词的多句合并到一个引诗卡，source 只出现一次
+    # 每张引诗卡只给连贯的一段（source 唯一、lines 恰 1 条）
     cards = [b for s in data["sections"] for b in s["blocks"] if b["t"] == "q"]
+    assert all(len(c["lines"]) == 1 for c in cards)
     jiangchengzi = [c for c in cards if "密州出猎" in c["source"]]
     assert len(jiangchengzi) == 1
-    assert len(jiangchengzi[0]["lines"]) == 2
     assert all("source" not in ln for ln in jiangchengzi[0]["lines"])
 
 
@@ -143,6 +143,15 @@ def test_every_name_and_quote_is_linked():
         assert "[[v:922005c96fee4952|《江城子·乙卯正月二十日夜记梦》]]" in text
     finally:
         conn.close()
+
+
+def test_quote_card_is_one_contiguous_passage():
+    """每张引诗卡只给连贯的一段（lines 恰 1 条），不得把一首诗拆成几段、中间跳句。"""
+    for p in PROFILES:
+        for sec in p["sections"]:
+            for b in sec["blocks"]:
+                if b["t"] == "q":
+                    assert len(b["lines"]) == 1, b["source"]
 
 
 def test_quote_text_must_match_poem(tmp_path):
