@@ -781,7 +781,7 @@ a.me-item:active{background:var(--accent-soft)}
 
 /* ── 诗文全文弹层 · 清爽读本 ── */
 .poem-sheet{position:relative;padding:2px 2px 0}
-.poem-sheet-x{position:absolute;top:8px;right:8px;font-size:calc(24px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.poem-sheet-x{position:absolute;top:8px;right:8px;z-index:2;font-size:calc(24px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
 
 /* 题头：与树卡一致——居中、朱砂诗名、署名居中 */
 .ps-head{padding:6px 2px 12px;text-align:center}
