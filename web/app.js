@@ -1495,11 +1495,11 @@ function feedLayout(segment = 'sub') {
       <button class="seg${segment === 'sub' ? ' on' : ''}" data-lib-seg="sub" role="tab">我的订阅</button>
       <button class="seg${segment === 'challenge' ? ' on' : ''}" data-lib-seg="challenge" role="tab">打卡挑战</button>
     </div>
+    <div id="profile-entry" class="pf-zone"></div>
     <div id="lib-sub-bar" class="sub-bar" ${segment === 'sub' ? '' : 'hidden'}>
       <div class="sub-chips" id="sub-chips"></div>
       <button class="chip-btn add" data-open-subs>＋ 订阅</button>
     </div>
-    <div id="profile-entry" ${segment === 'sub' ? '' : 'hidden'}></div>
     <div id="feed-body" ${segment === 'sub' ? '' : 'hidden'}>${loading('为你挑几句好诗…')}</div>
     <div id="challenge-body" ${segment === 'challenge' ? '' : 'hidden'}></div>
   </section>`;
@@ -1687,7 +1687,7 @@ async function renderLibrary(q, myEpoch, scope) {
     }
   }
 
-  // 订阅了已上架人物（如苏轼）时，在订阅流顶部置顶一篇「生平串诗」长文入口。
+  // 「人物志」：面向所有读者的独立入口，不依赖订阅；订阅了该诗人的，只加一枚「已订阅」小标提醒。
   async function loadProfileEntry() {
     const box = $('#profile-entry');
     if (!box) return;
@@ -1704,13 +1704,15 @@ async function renderLibrary(q, myEpoch, scope) {
         ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
           .map((s) => s.value.slice(7)),
       ]);
-      const cards = profs.filter((p) => followed.has(p.author));
-      box.innerHTML = cards.map((p) => `<article class="pf-entry" data-open-profile="${esc(p.author)}">
-        <div class="pf-entry-kicker">人物长文 · ${disp(p.dynasty)} · ${disp(p.author)}</div>
+      box.innerHTML = profs.length
+        ? `<div class="sec-title"><span>人物志</span><em>先读人，再读诗</em></div>`
+          + profs.map((p) => `<article class="pf-entry" data-open-profile="${esc(p.author)}">
+        <div class="pf-entry-kicker">人物长文 · ${disp(p.dynasty)} · ${disp(p.author)}${followed.has(p.author) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
         <div class="pf-entry-title">${disp(p.title)}</div>
         <div class="pf-entry-sub">${disp(p.subtitle)}</div>
         <div class="pf-entry-go">读这篇 →</div>
-      </article>`).join('');
+      </article>`).join('')
+        : '';
     } catch {
       if (box.isConnected) box.innerHTML = '';
     }
@@ -1738,6 +1740,7 @@ async function renderLibrary(q, myEpoch, scope) {
 
   // 打卡挑战：已订阅的诗单显示进度，未订阅的作为可选挑战；点卡片看诗单详情。
   async function loadChallenges() {
+    loadProfileEntry();
     const body = $('#challenge-body');
     if (!body) return;
     if (!session.token) {
@@ -1874,7 +1877,6 @@ async function renderLibrary(q, myEpoch, scope) {
       libSegment = seg.dataset.libSeg;
       $$('[data-lib-seg]', viewEl).forEach((b) => b.classList.toggle('on', b === seg));
       $('#lib-sub-bar').hidden = libSegment !== 'sub';
-      $('#profile-entry').hidden = libSegment !== 'sub';
       $('#feed-body').hidden = libSegment !== 'sub';
       $('#challenge-body').hidden = libSegment !== 'challenge';
       if (libSegment === 'challenge') loadChallenges();
@@ -1996,13 +1998,15 @@ async function renderProfile(author, myEpoch) {
     const readLabel = rc.total
       ? `共读 · ${rc.participants} 人 ${rc.total} 条`
       : '共读 · 写下第一句';
-    return `<div class="pf-quote">
+    return `<blockquote class="pf-quote">
         <div class="pf-lines">${(b.lines || []).map((ln) => `
           <div class="pf-line poem-look" data-verse-id="${esc(ln.verse_id)}" data-verse-q="${esc(ln.text)}" data-focus="${esc(ln.focus)}" title="点开看全诗">${disp(ln.text)}</div>`).join('')}</div>
-        <div class="pf-src">${disp(b.source || '')}</div>
+        <div class="pf-meta">
+          <span class="pf-src">${disp(b.source || '')}</span>
+          ${pid ? `<button class="pf-readings-btn" data-pf-readings="${esc(pid)}" title="看大家在这首上写的，也接一句">${esc(readLabel)}</button>` : ''}
+        </div>
         <div class="pf-note">${renderProse(b.note || '')}</div>
-        ${pid ? `<button class="pf-readings-btn" data-pf-readings="${esc(pid)}" title="看大家在这首上写的，也接一句">${esc(readLabel)} <span aria-hidden="true">›</span></button>` : ''}
-      </div>`;
+      </blockquote>`;
   };
 
   viewEl.innerHTML = `<section class="page pf-page">

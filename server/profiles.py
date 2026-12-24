@@ -20,6 +20,12 @@ from server.profiles_data import (
 )
 from server.readings import poem_readings
 
+# 已知异文句（非通行定本）：文章若要引用，必须在 note 里明确写出「异文」二字。
+# 只靠「与库一致」验不出这类问题——库里两种文本都在；这张表专拦「把异文当唯一正文」。
+QUOTE_VARIANT_NOTES = {
+    "5e1cff649b5bdc39": "《卜算子》末句异文「枫落吴江冷」（通行本作「寂寞沙洲冷」）",
+}
+
 
 def list_profiles() -> list[dict]:
     return profile_briefs()
@@ -68,17 +74,36 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
     }
 
 
-def validate_profiles(conn) -> list[str]:
-    """返回所有引用与链接问题；空列表表示全部可精确溯源、无死链。"""
+def validate_profiles(conn, profiles=None) -> list[str]:
+    """返回所有引用与链接问题；空列表表示引文可精确溯源、异文已注明、人名无死链。
+
+    边界：本函数保证「引文与库内原文逐字一致、作者相符」，不等于「库内文本即通行定本」
+    （库里同时存着异文时，逐字比对同样会放行）。已知异文由 QUOTE_VARIANT_NOTES
+    单独把关：引到异文句而 note 未写明「异文」，即报问题。
+    """
+    profiles = PROFILES if profiles is None else profiles
     problems: list[str] = []
     linkable = linkable_people(conn)
-    for p in PROFILES:
+    for p in profiles:
         for key in ("id", "author", "dynasty", "title", "subtitle", "intro", "sections", "outro"):
             if not p.get(key):
                 problems.append(f"{p.get('id')}: 缺少字段 {key}")
         for name in profile_people(p):
             if name not in linkable:
                 problems.append(f"{p['id']}: 人名 [[{name}]] 在诗库无作者页")
+        for sec in p.get("sections", []):
+            for block in sec.get("blocks", []):
+                if block.get("t") != "q":
+                    continue
+                note = block.get("note") or ""
+                if not note.strip():
+                    problems.append(f"{p['id']}: 引诗块 {block.get('source')} 缺少 note")
+                for line in block.get("lines", []):
+                    vid = line.get("verse_id")
+                    if vid in QUOTE_VARIANT_NOTES and "异文" not in note:
+                        problems.append(
+                            f"{p['id']}: {vid} 引用了异文（{QUOTE_VARIANT_NOTES[vid]}），须在 note 注明"
+                        )
         for line in profile_lines(p):
             vid = line.get("verse_id")
             row = conn.execute("SELECT content, author FROM verse WHERE id = ?", (vid,)).fetchone()

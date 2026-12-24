@@ -66,7 +66,35 @@ def test_profile_quotes_all_traceable():
         from server.profiles import linkable_people
 
         linkable = linkable_people(conn)
-        assert {"欧阳修", "王安石", "苏辙", "苏洵", "王巩"} <= linkable
+        assert {"欧阳修", "梅尧臣", "苏洵", "苏辙", "王安石", "曾巩"} <= linkable
+    finally:
+        conn.close()
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_variant_quote_requires_note():
+    """校验不止于「与库一致」：把异文当唯一正文、note 未注明「异文」即报问题。"""
+    conn = sqlite3.connect(REAL_DB)
+    conn.row_factory = sqlite3.Row
+    try:
+        base = {
+            "id": "probe", "author": "苏轼", "dynasty": "宋",
+            "title": "测试", "subtitle": "测试", "intro": ["x"], "outro": ["y"],
+        }
+        block = {
+            "t": "q", "source": "《卜算子》", "note": "未注明出处差异",
+            "lines": [{
+                "text": "拣尽寒枝不肯栖，枫落吴江冷。",
+                "verse_id": "5e1cff649b5bdc39",
+                "focus": "拣尽寒枝不肯栖，枫落吴江冷。",
+            }],
+        }
+        probe = {**base, "sections": [{"heading": "h", "blocks": [block]}]}
+        assert any("异文" in msg for msg in validate_profiles(conn, [probe]))
+
+        noted = {**block, "note": "末句为异文「枫落吴江冷」，通行本作「寂寞沙洲冷」。"}
+        fixed = {**base, "sections": [{"heading": "h", "blocks": [noted]}]}
+        assert not any("异文" in msg for msg in validate_profiles(conn, [fixed]))
     finally:
         conn.close()
 
@@ -79,7 +107,13 @@ def test_web_profile_rendering_contract(client):
     assert 'id="profile-entry"' in app
     assert "data-open-profile=" in app
     assert "const followed = new Set([" in app
-    assert "profs.filter((p) => followed.has(p.author))" in app
+    # 人物志入口对所有读者可见（不再按订阅过滤）；订阅者只在卡上加「已订阅」小标
+    assert "profs.filter((p) => followed.has(p.author))" not in app
+    assert "pf-entry-tag" in app
+    assert "人物志" in app
+    # 引诗从卡片改回引用块，共读收成 meta 行小角标
+    assert '<blockquote class="pf-quote">' in app
+    assert "pf-meta" in app
     # 引诗带 verse_id / focus，复用全局「看全文」委托；一首多句共享出处
     assert 'data-verse-id="${esc(ln.verse_id)}"' in app
     assert 'data-focus="${esc(ln.focus)}"' in app
