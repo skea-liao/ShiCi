@@ -1,0 +1,166 @@
+"""人物长文共建批注：划选锚定、只追加、不碰策展正文、打通共读池。"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from server import profile_notes as notes_mod
+from server.profiles import load_profile, validate_profiles
+from server.profiles_data import PROFILES
+from tests.helpers import login
+
+REAL_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
+
+
+def _sushi_block(display: str) -> tuple[str, int, int]:
+    """在苏轼正文里找一段含该句的 (block_key, start, end)，用于测试锚点。"""
+    blocks = notes_mod.block_map("sushi")
+    for key, text in blocks.items():
+        idx = text.find(display)
+        if idx >= 0:
+            return key, idx, idx + len(display)
+    raise AssertionError(f"正文里找不到：{display}")
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_block_map_covers_prose_without_marks():
+    """段落 key 与显示文本一一对应，且不含 [[...]] 标记。"""
+    blocks = notes_mod.block_map("sushi")
+    assert "intro:0" in blocks and "outro:0" in blocks
+    assert len(blocks) >= 20
+    for key, text in blocks.items():
+        assert "[[" not in text and "]]" not in text, key
+        assert text.strip(), key
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_anchor_resolve_and_quote_relocation():
+    """选中原文精确命中；正文微调致偏移漂移时按 quote 重新定位兜底。"""
+    blocks = notes_mod.block_map("sushi")
+    key, s, e = _sushi_block("乌台")
+    display = blocks[key]
+    # 偏移漂移很大，仍靠 quote 定位回正确句子
+    rs, re, q = notes_mod._resolve_anchor(display, 0, 4, "乌台")
+    assert display[rs:re] == "乌台" == q
+    assert rs == s
+    # 伪造不存在的原文被拒
+    with pytest.raises(Exception):
+        notes_mod._resolve_anchor(display, 0, 4, "这句根本不在苏轼长文里")
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_profile_note_roundtrip_and_detect(db_file, client):
+    """追加想法：锚点可溯源、识别诗句挂链、汇总与上标、作者可删、正文不受影响。"""
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    before = validate_profiles(conn)
+    conn.close()
+
+    u1, h1 = login(client, "阿岚")
+    u2, h2 = login(client, "老廖")
+    key, s, e = _sushi_block("表中带了几句牢骚")
+    quote = "表中带了几句牢骚"
+
+    # 未登录不能写
+    anon = client.post(
+        "/api/v1/profiles/苏轼/notes",
+        json={"block_key": key, "start": s, "end": e, "quote": quote, "content": "匿名想法"},
+    )
+    assert anon.status_code in (401, 403)
+
+    # 想法里提到诗句，走 detect 识别挂链（夹具库里有《静夜思》）
+    body = {
+        "block_key": key, "start": s, "end": e, "quote": quote,
+        "content": "读到这里想起床前明月光疑是地上霜，他与弟弟的牵挂更沉。",
+    }
+    r1 = client.post("/api/v1/profiles/苏轼/notes", json=body, headers=h1)
+    assert r1.status_code == 201, r1.text
+    n1 = r1.json()
+    assert n1["start"] == s and n1["end"] == e and n1["quote"] == quote
+    assert n1["verse_links"], "应识别出诗句"
+    anchor = n1["anchor_key"]
+
+    r2 = client.post("/api/v1/profiles/苏轼/notes", json=body, headers=h2)
+    assert r2.status_code == 201
+    assert r2.json()["anchor_key"] == anchor
+
+    # 锚点汇总给正文就地渲染：这一句 2 条
+    anchors = client.get("/api/v1/profiles/苏轼/notes").json()
+    mine = [a for a in anchors["anchors"] if a["anchor_key"] == anchor]
+    assert len(mine) == 1 and mine[0]["count"] == 2
+    assert anchors["total"] == 2
+
+    # 详情列出两条，含作者；匿名读时 mine 全为 False，带 token 读时只标自己的
+    detail = client.get(f"/api/v1/profiles/苏轼/notes/{anchor}").json()
+    assert detail["anchor"]["quote"] == quote
+    assert {it["author"]["nickname"] for it in detail["items"]} == {"阿岚", "老廖"}
+    assert all(not it["mine"] for it in detail["items"])
+    mine_detail = client.get(f"/api/v1/profiles/苏轼/notes/{anchor}", headers=h1).json()
+    assert [it["mine"] for it in mine_detail["items"]] == [True, False]
+
+    # 共读池：想法里识别到的诗，汇总进 /readings
+    readings = client.get("/api/v1/readings", params={"poem_id": "p_test_jingyesi"}).json()
+    assert any(it.get("source") == "profile" and it["content"] == body["content"] for it in readings["items"])
+
+    # 他人不能删；作者可删自己那条
+    assert client.delete(
+        f"/api/v1/profiles/苏轼/notes/{n1['id']}", headers=h2
+    ).status_code in (401, 403)
+    assert client.delete(
+        f"/api/v1/profiles/苏轼/notes/{n1['id']}", headers=h1
+    ).status_code == 204
+    detail2 = client.get(f"/api/v1/profiles/苏轼/notes/{anchor}").json()
+    assert len(detail2["items"]) == 1
+
+    # 策展正文校验不受影响
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    assert validate_profiles(conn) == before
+    conn.close()
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_load_profile_carries_note_anchors(db_file, client):
+    """长文接口附带批注锚点汇总与段落 key，供前端一次渲染。"""
+    _, h = login(client, "阿岚")
+    key, s, e = _sushi_block("乌台")
+    client.post(
+        "/api/v1/profiles/苏轼/notes",
+        json={"block_key": key, "start": s, "end": e, "quote": "乌台", "content": "这一段最有张力"},
+        headers=h,
+    )
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    data = load_profile(conn, "苏轼")
+    conn.close()
+    assert any(a["quote"] == "乌台" for a in data["note_anchors"])
+    p_blocks = [b for sec in data["sections"] for b in sec["blocks"] if b["t"] == "p"]
+    assert all(b.get("block_key") for b in p_blocks)
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_profile_note_reject_bad_anchor(client):
+    """非法段落 key、越界偏移、伪造 quote 一律拒绝。"""
+    _, h = login(client, "阿岚")
+    key, s, e = _sushi_block("乌台")
+    for body in (
+        {"block_key": "bad:99", "start": 0, "end": 4, "quote": "乌台", "content": "x"},
+        {"block_key": key, "start": 9999, "end": 10000, "quote": "乌台", "content": "x"},
+        {"block_key": key, "start": 0, "end": 4, "quote": "库外伪造句", "content": "x"},
+    ):
+        r = client.post("/api/v1/profiles/苏轼/notes", json=body, headers=h)
+        assert r.status_code == 400, (body, r.text)
+
+
+def test_web_profile_note_contract(client):
+    """前端：划选浮钮、就地极淡虚线、极小上标、批注弹层。"""
+    app = client.get("/app/app.js").text
+    css = client.get("/app/styles.css").text
+    assert "bindProfileSelection" in app and "pf-sel-pop" in app
+    assert "data-ann-key=" in app and "openProfileNoteSheet" in app
+    assert "/notes/${encodeURIComponent(currentKey)}" in app
+    assert ".pf-annot{" in css and ".pf-annot-n{" in css
+    assert "dotted" in css

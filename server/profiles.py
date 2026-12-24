@@ -22,6 +22,7 @@ from server.profiles_data import (
     profile_people,
     profile_prose,
 )
+from server.profile_notes import block_map, list_anchors
 from server.readings import poem_readings
 
 # 已知异文句（非通行定本）：文章一律不得引用，直接拦截。
@@ -63,6 +64,11 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
     data = copy.deepcopy(data)
     # 给每张引诗卡补 poem_id（一首一卡，取首句所属诗），并附各诗的共读条数。
     # 共读按 poem_id 聚合公共树节点，读者点开即可看到大家在这首词上写的评论。
+    # 给正文段落附稳定 block_key（与 profile_notes.block_map 同口径），供前端锚定批注。
+    for si, sec in enumerate(data.get("sections", [])):
+        for bi, block in enumerate(sec.get("blocks", [])):
+            if block.get("t") == "p":
+                block["block_key"] = f"s{si}:b{bi}"
     counts: dict[str, dict] = {}
     for sec in data.get("sections", []):
         for block in sec.get("blocks", []):
@@ -83,6 +89,7 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
         **data,
         "linkable_people": sorted(linkable_people(conn)),
         "reading_counts": counts,
+        "note_anchors": list_anchors(conn, data["id"])["anchors"],
     }
 
 

@@ -51,6 +51,7 @@ from server.db import (
     remove_subscription,
 )
 from server import collections as collections_mod
+from server import profile_notes as profile_notes_mod
 from server import profiles as profiles_mod
 from server import readings as readings_mod
 from server.discover import associate_text, recommendations
@@ -247,6 +248,14 @@ class AssociateBody(BaseModel):
 
 class ClueExtractBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+
+
+class ProfileNoteBody(BaseModel):
+    block_key: str = Field(min_length=1, max_length=40)
+    start: int = Field(ge=0)
+    end: int = Field(ge=1)
+    quote: str = Field(min_length=1, max_length=500)
+    content: str = Field(min_length=1, max_length=1000)
 
 
 # ---------- 系统 ----------
@@ -769,6 +778,72 @@ def get_profile(author: str, conn=Depends(get_db)):
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
     return data
+
+
+@app.get("/api/v1/profiles/{author}/notes")
+def get_profile_note_anchors(author: str, conn=Depends(get_db)):
+    """长文共建批注的锚点汇总（匿名可用），供正文就地渲染极淡标记与上标数字。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    return profile_notes_mod.list_anchors(conn, data["id"])
+
+
+@app.get("/api/v1/profiles/{author}/notes/{anchor_key}")
+def get_profile_note_items(
+    author: str,
+    anchor_key: str,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """某一句下的全部共建想法（匿名可用）。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    return profile_notes_mod.list_notes(
+        conn, data["id"], anchor_key, viewer_id=user["id"] if user else None
+    )
+
+
+@app.post("/api/v1/profiles/{author}/notes", status_code=201)
+def create_profile_note(
+    author: str,
+    body: ProfileNoteBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """针对长文里选中的一句追加一条想法；诗句走 detect 识别挂链。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_note(
+        conn,
+        data["id"],
+        user["id"],
+        body.block_key,
+        body.start,
+        body.end,
+        body.quote,
+        body.content,
+        verse_links=links,
+    )
+
+
+@app.delete("/api/v1/profiles/{author}/notes/{note_id}", status_code=204)
+def remove_profile_note(
+    author: str,
+    note_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者删除自己写的一条想法。"""
+    profile_notes_mod.delete_note(conn, note_id, user["id"])
+    return Response(status_code=204)
 
 
 @app.get("/api/v1/readings")

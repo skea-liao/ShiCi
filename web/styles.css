@@ -263,6 +263,39 @@ input,textarea{font:inherit;color:inherit}
   color:var(--ink-3);background:none;border:none;padding:0;
 }
 .rd-write{margin-top:16px}
+/* 共建批注：正文就地标记极淡，只有被批注的句子带一条点状虚线与极小上标 */
+.pf-annot{
+  border-bottom:1px dotted rgba(168,80,58,.38);
+  cursor:pointer;
+}
+.pf-annot:active{border-bottom-color:var(--accent)}
+.pf-annot-n{
+  font-size:calc(9px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-3);margin-left:1px;cursor:pointer;vertical-align:super;line-height:0;
+}
+.pf-annot-n:active{color:var(--accent)}
+.pf-sel-pop{
+  position:fixed;z-index:60;border:1px solid var(--line);background:var(--card);color:var(--accent);
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));border-radius:999px;
+  padding:5px 11px;box-shadow:var(--shadow);cursor:pointer;
+}
+.pf-sel-pop[hidden]{display:none}
+.pn-body{padding:6px 16px 4px;max-height:55vh;overflow:auto}
+.pn-quote{
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
+  border-left:2px solid var(--line);padding-left:9px;line-height:1.7;
+}
+.pn-del{
+  background:none;border:none;padding:0 0 0 6px;color:var(--ink-3);
+  font-size:calc(10px * var(--font-scale) * var(--viewport-scale));cursor:pointer;
+}
+.pn-compose{padding:10px 16px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.pn-compose textarea{
+  min-height:66px;resize:vertical;border:1px solid var(--line);border-radius:8px;
+  padding:9px 11px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink);background:var(--card);line-height:1.6;
+}
+.pn-compose .btn{margin-top:0}
 .pf-outro{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--line)}
 .pf-outro .pf-p:last-child{margin-bottom:0}
 .pf-read{margin:22px 0 4px;display:flex;gap:8px;flex-wrap:wrap}

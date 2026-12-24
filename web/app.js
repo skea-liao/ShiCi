@@ -1970,6 +1970,12 @@ async function renderProfile(author, myEpoch) {
 
   const linkable = new Set(data.linkable_people || []);
   const counts = data.reading_counts || {};
+  // 共建批注锚点按段落 key 索引，供正文就地渲染极淡虚线与极小上标。
+  const anchorsByBlock = new Map();
+  for (const a of (data.note_anchors || [])) {
+    if (!anchorsByBlock.has(a.block_key)) anchorsByBlock.set(a.block_key, []);
+    anchorsByBlock.get(a.block_key).push(a);
+  }
   // 每张引诗卡的共读上下文（按 poem_id 索引），供点击共读按钮时取用。
   const cardMap = new Map();
   // 正文里 [[人名]] 点进作者页；[[v:verse_id|显示文本]] 点开该诗全文并高亮。
@@ -1982,8 +1988,74 @@ async function renderProfile(author, myEpoch) {
         ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${disp(name)}</span>`
         : disp(name));
 
+  // 把一段正文按批注锚点切成「普通 / 被批注」片段：
+  // 选中的是中间哪句，极淡虚线就落在哪句，句末缀一个极小上标数字，不占行、不打断阅读。
+  const renderAnnotatedProse = (text, blockKey, anchors) => {
+    const src = String(text || '');
+    if (!anchors || !anchors.length) return renderProse(src);
+    const tokens = [];
+    const re = /\[\[v:([^|\]]+)\|([^\]]+)\]\]|\[\[([^\]]+)\]\]/g;
+    const pushPlain = (s) => {
+      if (s) tokens.push({ plain: dispText(s), html: (c) => esc(c) });
+    };
+    let last = 0, m;
+    while ((m = re.exec(src))) {
+      pushPlain(src.slice(last, m.index));
+      if (m[1]) {
+        const vid = m[1], label = m[2], plain = dispText(label);
+        tokens.push({
+          plain,
+          html: (c) => `<span class="pf-vlink poem-look" data-verse-id="${esc(vid)}" data-verse-q="${esc(label.replace(/[《》「」]/g, ''))}" data-focus="${esc(label.startsWith('《') ? '' : label.replace(/[「」]/g, ''))}" title="点开看全诗">${esc(c)}</span>`,
+        });
+      } else {
+        const name = m[3], plain = dispText(name);
+        tokens.push({
+          plain,
+          html: (c) => linkable.has(name)
+            ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${esc(c)}</span>`
+            : esc(c),
+        });
+      }
+      last = re.lastIndex;
+    }
+    pushPlain(src.slice(last));
+    const full = tokens.map((t) => t.plain).join('');
+    const valid = anchors.filter((a) => a.start >= 0 && a.end <= full.length && a.end > a.start);
+    if (!valid.length) return renderProse(src);
+    const bounds = new Set([0, full.length]);
+    valid.forEach((a) => { bounds.add(a.start); bounds.add(a.end); });
+    const pts = Array.from(bounds).sort((a, b) => a - b);
+    const ownerOf = (s, e) => valid.find((a) => a.start <= s && a.end >= e) || null;
+    const sliceHtml = (s, e) => {
+      let out = '', pos = 0;
+      for (const t of tokens) {
+        const ts = pos, te = pos + t.plain.length;
+        pos = te;
+        if (te <= s || ts >= e) continue;
+        const a = Math.max(ts, s), b = Math.min(te, e);
+        out += t.html(t.plain.slice(a - ts, b - ts));
+      }
+      return out;
+    };
+    let html = '';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const s = pts[i], e = pts[i + 1];
+      const seg = sliceHtml(s, e);
+      const owner = ownerOf(s, e);
+      html += owner
+        ? `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看想法">${seg}</span>`
+        : seg;
+      for (const a of valid) {
+        if (a.end === e) {
+          html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条想法">${a.count}</sup>`;
+        }
+      }
+    }
+    return html;
+  };
+
   const renderBlock = (b) => {
-    if (b.t === 'p') return `<p class="pf-p">${renderProse(b.v)}</p>`;
+    if (b.t === 'p') return `<p class="pf-p" data-pf-block="${esc(b.block_key || '')}">${renderAnnotatedProse(b.v, b.block_key, anchorsByBlock.get(b.block_key))}</p>`;
     const pid = b.poem_id || '';
     const first = (b.lines || [])[0] || {};
     const rc = counts[pid] || { total: 0, participants: 0 };
@@ -2020,12 +2092,12 @@ async function renderProfile(author, myEpoch) {
       <h2 class="pf-title">${disp(data.title)}</h2>
       <div class="pf-sub">${disp(data.subtitle)}</div>
     </header>
-    <div class="pf-intro">${(data.intro || []).map((p) => `<p class="pf-p">${renderProse(p)}</p>`).join('')}</div>
+    <div class="pf-intro">${(data.intro || []).map((p, i) => `<p class="pf-p" data-pf-block="intro:${i}">${renderAnnotatedProse(p, `intro:${i}`, anchorsByBlock.get(`intro:${i}`))}</p>`).join('')}</div>
     ${(data.sections || []).map((s) => `<section class="pf-sec">
       <h3 class="pf-h">${disp(s.heading)}</h3>
       ${(s.blocks || []).map(renderBlock).join('')}
     </section>`).join('')}
-    <div class="pf-outro">${(data.outro || []).map((p) => `<p class="pf-p">${renderProse(p)}</p>`).join('')}</div>
+    <div class="pf-outro">${(data.outro || []).map((p, i) => `<p class="pf-p" data-pf-block="outro:${i}">${renderAnnotatedProse(p, `outro:${i}`, anchorsByBlock.get(`outro:${i}`))}</p>`).join('')}</div>
     <div class="pf-read">
       <button class="btn ghost pf-col-btn" data-profile-author="${esc(data.author)}">看${disp(data.author)}全部诗作</button>
       <button class="btn pf-col-btn" data-profile-collection="${esc('author:' + data.author)}">进入${disp(data.author)}诗单 · 接着打卡</button>
@@ -2045,7 +2117,162 @@ async function renderProfile(author, myEpoch) {
       const ctx = cardMap.get(pid);
       if (ctx) openReadingsSheet({ poemId: pid, ...ctx, onDone: () => renderProfile(author, myEpoch) });
     }
+    const ann = event.target.closest('[data-ann-key]');
+    if (ann) {
+      openProfileNoteSheet({
+        author,
+        anchorKey: ann.dataset.annKey,
+        onDone: () => renderProfile(author, myEpoch),
+      });
+      return;
+    }
   };
+
+  // 划选任意一句浮出「写想法」按钮；锚点取「段落 key + 段内显示偏移 + 选中原文」。
+  bindProfileSelection(author, myEpoch);
+}
+
+// 划选批注：只在正文段落内、同一段、2–80 字时浮出轻量按钮，不干扰点链接。
+// 全局单例：进出错长文页不会重复绑 document 监听或残留浮钮。
+let pfSelState = null;
+function bindProfileSelection(author, myEpoch) {
+  if (!pfSelState) {
+    const pop = document.createElement('button');
+    pop.className = 'pf-sel-pop';
+    pop.type = 'button';
+    pop.textContent = '✎ 写想法';
+    pop.hidden = true;
+    document.body.appendChild(pop);
+    const state = { pop, author: '', epoch: -1, draft: null, range: null };
+    const hide = () => { pop.hidden = true; state.draft = null; state.range = null; };
+    const place = () => {
+      if (!state.range) return;
+      const rect = state.range.getBoundingClientRect();
+      pop.style.top = `${Math.max(4, Math.min(window.innerHeight - 44, rect.top - 34))}px`;
+      pop.style.left = `${Math.min(window.innerWidth - 96, Math.max(8, rect.left))}px`;
+    };
+    // 滚动时按选区重新定位，不直接隐藏——移动端划选后的惯性滚动才不会让按钮一闪就没。
+    document.addEventListener('scroll', place, true);
+    document.addEventListener('pointerdown', (e) => { if (e.target !== pop) hide(); }, true);
+    const onSelect = () => {
+      if (epoch !== state.epoch) { hide(); return; }
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount !== 1) { hide(); return; }
+      const range = sel.getRangeAt(0);
+      const quote = sel.toString();
+      if (quote.length < 2 || quote.length > 80) { hide(); return; }
+      const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+      const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
+      const pStart = startEl && startEl.closest('.pf-p[data-pf-block]');
+      const pEnd = endEl && endEl.closest('.pf-p[data-pf-block]');
+      if (!pStart || pStart !== pEnd || !viewEl.contains(pStart)) { hide(); return; }
+      const host = range.commonAncestorContainer.parentElement;
+      if (host && host.closest('[data-verse-id], [data-profile-person]')) { hide(); return; }
+      const pre = document.createRange();
+      pre.selectNodeContents(pStart);
+      pre.setEnd(range.startContainer, range.startOffset);
+      const start = pre.toString().length;
+      state.draft = { block_key: pStart.dataset.pfBlock, start, end: start + quote.length, quote };
+      state.range = range.cloneRange();
+      place();
+      pop.hidden = false;
+    };
+    document.addEventListener('mouseup', onSelect);
+    document.addEventListener('touchend', () => setTimeout(onSelect, 120));
+    pop.onclick = () => {
+      const d = state.draft;
+      hide();
+      window.getSelection().removeAllRanges();
+      if (d) openProfileNoteSheet({ author: state.author, draft: d, onDone: () => renderProfile(state.author, state.epoch) });
+    };
+    pfSelState = state;
+  }
+  pfSelState.author = author;
+  pfSelState.epoch = myEpoch;
+  pfSelState.pop.hidden = true;
+  pfSelState.draft = null;
+}
+
+// 共建批注弹层：顶部引原句、下方看大家的想法并接着写；正文不动，只追加。
+async function openProfileNoteSheet({ author, anchorKey = '', draft = null, onDone } = {}) {
+  if (!session.token) {
+    toast('登录后才能写想法');
+    navigate('/me');
+    return;
+  }
+  const { el, close } = openSheet(`<div class="sheet-head"><b>这一句 · 想法</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="pn-body">${loading('读取想法…')}</div>
+    <div class="pn-compose">
+      <textarea data-pn-note maxlength="1000" placeholder="写下你的想法，或补一条史料…"></textarea>
+      <button class="btn" data-pn-submit>留下一句</button>
+    </div>`);
+  const body = $('.pn-body', el);
+  const noteEl = $('[data-pn-note]', el);
+  const submitBtn = $('[data-pn-submit]', el);
+  let currentKey = anchorKey;
+  let currentAnchor = draft;
+
+  async function load() {
+    try {
+      const data = currentKey
+        ? await api(`/profiles/${encodeURIComponent(author)}/notes/${encodeURIComponent(currentKey)}`)
+        : null;
+      const anchor = data ? data.anchor : currentAnchor;
+      const items = data ? (data.items || []) : [];
+      currentAnchor = anchor;
+      body.innerHTML = `<div class="pn-quote">「${disp(anchor && anchor.quote || '')}」</div>`
+        + `<div class="rd-meta">${items.length ? `${items.length} 条想法` : '还没有人写，来留下一句'}</div>`
+        + items.map((it) => `<article class="rd-item">
+            <div class="rd-head"><b>${disp(it.author && it.author.nickname)}</b><span>${disp((it.created_at || '').slice(0, 10))}${it.mine ? ` <button class="pn-del" data-pn-del="${esc(it.id)}">删除</button>` : ''}</span></div>
+            <div class="rd-text">${disp(it.content)}</div>
+          </article>`).join('');
+    } catch (error) {
+      if (error && error.status === 404) { close(); return; }
+      body.innerHTML = errorView(error.message);
+    }
+  }
+
+  submitBtn.onclick = async () => {
+    const content = noteEl.value.trim();
+    if (!content) { toast('先写点什么'); return; }
+    if (!currentAnchor) { toast('没有选中句子'); return; }
+    submitBtn.disabled = true;
+    try {
+      const saved = await api(`/profiles/${encodeURIComponent(author)}/notes`, {
+        method: 'POST',
+        body: {
+          block_key: currentAnchor.block_key,
+          start: currentAnchor.start,
+          end: currentAnchor.end,
+          quote: currentAnchor.quote,
+          content,
+        },
+      });
+      noteEl.value = '';
+      currentKey = saved.anchor_key;
+      currentAnchor = saved;
+      await load();
+      if (onDone) onDone();
+    } catch (error) {
+      toast(error.message || '提交失败');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  };
+  body.onclick = async (event) => {
+    const del = event.target.closest('[data-pn-del]');
+    if (!del) return;
+    const lastOne = body.querySelectorAll('.rd-item').length <= 1;
+    try {
+      await api(`/profiles/${encodeURIComponent(author)}/notes/${encodeURIComponent(del.dataset.pnDel)}`, { method: 'DELETE' });
+      if (lastOne) { close(); if (onDone) onDone(); return; }
+      await load();
+      if (onDone) onDone();
+    } catch (error) {
+      toast(error.message || '删除失败');
+    }
+  };
+  await load();
 }
 
 // 共读弹层：按 poem_id 聚合所有公共树上对同一首词/诗的读者解读，读者可直接看、直接接一句。
@@ -2066,10 +2293,12 @@ async function openReadingsSheet({ poemId, source, author, verse, onDone } = {})
           ? items.map((it) => `<article class="rd-item">
               <div class="rd-head"><b>${disp(it.author && it.author.nickname)}</b><span>${disp((it.created_at || '').slice(0, 10))}</span></div>
               <div class="rd-text">${disp(it.content)}</div>
-              ${it.anchor && it.anchor.content
-                ? `<div class="rd-anchor poem-look" data-verse-id="${esc(it.anchor.verse_id)}" data-focus="${esc(it.anchor.content)}" title="点开看全诗">${disp(it.anchor.content)}</div>`
-                : ''}
-              <button class="rd-tree" data-rd-tree="${esc(it.tree_id)}">看整棵树 ›</button>
+              ${it.source === 'profile'
+                ? `<div class="rd-anchor">来自${disp(source || '长文')}的一句：「${disp(it.anchor && it.anchor.content)}」</div>`
+                : `${it.anchor && it.anchor.content
+                    ? `<div class="rd-anchor poem-look" data-verse-id="${esc(it.anchor.verse_id)}" data-focus="${esc(it.anchor.content)}" title="点开看全诗">${disp(it.anchor.content)}</div>`
+                    : ''}
+                  <button class="rd-tree" data-rd-tree="${esc(it.tree_id)}">看整棵树 ›</button>`}
             </article>`).join('')
           : `<div class="empty">还没有人共读${disp(source || '这首')}，来写下第一句吧</div>`);
     } catch (error) {

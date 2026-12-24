@@ -106,6 +106,24 @@ CREATE TABLE IF NOT EXISTS notification (
 );
 CREATE INDEX IF NOT EXISTS idx_notif_recipient ON notification(recipient_id, is_read, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_recipient_node ON notification(recipient_id, node_id);
+
+-- 人物长文共建批注：读者针对长文里任意一句写下想法，只追加，不动策展正文。
+-- 锚点为「段落 key + 段内起止偏移 + 选中原文」三元组，正文微调时按 quote 重定位兜底。
+CREATE TABLE IF NOT EXISTS profile_note (
+    id            TEXT PRIMARY KEY,
+    profile_id    TEXT NOT NULL,
+    block_key     TEXT NOT NULL,
+    start         INTEGER NOT NULL,
+    end           INTEGER NOT NULL,
+    quote         TEXT NOT NULL,
+    author_id     TEXT NOT NULL,
+    content       TEXT NOT NULL,
+    verse_links   TEXT NOT NULL DEFAULT '[]',
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_note_anchor
+    ON profile_note(profile_id, block_key, start, end);
+CREATE INDEX IF NOT EXISTS idx_profile_note_author ON profile_note(author_id);
 """
 
 

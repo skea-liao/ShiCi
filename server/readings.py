@@ -11,6 +11,7 @@ import json
 import sqlite3
 
 from server.db import fetch_user, fetch_verse
+from server.profile_notes import profile_note_readings
 
 
 def _verse_links(row) -> list[dict]:
@@ -92,6 +93,8 @@ def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> d
             }
         )
 
+    # 长文共建批注里若提到这首诗，也汇入共读池，两套体系同源。
+    items.extend(profile_note_readings(conn, poem_id))
     items = items[:limit]
     return {
         "poem_id": poem_id,
