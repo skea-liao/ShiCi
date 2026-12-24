@@ -1972,11 +1972,15 @@ async function renderProfile(author, myEpoch) {
   const counts = data.reading_counts || {};
   // 每张引诗卡的共读上下文（按 poem_id 索引），供点击共读按钮时取用。
   const cardMap = new Map();
-  // 正文里 [[人名]]：确有作者页的渲染为可点链接，点进出该作者的诗词索引。
-  const renderProse = (text) => String(text || '').replace(/\[\[([^\]]+)\]\]/g, (_, name) =>
-    linkable.has(name)
-      ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${disp(name)}</span>`
-      : disp(name));
+  // 正文里 [[人名]] 点进作者页；[[v:verse_id|显示文本]] 点开该诗全文并高亮。
+  // 凡是说到人名、诗名、诗句都带链接（validate_profiles 会校验不漏）。
+  const renderProse = (text) => String(text || '')
+    .replace(/\[\[v:([^|\]]+)\|([^\]]+)\]\]/g, (_, id, label) =>
+      `<span class="pf-vlink poem-look" data-verse-id="${esc(id)}" data-verse-q="${esc(label.replace(/[《》「」]/g, ''))}" data-focus="${esc(label.startsWith('《') ? '' : label.replace(/[「」]/g, ''))}" title="点开看全诗">${disp(label)}</span>`)
+    .replace(/\[\[([^\]]+)\]\]/g, (_, name) =>
+      linkable.has(name)
+        ? `<span class="pf-person" data-profile-person="${esc(name)}" title="看${disp(name)}的诗词">${disp(name)}</span>`
+        : disp(name));
 
   const renderBlock = (b) => {
     if (b.t === 'p') return `<p class="pf-p">${renderProse(b.v)}</p>`;
@@ -2003,10 +2007,9 @@ async function renderProfile(author, myEpoch) {
         <div class="pf-lines">${(b.lines || []).map((ln) => `
           <div class="pf-line poem-look" data-verse-id="${esc(ln.verse_id)}" data-verse-q="${esc(ln.text)}" data-focus="${esc(ln.focus)}" title="点开看全诗">${disp(ln.text)}</div>`).join('')}</div>
         <div class="pf-meta">
-          <span class="pf-src">${disp(b.source || '')}</span>
+          <span class="pf-src poem-look" data-verse-id="${esc(first.verse_id || '')}" title="点开看全诗">${disp(b.source || '')}</span>
           ${pid ? `<button class="pf-readings-btn" data-pf-readings="${esc(pid)}" title="看大家在这首上写的，也接一句">${esc(readLabel)}</button>` : ''}
         </div>
-        <div class="pf-note">${renderProse(b.note || '')}</div>
       </blockquote>`;
   };
 

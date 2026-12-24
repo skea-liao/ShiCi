@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from server.profiles import validate_profiles
-from server.profiles_data import PROFILES, profile_lines, profile_people
+from server.profiles_data import PROFILES, profile_lines, profile_people, profile_prose
 
 REAL_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
@@ -21,8 +21,8 @@ def test_profiles_briefs(client):
     items = res.json()["items"]
     assert any(it["author"] == "苏轼" for it in items)
     su = next(it for it in items if it["author"] == "苏轼")
-    assert su["title"] == "他怕过，也嘴硬过"
-    assert su["subtitle"] == "读苏轼 · 从眉山到儋州"
+    assert su["title"] == "苏轼"
+    assert su["subtitle"] == "从眉山到儋州 · 1037—1101"
     assert su["dynasty"] == "宋"
 
 
@@ -33,13 +33,15 @@ def test_profile_detail(client):
     data = res.json()
     assert data["author"] == "苏轼"
     assert data["intro"] and data["outro"]
-    assert len(data["sections"]) >= 4
+    assert len(data["sections"]) >= 6
+    assert all(not b.get("note") for s in data["sections"] for b in s["blocks"])
     assert isinstance(data["linkable_people"], list)
     assert "[[欧阳修]]" in "".join(
         b.get("v", "") for s in data["sections"] for b in s["blocks"]
     )
     lines = profile_lines(data)
     assert len(lines) >= 20
+    assert any("十年生死两茫茫" in ln["text"] for ln in lines)
     for ln in lines:
         assert ln["verse_id"] and ln["focus"] and ln["text"] and ln["source"]
         assert ln["focus"] in ln["text"]
@@ -52,16 +54,17 @@ def test_profile_detail(client):
 
 
 def test_profile_shape_is_article_not_card_wall():
-    """结构约束：引诗块不超过 10、正文不少于 2000 字、注总字数短于正文、单条注不超过 90 字。"""
+    """结构约束：引诗块不超过 10、正文不少于 2000 字、卡片不带注释、章节标题不带评价。"""
     p = PROFILES[0]
     blocks = [b for s in p["sections"] for b in s["blocks"]]
     cards = [b for b in blocks if b["t"] == "q"]
-    plain = sum(len(re.sub(r"\[\[|\]\]", "", b["v"])) for b in blocks if b["t"] == "p")
-    notes = sum(len(b.get("note", "")) for b in cards)
+    plain = sum(len(re.sub(r"\[\[(?:v:[^|\]]+\|)?([^\]]+)\]\]", r"\1", b["v"]))
+                for b in blocks if b["t"] == "p")
     assert len(cards) <= 10
     assert plain >= 2000
-    assert notes < plain
-    assert max(len(b.get("note", "")) for b in cards) <= 90
+    assert all(not b.get("note") for b in cards)
+    for sec in p["sections"]:
+        assert not any(w in sec["heading"] for w in ("怕", "不服软", "泥里", "惊动", "少年狂", "评语"))
 
 
 def test_profile_by_id_and_missing(client):
@@ -86,8 +89,8 @@ def test_profile_quotes_all_traceable():
         conn.close()
 
 
-def test_variant_quote_requires_note(tmp_path):
-    """校验不止于「与库一致」：引到已知异文句而 note 未写明「异文」即报问题。
+def test_variant_quote_rejected(tmp_path):
+    """引到已知异文句即报问题，不再靠 note 注明（卡片不写注释）。
 
     用临时探针库构造该异文句，不依赖真实大库：真实库里重复的异文版《卜算子》
     已于 v0.70.1 移除，但 QUOTE_VARIANT_NOTES 映射保留，防止外部诗源重建后异文回流。
@@ -108,7 +111,7 @@ def test_variant_quote_requires_note(tmp_path):
             "title": "测试", "subtitle": "测试", "intro": ["x"], "outro": ["y"],
         }
         block = {
-            "t": "q", "source": "《卜算子》", "note": "未注明出处差异",
+            "t": "q", "source": "《卜算子》",
             "lines": [{
                 "text": "拣尽寒枝不肯栖，枫落吴江冷。",
                 "verse_id": "5e1cff649b5bdc39",
@@ -117,10 +120,27 @@ def test_variant_quote_requires_note(tmp_path):
         }
         probe = {**base, "sections": [{"heading": "h", "blocks": [block]}]}
         assert any("异文" in msg for msg in validate_profiles(conn, [probe]))
+    finally:
+        conn.close()
 
-        noted = {**block, "note": "末句为异文「枫落吴江冷」，通行本作「寂寞沙洲冷」。"}
-        fixed = {**base, "sections": [{"heading": "h", "blocks": [noted]}]}
-        assert not any("异文" in msg for msg in validate_profiles(conn, [fixed]))
+
+def test_every_name_and_quote_is_linked():
+    """正文里凡说到人名、诗名、诗句都必须带链接（机器校验不漏链）。"""
+    from server.profiles_data import PROFILE_PEOPLE
+    from server.profiles import linkable_people
+
+    conn = sqlite3.connect(REAL_DB)
+    conn.row_factory = sqlite3.Row
+    try:
+        linkable = linkable_people(conn)
+        assert set(PROFILE_PEOPLE) <= linkable
+        assert validate_profiles(conn) == []
+        # 苏辙在正文多次出现，每次都带 [[苏辙]]
+        su = PROFILES[0]
+        text = "".join(profile_prose(su))
+        assert text.count("[[苏辙]]") >= 5
+        assert "[[程颢]]" in text and "[[张载]]" in text
+        assert "[[v:922005c96fee4952|《江城子·乙卯正月二十日夜记梦》]]" in text
     finally:
         conn.close()
 
@@ -182,6 +202,11 @@ def test_web_profile_rendering_contract(client):
     # [[人名]] 渲染为可点链接并跳作者页
     assert "linkable.has(name)" in app
     assert 'data-profile-person="${esc(name)}"' in app
+    # [[v:verse_id|显示文本]] 内联诗句/诗名链接，卡片出处也可点，注释不再渲染
+    assert 'v:([^|' in app and 'pf-vlink' in app
+    assert 'class="pf-vlink poem-look"' in app
+    assert 'class="pf-src poem-look"' in app
+    assert "pf-note" not in app
     assert "navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`)" in app
     # 篇末不再重复罗列引句；给「看全部诗作」与诗单打卡两个出口
     assert "pf-read-list" not in app

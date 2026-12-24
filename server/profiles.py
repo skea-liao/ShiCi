@@ -15,20 +15,26 @@ import sqlite3
 
 from server.profiles_data import (
     PROFILES,
+    PROFILE_PEOPLE,
     get_profile,
     profile_briefs,
     profile_lines,
     profile_people,
+    profile_prose,
 )
 from server.readings import poem_readings
 
-# 已知异文句（非通行定本）：文章若要引用，必须在 note 里明确写出「异文」二字。
+# 已知异文句（非通行定本）：文章一律不得引用，直接拦截。
 # 只靠「与库一致」验不出这类问题——库里两种文本都在；这张表专拦「把异文当唯一正文」。
 # 该 id 对应的重复异文条目（《卜算子》「枫落吴江冷」版）已于 v0.70.1 从诗库移除；
 # 映射仍保留：一旦从外部诗源重建诗库、异文句回流，校验立刻重新拦截。
 QUOTE_VARIANT_NOTES = {
     "5e1cff649b5bdc39": "《卜算子》末句异文「枫落吴江冷」（通行本作「寂寞沙洲冷」）",
 }
+
+# 正文内联标记：[[人名]]（作者页）与 [[v:verse_id|显示文本]]（诗句/诗名开全诗）。
+_INLINE_V = re.compile(r"\[\[v:([^|\]]+)\|([^\]]+)\]\]")
+_ANY_TAG = re.compile(r"\[\[[^\]]+\]\]")
 
 
 def list_profiles() -> list[dict]:
@@ -37,7 +43,9 @@ def list_profiles() -> list[dict]:
 
 def linkable_people(conn: sqlite3.Connection) -> set[str]:
     """正文中提及且在诗库确有作者页的人名，才渲染为可点链接。"""
-    names = {name for p in PROFILES for name in profile_people(p)}
+    names = set(PROFILE_PEOPLE)
+    for p in PROFILES:
+        names.update(profile_people(p))
     if not names:
         return set()
     placeholders = ",".join("?" for _ in names)
@@ -86,15 +94,29 @@ def _plain(text: str) -> str:
     return _PLAIN_RE.sub("", text or "")
 
 
+def _poem_full(conn, poem_id: str) -> str:
+    """同一首诗全部 verse 原文连拼（去标点），用于核对整句与内联诗句。"""
+    return _plain("".join(
+        r[0] for r in conn.execute(
+            "SELECT content FROM verse WHERE poem_id = ? ORDER BY line_no", (poem_id,)
+        )
+    ))
+
+
 def validate_profiles(conn, profiles=None) -> list[str]:
-    """返回所有引用与链接问题；空列表表示引文可精确溯源、异文已注明、人名无死链。
+    """返回所有引用与链接问题；空列表表示引文可精确溯源、异文已排除、无漏链。
 
-    校验三层：① focus 与 verse 原文逐字一致（作者相符）；② 整句 text 去标点后
-    必须能在同一首诗的全部 verse 原文中连续找到——拦住 focus 之外偷换的异文；
-    ③ 已知异文句须在 note 写明「异文」。
+    校验四层：
+    ① 引诗块 focus 与 verse 原文逐字一致（作者相符），整句 text 去标点后须能在
+       同一首诗的全部 verse 原文中连续找到——拦住 focus 之外偷换的异文；
+    ② 已知异文句出现即报错，不再容许靠 note 注明；
+    ③ 正文里凡是提到 PROFILE_PEOPLE 中的人名，每次都必须写成 [[人名]]；剥掉
+       标记后的裸文本里不得残留这些人名，也不得出现未加链接的《篇名》或「诗句」；
+    ④ 正文内联 [[v:verse_id|显示文本]] 的 verse_id 须存在，且非《篇名》形式的
+       显示文本须能在该诗全文中连续找到。
 
-    边界：仍不保证「库内文本即通行定本」（库里若存异文，②也能通过）；库本归正
-    属于数据修复，已知异文由 QUOTE_VARIANT_NOTES 单独把关。
+    边界：仍不保证「库内文本即通行定本」；库本归正属于数据修复，已知异文由
+    QUOTE_VARIANT_NOTES 单独把关。
     """
     profiles = PROFILES if profiles is None else profiles
     problems: list[str] = []
@@ -110,14 +132,11 @@ def validate_profiles(conn, profiles=None) -> list[str]:
             for block in sec.get("blocks", []):
                 if block.get("t") != "q":
                     continue
-                note = block.get("note") or ""
-                if not note.strip():
-                    problems.append(f"{p['id']}: 引诗块 {block.get('source')} 缺少 note")
                 for line in block.get("lines", []):
                     vid = line.get("verse_id")
-                    if vid in QUOTE_VARIANT_NOTES and "异文" not in note:
+                    if vid in QUOTE_VARIANT_NOTES:
                         problems.append(
-                            f"{p['id']}: {vid} 引用了异文（{QUOTE_VARIANT_NOTES[vid]}），须在 note 注明"
+                            f"{p['id']}: {vid} 引用了异文（{QUOTE_VARIANT_NOTES[vid]}）"
                         )
         for line in profile_lines(p):
             vid = line.get("verse_id")
@@ -134,12 +153,33 @@ def validate_profiles(conn, profiles=None) -> list[str]:
             text = line.get("text") or ""
             if (line.get("focus") or "") not in text:
                 problems.append(f"{p['id']}: {vid} 展示文本未包含 focus")
-            # 整句 text 去标点后须能在同一首诗里连续找到：防 focus 之外的串改或异文混入
-            full = _plain("".join(
-                r[0] for r in conn.execute(
-                    "SELECT content FROM verse WHERE poem_id = ? ORDER BY line_no", (row["poem_id"],)
-                )
-            ))
-            if _plain(text) not in full:
+            if _plain(text) not in _poem_full(conn, row["poem_id"]):
                 problems.append(f"{p['id']}: {vid} 展示文本与库内诗文不符")
+
+        # 正文链接完整性：凡是说到人名、诗名、诗句，都必须带链接
+        for para in profile_prose(p):
+            for name in PROFILE_PEOPLE:
+                if name not in linkable:
+                    continue
+                # 去掉所有 [[...]] 标记后，人名仍出现说明这处漏了链接
+                if name in _ANY_TAG.sub("", para):
+                    problems.append(f"{p['id']}: 正文出现未加链接的人名 {name}：{para[:40]}")
+            bare = _ANY_TAG.sub("", para)
+            for mark in ("《", "「", "」"):
+                if mark in bare:
+                    problems.append(f"{p['id']}: 正文出现未加链接的篇名/诗句（{mark}）：{para[:40]}")
+            for vid, label in _INLINE_V.findall(para):
+                if vid in QUOTE_VARIANT_NOTES:
+                    problems.append(f"{p['id']}: 内联引用了异文 {vid}")
+                row = conn.execute(
+                    "SELECT poem_id FROM verse WHERE id = ?", (vid,)
+                ).fetchone()
+                if not row:
+                    problems.append(f"{p['id']}: 内联 verse_id 不存在 {vid}")
+                    continue
+                if not (label.startswith("《") and label.endswith("》")):
+                    if _plain(label) not in _poem_full(conn, row["poem_id"]):
+                        problems.append(
+                            f"{p['id']}: 内联诗句「{label}」与 {vid} 所属诗文不符"
+                        )
     return problems

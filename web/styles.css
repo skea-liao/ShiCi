@@ -231,14 +231,13 @@ input,textarea{font:inherit;color:inherit}
   line-height:1.75;letter-spacing:.5px;
 }
 .pf-line:active{color:var(--accent)}
-.pf-person{
+.pf-person,.pf-vlink{
   color:var(--accent);cursor:pointer;border-bottom:1px dashed var(--accent);
   padding-bottom:1px;white-space:nowrap;
 }
-.pf-person:active{opacity:.7}
+.pf-person:active,.pf-vlink:active{opacity:.7}
 .pf-meta{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:7px}
-.pf-src{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent)}
-.pf-note{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.7;margin-top:5px}
+.pf-src{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);cursor:pointer;border-bottom:1px dashed var(--accent)}
 .pf-readings-btn{
   display:inline-flex;align-items:center;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
   color:var(--ink-3);background:none;border:none;padding:0;white-space:nowrap;
