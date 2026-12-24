@@ -8,6 +8,7 @@ focus 与库中原文一致、正文 [[人名]] 有作者页，避免上线后�
 
 from __future__ import annotations
 
+import copy
 import sqlite3
 
 from server.profiles_data import (
@@ -17,6 +18,7 @@ from server.profiles_data import (
     profile_lines,
     profile_people,
 )
+from server.readings import poem_readings
 
 
 def list_profiles() -> list[dict]:
@@ -40,7 +42,30 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
     data = get_profile(author)
     if data is None:
         return None
-    return {**data, "linkable_people": sorted(linkable_people(conn))}
+    data = copy.deepcopy(data)
+    # 给每张引诗卡补 poem_id（一首一卡，取首句所属诗），并附各诗的共读条数。
+    # 共读按 poem_id 聚合公共树节点，读者点开即可看到大家在这首词上写的评论。
+    counts: dict[str, dict] = {}
+    for sec in data.get("sections", []):
+        for block in sec.get("blocks", []):
+            if block.get("t") != "q":
+                continue
+            lines = block.get("lines") or []
+            if not lines:
+                continue
+            row = conn.execute(
+                "SELECT poem_id FROM verse WHERE id = ?", (lines[0].get("verse_id"),)
+            ).fetchone()
+            pid = row[0] if row else ""
+            block["poem_id"] = pid
+            if pid and pid not in counts:
+                r = poem_readings(conn, pid)
+                counts[pid] = {"total": r["total"], "participants": r["participants"]}
+    return {
+        **data,
+        "linkable_people": sorted(linkable_people(conn)),
+        "reading_counts": counts,
+    }
 
 
 def validate_profiles(conn) -> list[str]:

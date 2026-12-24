@@ -52,6 +52,7 @@ from server.db import (
 )
 from server import collections as collections_mod
 from server import profiles as profiles_mod
+from server import readings as readings_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
@@ -768,6 +769,20 @@ def get_profile(author: str, conn=Depends(get_db)):
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
     return data
+
+
+@app.get("/api/v1/readings")
+def get_readings(
+    poem_id: str = Query(..., min_length=1),
+    limit: int = Query(default=100, ge=1, le=200),
+    conn=Depends(get_db),
+):
+    """共读：按 poem_id 聚合所有公共树上围绕同一首诗的读者评论（匿名可用）。
+
+    读者对同一首词各写的评论原本分散在不同树上，这里按诗聚到一起，
+    形成「共读一首词」的视图；正文保持策展不变。
+    """
+    return readings_mod.poem_readings(conn, poem_id, limit=limit)
 
 
 @app.post("/api/v1/verses/associate")

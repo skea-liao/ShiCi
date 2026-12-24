@@ -1952,6 +1952,9 @@ async function renderProfile(author, myEpoch) {
   if (epoch !== myEpoch) return;
 
   const linkable = new Set(data.linkable_people || []);
+  const counts = data.reading_counts || {};
+  // 每张引诗卡的共读上下文（按 poem_id 索引），供点击共读按钮时取用。
+  const cardMap = new Map();
   // 正文里 [[人名]]：确有作者页的渲染为可点链接，点进出该作者的诗词索引。
   const renderProse = (text) => String(text || '').replace(/\[\[([^\]]+)\]\]/g, (_, name) =>
     linkable.has(name)
@@ -1972,14 +1975,35 @@ async function renderProfile(author, myEpoch) {
       }
     }
   }
-  const renderBlock = (b) => b.t === 'p'
-    ? `<p class="pf-p">${renderProse(b.v)}</p>`
-    : `<div class="pf-quote">
+  const renderBlock = (b) => {
+    if (b.t === 'p') return `<p class="pf-p">${renderProse(b.v)}</p>`;
+    const pid = b.poem_id || '';
+    const first = (b.lines || [])[0] || {};
+    const rc = counts[pid] || { total: 0, participants: 0 };
+    if (pid) {
+      cardMap.set(pid, {
+        source: b.source || '',
+        author: data.author || '',
+        verse: {
+          verse_id: first.verse_id || '',
+          content: first.focus || first.text || '',
+          author: data.author || '',
+          title: String(b.source || '').replace(/^《|》$/g, ''),
+          dynasty: data.dynasty || '',
+        },
+      });
+    }
+    const readLabel = rc.total
+      ? `共读 · ${rc.participants} 人 ${rc.total} 条`
+      : '共读 · 写下第一句';
+    return `<div class="pf-quote">
         <div class="pf-lines">${(b.lines || []).map((ln) => `
           <div class="pf-line poem-look" data-verse-id="${esc(ln.verse_id)}" data-verse-q="${esc(ln.text)}" data-focus="${esc(ln.focus)}" title="点开看全诗">${disp(ln.text)}</div>`).join('')}</div>
         <div class="pf-src">${disp(b.source || '')}</div>
         <div class="pf-note">${renderProse(b.note || '')}</div>
+        ${pid ? `<button class="pf-readings-btn" data-pf-readings="${esc(pid)}" title="看大家在这首上写的，也接一句">${esc(readLabel)} <span aria-hidden="true">›</span></button>` : ''}
       </div>`;
+  };
 
   viewEl.innerHTML = `<section class="page pf-page">
     <div class="pf-back-row"><button class="pf-back" data-back>‹ 返回诗库</button></div>
@@ -2010,7 +2034,53 @@ async function renderProfile(author, myEpoch) {
   viewEl.onclick = (event) => {
     const person = event.target.closest('[data-profile-person]');
     if (person) navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`);
+    const readBtn = event.target.closest('[data-pf-readings]');
+    if (readBtn) {
+      const pid = readBtn.dataset.pfReadings;
+      const ctx = cardMap.get(pid);
+      if (ctx) openReadingsSheet({ poemId: pid, ...ctx, onDone: () => renderProfile(author, myEpoch) });
+    }
   };
+}
+
+// 共读弹层：按 poem_id 聚合所有公共树上对同一首词/诗的读者解读，读者可直接看、直接接一句。
+// 正文保持策展不动，评论走现有写作内核（因诗写，自动以该词为根建公共树，落进共读池）。
+async function openReadingsSheet({ poemId, source, author, verse, onDone } = {}) {
+  const { el, close } = openSheet(`<div class="sheet-head"><b>共读 · ${disp(source || '这首诗词')}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="rd-body">${loading('读取共读…')}</div>
+    <button class="btn rd-write" data-rd-write>我也写一句</button>`);
+  const body = $('.rd-body', el);
+  const writeBtn = $('[data-rd-write]', el);
+
+  async function load() {
+    try {
+      const data = await api(`/readings?poem_id=${encodeURIComponent(poemId)}`, { token: '' });
+      const items = data.items || [];
+      body.innerHTML = `<div class="rd-meta">${data.participants || 0} 人共读 · ${data.total || 0} 条解读</div>`
+        + (items.length
+          ? items.map((it) => `<article class="rd-item">
+              <div class="rd-head"><b>${disp(it.author && it.author.nickname)}</b><span>${disp((it.created_at || '').slice(0, 10))}</span></div>
+              <div class="rd-text">${disp(it.content)}</div>
+              ${it.anchor && it.anchor.content
+                ? `<div class="rd-anchor poem-look" data-verse-id="${esc(it.anchor.verse_id)}" data-focus="${esc(it.anchor.content)}" title="点开看全诗">${disp(it.anchor.content)}</div>`
+                : ''}
+              <button class="rd-tree" data-rd-tree="${esc(it.tree_id)}">看整棵树 ›</button>
+            </article>`).join('')
+          : `<div class="empty">还没有人共读${disp(source || '这首')}，来写下第一句吧</div>`);
+    } catch (error) {
+      body.innerHTML = errorView(error.message);
+    }
+  }
+
+  writeBtn.onclick = () => {
+    close();
+    openWriteSheet({ mode: 'verse', verse, onDone: () => { if (onDone) onDone(); } });
+  };
+  body.onclick = (event) => {
+    const t = event.target.closest('[data-rd-tree]');
+    if (t) { close(); navigate(`/tree/${encodeURIComponent(t.dataset.rdTree)}`); }
+  };
+  await load();
 }
 
 function openSubscriptionSheet(onDone) {
