@@ -197,6 +197,29 @@ def test_quote_text_must_match_poem(tmp_path):
         conn.close()
 
 
+def test_age_marks_match_year():
+    """正文里「（年份），XX岁的[[苏轼]]」须与虚岁口径一致（虚岁=年份-1035，即景祐三年生、1101 年卒年六十六）。"""
+    digits = {"十": 10, "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+
+    def cn_num(s):
+        if s == "十":
+            return 10
+        if "十" in s:
+            a, b = s.split("十")
+            return (digits[a] if a else 1) * 10 + (digits[b] if b else 0)
+        return digits[s]
+
+    prose = "".join(profile_prose(PROFILES[0]))
+    marks = re.findall(r"（(\d{4})），([一二三四五六七八九十]+)岁的\[\[苏轼\]\]", prose)
+    assert len(marks) >= 3  # 关键转折处标岁数，但不铺满全文
+    for year, age in marks:
+        assert int(year) - 1035 == cn_num(age), f"{year} 与 {age} 岁不符"
+    # 元丰八年(1085)还朝在承接句里标五十岁，同样按虚岁
+    assert "五十岁的[[苏轼]]" in prose
+    # 原有两处年龄锚点保留，口径一致：熙宁八年(1075)时年四十、建中靖国元年(1101)年六十六
+    assert "时年四十" in prose and "年六十六" in prose
+
+
 def test_web_profile_rendering_contract(client):
     """前端：订阅后置顶入口、阅读页路由、引诗可点、人名可点、顺着读与诗单联动。"""
     app = client.get("/app/app.js").text
