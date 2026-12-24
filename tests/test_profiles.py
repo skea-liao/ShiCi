@@ -141,6 +141,14 @@ def test_every_name_and_quote_is_linked():
         assert text.count("[[苏辙]]") >= 5
         assert "[[程颢]]" in text and "[[张载]]" in text
         assert "[[v:922005c96fee4952|《江城子·乙卯正月二十日夜记梦》]]" in text
+        assert "[[v:wen_1c1381e518c981b6|《刑赏忠厚之至论》]]" in text
+        celun = conn.execute(
+            "SELECT title, author, kind FROM verse WHERE id = ?",
+            ("wen_1c1381e518c981b6",),
+        ).fetchone()
+        assert (celun["title"], celun["author"], celun["kind"]) == (
+            "刑赏忠厚之至论", "苏轼", "wen"
+        )
     finally:
         conn.close()
 

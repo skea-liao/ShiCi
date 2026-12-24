@@ -11,7 +11,7 @@ from scripts.classics_data import CLASSICS, classic_paragraphs
 from scripts.import_poetry import normalize, stable_id
 
 
-TARGET_TITLES = {"前赤壁赋", "岳阳楼记"}
+TARGET_TITLES = {"前赤壁赋", "岳阳楼记", "刑赏忠厚之至论"}
 
 
 @pytest.fixture()
@@ -89,3 +89,18 @@ def test_search_classic_title(client, classics_db):
     assert any(
         it.get("title") == "前赤壁赋" and it.get("author") == "苏轼" for it in items
     )
+
+
+def test_detect_celun_famous_lines(client, classics_db):
+    """《刑赏忠厚之至论》名句可识别并溯源到正确篇目、体裁为「论」。"""
+    text = "赏疑从与，所以广恩也；罚疑从去，所以慎刑也。罪疑惟轻，功疑惟重。"
+    resp = client.post("/api/v1/verses/detect", json={"text": text})
+    assert resp.status_code == 200
+    by_text = {it["text"]: it for it in resp.json()["items"]}
+    assert by_text["赏疑从与"]["title"] == "刑赏忠厚之至论"
+    assert by_text["赏疑从与"]["author"] == "苏轼"
+    assert by_text["罪疑惟轻"]["title"] == "刑赏忠厚之至论"
+    detail = client.get(f"/api/v1/verses/{by_text['赏疑从与']['verse_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["genre"] == "论"
+    assert detail.json()["kind"] == "wen"
