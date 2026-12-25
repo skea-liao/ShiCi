@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.92.1';
-import { normalizeText } from './variants.js?v=0.92.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.92.1';
+import { T2S } from './t2s.js?v=0.92.2';
+import { normalizeText } from './variants.js?v=0.92.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.92.2';
 
 const API = '/api/v1';
 
@@ -1862,7 +1862,7 @@ async function renderLibrary(q, myEpoch, scope) {
               : s.value;
             return `<span class="sub-chip" data-sub-chip="${esc(s.kind)}|${esc(s.value)}">${esc(label)}<button data-sub-remove="${esc(s.kind)}|${esc(s.value)}" aria-label="取消订阅">×</button></span>`;
           }).join('')
-        : `<span class="sub-empty">还没有订阅，点右侧「＋ 订阅」挑喜欢的诗词</span>`;
+        : `<span class="sub-empty">还没有订阅，点左侧「＋ 订阅」挑喜欢的诗词</span>`;
     } catch {
       if (box.isConnected) box.innerHTML = `<span class="sub-empty">订阅读取失败</span>`;
     }
@@ -2426,7 +2426,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.92.1`),
+      fetch(`./chronicle_sushi.html?v=0.92.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2473,7 +2473,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.92.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.92.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

@@ -465,32 +465,39 @@ def _anchored_verses(
     used = seen_poems if seen_poems is not None else set()
     for tag in tags:
         for anchor in IMAGERY_ANCHORS.get(tag, []):
-            esc = like_escape(anchor)
-            rows = index._rows(
-                "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 6
-            )
-            # 每个锚点只取一句（优先句子较完整者），让不同锚点各贡献一句名篇
-            for row in sorted(rows, key=lambda r: -len(r["normalized_simple"] or ""))[:1]:
-                pid = row["poem_id"]
-                if pid in used:
-                    continue
-                used.add(pid)
-                out.append({
-                    "verse_id": row["id"],
-                    "poem_id": row["poem_id"],
-                    "dynasty": row["dynasty"],
-                    "author": row["author"],
-                    "title": clean_title(row["title"]),
-                    "line_no": row["line_no"],
-                    "content": row["content"],
-                    "content_simple": row["content_simple"],
-                    "fame": row["fame"] or 0.0,
-                    "score": 950,
-                    "match": "imagery",
-                    "reason": tag,
-                })
-                if len(out) >= limit:
-                    return out
+            # 锚点命中名篇首句种子时取种子作者原篇（如「秦时明月汉时关」→
+            # 王昌龄《出塞》），不被同句的冷门仿作（《雜曲歌辭 蓋羅縫》）占位；
+            # 未命中再退回归一前缀匹配，按名篇优先/规整度挑最干净的一句。
+            row = index.famous_seed_row(anchor)
+            if row is None:
+                esc = like_escape(anchor)
+                rows = index._rows(
+                    "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 30
+                )
+                if rows:
+                    row = sorted(rows, key=index._fame_key)[0]
+            if row is None:
+                continue
+            pid = row["poem_id"]
+            if pid in used:
+                continue
+            used.add(pid)
+            out.append({
+                "verse_id": row["id"],
+                "poem_id": row["poem_id"],
+                "dynasty": row["dynasty"],
+                "author": row["author"],
+                "title": clean_title(row["title"]),
+                "line_no": row["line_no"],
+                "content": row["content"],
+                "content_simple": row["content_simple"],
+                "fame": row["fame"] or 0.0,
+                "score": 950,
+                "match": "imagery",
+                "reason": tag,
+            })
+            if len(out) >= limit:
+                return out
     return out
 
 

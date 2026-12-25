@@ -278,7 +278,8 @@ def test_health_counts_disk_cache_invalidated_on_size_change(db_file, monkeypatc
 
 def _insert_poem(conn, pid, author, title, lines):
     import json
-    import re
+
+    from scripts.poetry_search import fold_key
 
     conn.execute(
         "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, "
@@ -286,7 +287,7 @@ def _insert_poem(conn, pid, author, title, lines):
         (pid, author, title, json.dumps(lines, ensure_ascii=False), author, title),
     )
     for n, line in enumerate(lines):
-        norm = re.sub(r"[，。！？、；：\s]", "", line)
+        norm = fold_key(line)
         conn.execute(
             "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, "
             "content, normalized, char_len, content_simple, normalized_simple) "
@@ -322,3 +323,69 @@ def test_single_char_famous_poem_not_buried_by_title_hits(db_file):
         assert hits[0]["content"].find("把酒问青天") >= 0
     finally:
         index.close()
+
+
+def test_famous_seed_prefers_author_original_complete_couplet(db_file):
+    """v0.92.2：「秦时明月汉时关」取王昌龄《出塞》整句，不被冷门仿作与半句占位。"""
+    from scripts.poetry_search import VerseIndex
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        _insert_poem(
+            conn, "p_gaishan", "不詳", "雜曲歌辭 蓋羅縫 一",
+            ["秦時明月漢時關，萬里征人尚未還。"],
+        )
+        _insert_poem(
+            conn, "p_chusai_full", "王昌齡", "出塞二首 一",
+            ["秦時明月漢時關，萬里長征人未還。"],
+        )
+        _insert_poem(
+            conn, "p_chusai_half", "王昌龄", "出塞二首 其一",
+            ["秦时明月汉时关，", "万里长征人未还。"],
+        )
+    finally:
+        conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        row = index.famous_seed_row("秦时明月汉时关")
+        assert row is not None
+        assert row["poem_id"] == "p_chusai_full"
+        assert row["author"] in ("王昌齡", "王昌龄")
+        assert "長征人未還" in row["content"] or "长征人未还" in row["content"]
+    finally:
+        index.close()
+
+
+def test_anchored_imagery_moon_uses_wang_changling_chusai(db_file):
+    """v0.92.2：未订阅冷启动「月」意象里，秦时明月汉时关是王昌龄《出塞》。"""
+    from server.discover import _anchored_verses
+    from scripts.poetry_search import VerseIndex, fold_key
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        _insert_poem(
+            conn, "p_gaishan", "不詳", "雜曲歌辭 蓋羅縫 一",
+            ["秦時明月漢時關，萬里征人尚未還。"],
+        )
+        _insert_poem(
+            conn, "p_chusai_full", "王昌齡", "出塞二首 一",
+            ["秦時明月漢時關，萬里長征人未還。"],
+        )
+        _insert_poem(
+            conn, "p_chusai_half", "王昌龄", "出塞二首 其一",
+            ["秦时明月汉时关，", "万里长征人未还。"],
+        )
+    finally:
+        conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        rows = _anchored_verses(index, ["月"], 10)
+    finally:
+        index.close()
+    hit = [r for r in rows if "秦时明月汉时关" in fold_key(r["content"] or "")]
+    assert hit, "「月」锚点应包含秦时明月汉时关"
+    assert hit[0]["poem_id"] == "p_chusai_full"
+    assert hit[0]["author"] in ("王昌齡", "王昌龄")
+    assert hit[0]["title"].startswith("出塞")

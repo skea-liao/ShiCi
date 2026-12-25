@@ -588,11 +588,19 @@ class VerseIndex:
                 "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 300",
                 (f"{like_escape(seed)}%",),
             ).fetchall()
-            for row in rows:
-                if self._famous_rank(row["normalized_simple"] or "", row["author"] or "") == rank:
-                    found = row
-                    break
-            if found is not None:
+            matched = [
+                row for row in rows
+                if self._famous_rank(row["normalized_simple"] or "", row["author"] or "") == rank
+            ]
+            if matched:
+                # 同一原篇常有「半句拆行」与「整联」两种刻本（如《出塞二首 其一》
+                # 简体刻本只存「秦时明月汉时关，」，繁体刻本为整联）：优先完整句，
+                # 其次标题更短更干净（避开「橫吹曲辭 …」这类乐府分类前缀）。
+                matched.sort(key=lambda r: (
+                    -len(fold_key(r["normalized_simple"] or "")),
+                    len(clean_title(r["title"] or "")),
+                ))
+                found = matched[0]
                 break
         if len(VerseIndex._ANCHOR_ROW_CACHE) >= 128:
             VerseIndex._ANCHOR_ROW_CACHE.clear()
