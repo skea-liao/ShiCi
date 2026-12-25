@@ -882,9 +882,15 @@ class VerseIndex:
         if len(q) >= 1:
             for seed in self._FAMOUS_FIRSTLINES:
                 if q in seed:
-                    add(self._rows(
-                        "normalized_simple LIKE ? ESCAPE '\\'",
-                        (f"{like_escape(seed)}%",), 3), "prefix")
+                    # 种子原篇有大量同句仿作，直接取前 3 条常被摹作占满
+                    # （「对酒当歌」→ 张克家《新雁过妆楼》）；按种子作者取原篇。
+                    row = self.famous_seed_row(seed)
+                    if row is not None:
+                        add([row], "prefix")
+                    else:
+                        add(self._rows(
+                            "normalized_simple LIKE ? ESCAPE '\\'",
+                            (f"{like_escape(seed)}%",), 3), "prefix")
 
         # 3. 诗名/作者（与诗句结果并存）。按匹配精度加权：
         #    完整标题/作者 > 标题前缀 > 子串，确保搜「山坡羊 潼关怀古」
