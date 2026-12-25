@@ -818,6 +818,34 @@ class VerseIndex:
                 ).fetchall()
                 add(sorted(author_firsts, key=self._fame_key)[:limit * 3], "poem", 960)
 
+        def _dedupe_results(rows: list[dict]) -> list[dict]:
+            """合并同一首诗的多个刻本/分段版本，避免检索结果成对重复。
+
+            库内同一作品常并存 UUID 整句版与短 id 半句版两条 poem 记录，首句
+            互为前缀（「国破山河在，城春草木深。」/「国破山河在，」）。作者页
+            已由 _dedupe_first_rows 合并；检索此前仅按 verse_id 去重，搜作者名
+            时同一句会以两个 poem_id 连着出现两次。这里按「同作者 + 首句互为
+            前缀」折叠，保留排名最靠前（最完整、最干净）的一条。
+            """
+            kept: list[dict] = []
+            buckets: dict[tuple[str, str], list[str]] = {}
+            first_cache: dict[str, str] = {}
+            for r in rows:
+                pid = r["poem_id"]
+                nf = first_cache.get(pid)
+                if nf is None:
+                    first = r if r["line_no"] == 0 else self._first_verse(pid)
+                    nf = fold_key((first or r)["normalized_simple"] or "")
+                    first_cache[pid] = nf
+                author = self.author_variants(r["author"] or "")[0]
+                bk = (author, nf[:2] or "_")
+                group = buckets.setdefault(bk, [])
+                if any(nf.startswith(cn) or cn.startswith(nf) for cn in group):
+                    continue
+                group.append(nf)
+                kept.append(r)
+            return kept
+
         def _rank(r: dict) -> tuple:
             # 名篇优先 → 匹配精度 → 规整度（剔除残句/校记噪文）。
             # 库内 fame 全 0，旧排序的 -fame 完全失效，等同按入库顺序。
@@ -840,7 +868,7 @@ class VerseIndex:
             for r in scored.values()
         )
         if has_strong:
-            results = sorted(scored.values(), key=_rank)
+            results = _dedupe_results(sorted(scored.values(), key=_rank))
             return results[:limit]
 
         # 5. 包含：无 FTS5 索引且无任何结果时才做（全表扫描，约 1s/次）。
@@ -865,7 +893,7 @@ class VerseIndex:
                     if len(scored) >= limit * 2:
                         break
 
-        results = sorted(scored.values(), key=_rank)
+        results = _dedupe_results(sorted(scored.values(), key=_rank))
         return results[:limit]
 
     def _add_variant_fts(self, scored: dict[str, dict], q: str, limit: int,

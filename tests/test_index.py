@@ -127,6 +127,18 @@ def test_dedupe_first_rows_by_prefix():
     assert "大江东去" in kept["full"]["content"]  # 保留首句更完整的版本
 
 
+def test_search_dedupes_whole_and_half_line_versions(client, db_file):
+    """检索结果合并整句版/半句版：同一首诗不同 poem_id 只出现一次。"""
+    _add_verse(db_file, "v_half", "p_jingyesi_half", "唐", "李白", "静夜思", 0, "床前明月光，")
+    resp = client.get("/api/v1/verses/search?q=李白&limit=10")
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    jingyesi = [it for it in items if it["title"] == "静夜思"]
+    assert len(jingyesi) == 1
+    assert jingyesi[0]["poem_id"] == "p_test_jingyesi"   # 保留首句更完整的版本
+    assert len({it["poem_id"] for it in items}) == len(items)
+
+
 def test_fold_key_traditional_simplified_same():
     """繁简归一指纹：繁体刻本版与简体整理版应归一为同一键。"""
     assert fold_key("單車欲問邊，屬國過居延。") == fold_key("单车欲问边，属国过居延。")
