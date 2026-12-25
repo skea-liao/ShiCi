@@ -906,3 +906,35 @@ def test_web_library_subscription_unified_v0660(client):
     # 未订阅诗单不显示「还差 X 首」（只有已订阅才谈还差）
     assert "${c.subscribed ? `<span>${c.remaining ? `还差 ${c.remaining} 首`" in app
     assert '<span class="chal-tag">已订阅</span>' in app
+
+
+def test_web_sushi_chronicle_embedded_v0790(client):
+    """v0.79.0 苏轼年谱长卷：原样排版静态片段独立路由接入，不与人物志/批注冲突。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    doc = client.get("/app/chronicle_sushi.html").text
+    cover = client.get("/app/chronicle_sushi_cover.jpg")
+    assert cover.status_code == 200 and cover.content[:2] == b"\xff\xd8"
+    # 独立路由与两处入口（苏轼人物志页、作者索引页）
+    assert "const CHRONICLE_SLUGS = { '苏轼': 'sushi' };" in app
+    assert "path.startsWith('/chronicle/')" in app
+    assert "await renderChronicle(" in app
+    assert 'href="#/chronicle/${esc(CHRONICLE_SLUGS[data.author])}"' in app
+    assert 'class="pf-entry-chronicle" data-open-chronicle href="#/chronicle/' in app
+    # 年谱页不挂人物志批注监听；返回与来源署名齐备
+    chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
+    assert "bindProfileSelection" not in chronicle
+    assert "./chronicle_sushi.html?v=0.79.0" in chronicle
+    assert "原载：若夫水与月" in chronicle
+    # 独立样式作用域，不改原有 pf-* 规则
+    assert ".chronicle-doc{" in styles
+    assert ".chronicle-entry{" in styles
+    # 正文原样保留：七卷、逐年细目、六处底色高亮、征引与本地封面
+    for s in ("1036", "1101", "卷一", "卷七", "征　引", "孔凡礼《苏轼年谱》",
+              "background-color:#FAF6F0", "./chronicle_sushi_cover.jpg"):
+        assert s in doc
+    assert doc.count("background-color:#FAF6F0") >= 6
+    # 公众号运营尾巴不进应用
+    assert "阅读原文" not in doc
+    assert "关于本号" not in doc
+    assert "在看" not in doc

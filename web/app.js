@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.78.1';
-import { normalizeText } from './variants.js?v=0.78.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.78.1';
+import { T2S } from './t2s.js?v=0.79.0';
+import { normalizeText } from './variants.js?v=0.79.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.79.0';
 
 const API = '/api/v1';
 
@@ -47,6 +47,9 @@ function adjustFontScale(delta) {
 
 // 尽早应用，避免首屏闪一下默认字号
 applyFontScale();
+
+// 单独收录的年谱长卷（原样排版静态片段），按作者映射到路由 slug
+const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
 
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
 function toSimple(text) {
@@ -711,7 +714,7 @@ function navigate(path) {
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
     ? 'home'
-    : path.startsWith('/library') || path.startsWith('/profile/') || path === '/new'
+    : path.startsWith('/library') || path.startsWith('/profile/') || path.startsWith('/chronicle/') || path === '/new'
       ? 'library'
       : path === '/discover' || path.startsWith('/theme/')
         ? 'discover'
@@ -756,6 +759,8 @@ async function route(options = {}) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
     } else if (path.startsWith('/profile/')) {
       await renderProfile(decodeURIComponent(path.slice('/profile/'.length)), myEpoch);
+    } else if (path.startsWith('/chronicle/')) {
+      await renderChronicle(decodeURIComponent(path.slice('/chronicle/'.length)), myEpoch);
     } else if (path.startsWith('/author/')) {
       await renderAuthorIndex(decodeURIComponent(path.slice('/author/'.length)), myEpoch);
     } else if (path.startsWith('/dynasty/')) {
@@ -1599,6 +1604,7 @@ async function renderAuthorIndex(author, myEpoch) {
       <div class="pf-entry-kicker">人物志 · 读${disp(prof.author)}</div>
       <div class="pf-entry-title">${disp(prof.title)}</div>
       <div class="pf-entry-sub">${disp(prof.subtitle)}</div>
+      ${CHRONICLE_SLUGS[prof.author] ? `<a class="pf-entry-chronicle" data-open-chronicle href="#/chronicle/${esc(CHRONICLE_SLUGS[prof.author])}">年谱长卷 · 1036—1101 →</a>` : ''}
       <div class="pf-entry-go">读这篇 →</div>
     </article>` : ''}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
@@ -1607,7 +1613,10 @@ async function renderAuthorIndex(author, myEpoch) {
   </section>`;
 
   const profEntry = $('[data-open-profile]', viewEl);
-  if (profEntry) profEntry.onclick = () => navigate(`/profile/${encodeURIComponent(profEntry.dataset.openProfile)}`);
+  if (profEntry) profEntry.onclick = (event) => {
+    if (event.target.closest('[data-open-chronicle]')) return;
+    navigate(`/profile/${encodeURIComponent(profEntry.dataset.openProfile)}`);
+  };
   const listEl = $('#author-list');
   const moreEl = $('#author-more');
   const moreBtn = $('[data-author-more]', viewEl);
@@ -2104,6 +2113,10 @@ async function renderProfile(author, myEpoch) {
     </section>`).join('')}
     <div class="pf-outro">${(data.outro || []).map((p, i) => `<p class="pf-p" data-pf-block="outro:${i}">${renderAnnotatedProse(p, `outro:${i}`, anchorsByBlock.get(`outro:${i}`))}</p>`).join('')}</div>
     <div class="pf-read">
+      ${CHRONICLE_SLUGS[data.author] ? `<a class="btn chronicle-entry" href="#/chronicle/${esc(CHRONICLE_SLUGS[data.author])}">
+        <span class="chronicle-entry-k">年谱长卷 · 1036—1101</span>
+        <span class="chronicle-entry-t">苏轼一生年谱 · 逐年细目与征引 →</span>
+      </a>` : ''}
       <button class="btn ghost pf-col-btn" data-profile-author="${esc(data.author)}">看${disp(data.author)}全部诗作</button>
       <button class="btn pf-col-btn" data-profile-collection="${esc('author:' + data.author)}">进入${disp(data.author)}诗单 · 接着打卡</button>
     </div>
@@ -2135,6 +2148,45 @@ async function renderProfile(author, myEpoch) {
 
   // 划选任意一句浮出「写想法」按钮；锚点取「段落 key + 段内显示偏移 + 选中原文」。
   bindProfileSelection(author, myEpoch);
+}
+
+// 苏轼一生年谱长卷：原样嵌入静态片段（保留原排版与六处底色转弯年份），
+// 独立路由、独立样式作用域，不挂人物志批注与诗句链接，避免与现有长文页冲突。
+async function renderChronicle(slug, myEpoch) {
+  if (pfSelState) pfSelState.hide();
+  if (slug !== 'sushi') {
+    viewEl.innerHTML = `<section class="page">${emptyState({
+      title: '页面不存在', text: '这份年谱暂时没有收录。',
+      cta: '回到苏轼生平', href: '#/profile/%E8%8B%8F%E8%BD%BC',
+    })}</section>`;
+    return;
+  }
+  viewEl.innerHTML = `<section class="page chronicle-page">
+    <div class="pf-back-row"><button class="pf-back" data-back>‹ 返回</button></div>
+    <header class="chronicle-head">
+      <h2>苏轼一生年谱长卷</h2>
+      <p>1036—1101 · 七卷逐年细目 · 原载「若夫水与月」</p>
+    </header>
+    <div id="chronicle-body">${loading('展开年谱长卷…')}</div>
+    <div class="pf-read">
+      <a class="btn ghost pf-col-btn" href="#/profile/%E8%8B%8F%E8%BD%BC">回到苏轼生平</a>
+      <a class="btn pf-col-btn" href="#/author/%E8%8B%8F%E8%BD%BC">看苏轼全部诗作</a>
+    </div>
+  </section>`;
+  try {
+    const res = await fetch(`./chronicle_sushi.html?v=0.79.0`);
+    if (!res.ok) throw new Error('年谱载入失败');
+    const html = await res.text();
+    if (epoch !== myEpoch) return;
+    const body = $('#chronicle-body');
+    if (!body || !body.isConnected) return;
+    body.innerHTML = `<div class="chronicle-doc">${html}</div>
+      <div class="chronicle-source">原载：若夫水与月《苏轼一生年谱长卷增补版（1036—1101）》</div>`;
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const body = $('#chronicle-body');
+    if (body) body.innerHTML = errorView(error.message);
+  }
 }
 
 // 划选批注：桌面端鼠标划选任意连续片段（2–80 字）浮出「写想法」按钮；
