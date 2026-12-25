@@ -435,8 +435,8 @@ def test_web_my_path_home(client):
     assert "renderJournal" not in app
     assert "const segment = session.token ? 'path' : 'discover'" in app
     assert "api('/me/overview?recent_limit=500&poems_limit=500')" in app
-    # 写一句引导
-    assert "此刻，你想说什么？" in app and "data-write-prompt" in app
+    # 写引导已从灵感页移除，写功能仍由底栏正中凸起承担
+    assert "此刻，你想说什么？" not in app and "data-write-prompt" not in app
     assert "openWriteSheet({ mode: 'free' })" in app
     # 两个核心数字，严格等于两块列表；接力/起树不再分列
     assert "function pathHero(" in app
@@ -462,7 +462,7 @@ def test_web_my_path_home(client):
     assert "data-clue-kind" in app and "data-idx-kind" in app
     # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
     assert ".mp-hero{" in styles and ".mp-sep{" in styles and ".mp-recent{" in styles
-    assert ".write-prompt{" in styles and ".mp-stat{" in styles and ".mp-expand{" in styles
+    assert ".pfeat{" in styles and ".mp-stat{" in styles and ".mp-expand{" in styles
     assert "color:var(--accent)" in styles
     assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles
 
@@ -627,8 +627,8 @@ def test_web_write_first_refactor(client):
     assert "function renderDiscoverPage(" in app
     assert "path === '/discover'" in app
 
-    # 首页引导条与数字入口样式
-    assert ".write-prompt{" in styles and ".mp-stat{" in styles
+    # 首页人物志展示框与数字入口样式
+    assert ".pfeat{" in styles and ".mp-stat{" in styles
 
 
 def test_web_page_architecture_v041(client):
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.80.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.81.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # 独立样式作用域，不改原有 pf-* 规则
     assert ".chronicle-doc{" in styles
@@ -941,34 +941,50 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     assert "在看" not in doc
 
 
-def test_web_library_two_columns_and_people_v0800(client):
-    """v0.80.0：诗库分「订阅 · 打卡」「人物志」两栏目；订阅与打卡同屏，人物志独立成页。"""
+def test_web_inspire_people_feature_v0810(client):
+    """v0.81.0：灵感页顶部常驻人物志展示框（苏轼长文原文节选 + 全部人物志跳转），保留心事/诗词数。"""
+    import re
+    from server.profiles_data import PROFILES, profile_prose
+
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    assert "function libSegbar(" in app
-    assert 'data-lib-seg="sub" role="tab">订阅 · 打卡<' in app
-    assert 'data-lib-seg="people" role="tab">人物志<' in app
-    # 订阅与打卡合一：不再有「我的订阅 / 打卡挑战」二级分段，也不再在订阅页塞人物卡
-    assert 'data-lib-seg="challenge"' not in app
-    assert 'id="profile-entry"' not in app
+    # 展示框挂在 renderHome 共同顶部：登录/未登录新用户都可见
+    home = app[app.index("async function renderHome(myEpoch, focus)"):app.index("async function renderHomeBody(")]
+    assert "peopleFeatureCard()" in home
+    assert "function peopleFeatureCard()" in app
+    assert 'class="pfeat"' in app and 'class="pfeat-badge">人物志<' in app
+    assert 'class="pfeat-all" href="#/people">全部人物志 ›' in app
+    assert "href=\"#/profile/${encodeURIComponent('苏轼')}\"" in app
+    # 展示文字直接摘苏轼长文「黄州」段原文，与 profiles_data.py 一致
+    prose = re.sub(r"\[\[(?:v:[^|\]]+\|)?([^\]]+)\]\]", r"\1", "\n".join(profile_prose(PROFILES[0])))
+    excerpt = app.split("const PEOPLE_FEATURE_EXCERPT = '")[1].split("';")[0]
+    assert excerpt in prose
+    # 心事与诗词数保留，写引导删除
+    assert "pathHero(written, poemsCount)" in app
+    assert "function pathHero(" in app and "<span>句心事</span>" in app and "<span>首诗词</span>" in app
+    assert "write-prompt" not in app and "此刻，你想说什么？" not in app
+    assert ".pfeat{" in styles and ".pfeat-all{" in styles and ".write-prompt{" not in styles
+
+
+def test_web_people_compact_rows_v0810(client):
+    """v0.81.0：诗库只做订阅打卡；人物志列表紧凑一行一人，按钮直达长文/年谱/诗作。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "libSegbar" not in app and "data-lib-seg" not in app
     assert 'id="lib-sub-bar" class="sub-bar"' in app
     assert 'id="feed-body"' in app and 'id="challenge-body" class="merge-block"' in app
     assert "await Promise.all([loadSubs(), loadFeed(), loadChallenges()])" in app
-    # 人物志独立路由与人物主页
     assert "path === '/people'" in app and "await renderPeople(" in app
     assert "path.startsWith('/people/')" in app and "await renderPerson(" in app
-    assert "async function renderPeople(" in app and "async function renderPerson(" in app
-    assert "const PEOPLE_EXTRA_MATERIALS = {};" in app
-    # 人物主页按人聚合素材：长文/年谱/全部诗作按需出现，诗单打卡常驻
-    person = app[app.index("async function renderPerson("):app.index("// 人物串诗长文阅读页")]
-    assert "if (prof) materials.push({" in person
-    assert "if (slug) materials.push({" in person
-    assert "kind: '全部诗作'" in person
-    assert "PEOPLE_EXTRA_MATERIALS[key]" in person
-    assert 'data-person-collection="${esc(\'author:\' + key)}"' in person
-    # 返回路径收敛到人物志；长文、年谱、作者页入口统一指向人物主页
-    assert 'data-back-to="#/people/${encodeURIComponent(data.author)}"' in app
-    assert 'data-back-to="#/people/%E8%8B%8F%E8%BD%BC"' in app
-    assert 'data-open-person="${esc(prof.author)}"' in app
-    assert "navigate(`/people/${encodeURIComponent(card.dataset.openPerson)}`)" in app
-    assert ".pm-card{" in styles and ".merge-block{" in styles
+    assert "const PEOPLE_ROSTER = [" in app
+    people = app[app.index("async function renderPeople("):app.index("// 人物主页：")]
+    assert 'class="prow"' in people
+    assert 'class="prow-btn primary" href="#/profile/${encodeURIComponent(key)}">长文<' in people
+    assert 'class="prow-btn" href="#/chronicle/${esc(slug)}">年谱<' in people
+    assert 'class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作<' in people
+    assert "data-open-person" not in people and "进入人物志" not in people
+    # 返回路径统一回人物志列表；底栏高亮跟随灵感页
+    assert 'data-back-to="#/people">‹ 返回人物志<' in app
+    tab = app[app.index("function setActiveTab("):app.index("function goBack(")]
+    assert "path === '/people' || path.startsWith('/people/')" in tab
+    assert ".prow{" in styles and ".prow-btn{" in styles and ".pm-card{" in styles

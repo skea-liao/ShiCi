@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.80.0';
-import { normalizeText } from './variants.js?v=0.80.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.80.0';
+import { T2S } from './t2s.js?v=0.81.0';
+import { normalizeText } from './variants.js?v=0.81.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.81.0';
 
 const API = '/api/v1';
 
@@ -54,6 +54,37 @@ const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
 // { kind, title, sub, cta, href }，renderPerson 会与长文、年谱、全部诗作一并展示。
 const PEOPLE_EXTRA_MATERIALS = {};
 
+// 灵感页常驻人物志展示：直接摘苏轼长文「黄州」段原文（与 server/profiles_data.py 一致）
+const PEOPLE_FEATURE_EXCERPT = '黄州团练副使是有职无事的闲官。苏轼把每月的钱分成三十份挂在屋梁上，每天用画叉挑一份下来用。元丰四年（1081），故人马正卿替他向郡里求得城东一块荒废的营地，他带着家人开荒种地，自号东坡居士；元丰五年（1082）二月筑雪堂。';
+
+// 人物志列表固定人序与代表句；长文/年谱按实际收录出按钮，诗作常驻。
+const PEOPLE_ROSTER = [
+  { author: '苏轼', dynasty: '北宋', verse: '一蓑烟雨任平生' },
+  { author: '李白', dynasty: '唐', verse: '举杯邀明月，对影成三人' },
+  { author: '杜甫', dynasty: '唐', verse: '会当凌绝顶，一览众山小' },
+  { author: '陶渊明', dynasty: '东晋', verse: '采菊东篱下，悠然见南山' },
+  { author: '辛弃疾', dynasty: '南宋', verse: '醉里挑灯看剑，梦回吹角连营' },
+  { author: '白居易', dynasty: '唐', verse: '同是天涯沦落人，相逢何必曾相识' },
+  { author: '王维', dynasty: '唐', verse: '行到水穷处，坐看云起时' },
+  { author: '李清照', dynasty: '宋', verse: '知否，知否？应是绿肥红瘦' },
+  { author: '陆游', dynasty: '南宋', verse: '王师北定中原日，家祭无忘告乃翁' },
+  { author: '屈原', dynasty: '战国', verse: '路漫漫其修远兮，吾将上下而求索' },
+  { author: '李商隐', dynasty: '唐', verse: '此情可待成追忆，只是当时已惘然' },
+  { author: '杜牧', dynasty: '唐', verse: '停车坐爱枫林晚，霜叶红于二月花' },
+];
+
+// 灵感页首屏人物志展示框：登录/未登录新用户一进来都能看见，读一段好文，一键看全部人物。
+function peopleFeatureCard() {
+  return `<section class="pfeat" aria-label="人物志">
+    <div class="pfeat-top"><span class="pfeat-badge">人物志</span><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
+    <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
+    <div class="pfeat-foot">
+      <a class="pfeat-read" href="#/profile/${encodeURIComponent('苏轼')}">读苏轼全篇 ›</a>
+      <a class="pfeat-all" href="#/people">全部人物志 ›</a>
+    </div>
+  </section>`;
+}
+
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
 function toSimple(text) {
   let out = '';
@@ -78,7 +109,6 @@ let headerTimer = 0;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
-let libSegment = 'sub'; // 'sub' | 'people'：诗库两栏目（订阅 · 打卡 / 人物志）
 
 /* ---------- 基础工具 ---------- */
 
@@ -716,8 +746,9 @@ function navigate(path) {
 
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
+    || path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
     ? 'home'
-    : path.startsWith('/library') || path.startsWith('/people') || path.startsWith('/profile/') || path.startsWith('/chronicle/') || path === '/new'
+    : path.startsWith('/library') || path === '/new'
       ? 'library'
       : path === '/discover' || path.startsWith('/theme/')
         ? 'discover'
@@ -810,7 +841,7 @@ async function renderHome(myEpoch, focus) {
   // v0.57.0 合一：取消「我的诗路 / 我的手账」两个割裂的分段，
   // 登录态一屏给出「我写了多少句」与「关联了多少首」两条清晰内容流。
   const segment = session.token ? 'path' : 'discover';
-  viewEl.innerHTML = `<section class="page"><div id="home-body"></div></section>`;
+  viewEl.innerHTML = `<section class="page">${peopleFeatureCard()}<div id="home-body"></div></section>`;
   await renderHomeBody(segment, myEpoch, focus);
 }
 
@@ -850,12 +881,6 @@ async function renderMyPath(myEpoch, focus) {
     libraryResults = isNew ? starters : poems;
 
     body.innerHTML = `<div class="mypath">
-      <button class="write-prompt" data-write-prompt>
-        <span class="wp-ico">✎</span>
-        <span class="wp-text"><b>此刻，你想说什么？</b><small>写下感想，诗句会自己浮现</small></span>
-        <span class="wp-go">写一句 ›</span>
-      </button>
-
       <div id="home-notif" data-home-notif hidden></div>
 
       ${(written || poemsCount) ? pathHero(written, poemsCount) : ''}
@@ -911,11 +936,6 @@ async function renderMyPath(myEpoch, focus) {
       // 消息提醒条 → 打开通知列表
       if (event.target.closest('[data-home-notif]')) {
         openNotificationSheet();
-        return;
-      }
-      // 顶部「写一句」引导 → 从零写
-      if (event.target.closest('[data-write-prompt]')) {
-        openWriteSheet({ mode: 'free' });
         return;
       }
       // 两个数字 → 展开并定位到对应内容流
@@ -1527,18 +1547,9 @@ const SUBSCRIPTION_BOOKS = [
 ];
 const SUBSCRIPTION_AUTHORS = ['苏轼', '曹操', '李白', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游', '屈原', '李商隐', '杜牧'];
 
-// 诗库两栏目：订阅 · 打卡 / 人物志
-function libSegbar(segment) {
-  return `<div class="segbar" role="tablist" aria-label="诗库栏目">
-    <button class="seg${segment === 'sub' ? ' on' : ''}" data-lib-seg="sub" role="tab">订阅 · 打卡</button>
-    <button class="seg${segment === 'people' ? ' on' : ''}" data-lib-seg="people" role="tab">人物志</button>
-  </div>`;
-}
-
-// 订阅与打卡合一：订阅标签、订阅精选诗句、打卡挑战诗单同屏呈现，不再二级切换。
-function feedLayout(segment = 'sub') {
+// 诗库只做「订阅 · 打卡」：订阅标签、订阅精选诗句、打卡挑战诗单同屏呈现，无二级分段。
+function feedLayout() {
   viewEl.innerHTML = `<section class="page">
-    ${libSegbar(segment)}
     <div id="lib-sub-bar" class="sub-bar">
       <div class="sub-chips" id="sub-chips"></div>
       <button class="chip-btn add" data-open-subs>＋ 订阅</button>
@@ -1548,9 +1559,9 @@ function feedLayout(segment = 'sub') {
   </section>`;
 }
 
+// 人物志独立列表页：无提示语，从上往下按人物一行排开，按钮直达资料。
 function peopleLayout() {
   viewEl.innerHTML = `<section class="page">
-    ${libSegbar('people')}
     <div id="people-body">${loading('整理人物志…')}</div>
   </section>`;
 }
@@ -1619,19 +1630,16 @@ async function renderAuthorIndex(author, myEpoch) {
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
-    ${prof ? `<article class="pf-entry author-profile-entry" data-open-person="${esc(prof.author)}">
+    ${prof ? `<a class="pf-entry author-profile-entry" href="#/profile/${encodeURIComponent(prof.author)}">
       <div class="pf-entry-kicker">人物志 · ${disp(prof.author)}</div>
       <div class="pf-entry-title">${disp(prof.title)}</div>
       <div class="pf-entry-sub">${disp(prof.subtitle)}</div>
-      <div class="pf-entry-go">长文 · 年谱 · 全部诗作 →</div>
-    </article>` : ''}
+      <div class="pf-entry-go">读这篇长文 →</div>
+    </a>` : ''}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
     <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
   </section>`;
-
-  const profEntry = $('[data-open-person]', viewEl);
-  if (profEntry) profEntry.onclick = () => navigate(`/people/${encodeURIComponent(profEntry.dataset.openPerson)}`);
   const listEl = $('#author-list');
   const moreEl = $('#author-more');
   const moreBtn = $('[data-author-more]', viewEl);
@@ -1716,7 +1724,6 @@ async function renderLibrary(q, myEpoch, scope) {
   // 否则诗库首屏 = 「订阅 · 打卡」栏目（订阅精选 + 打卡挑战同屏），顶栏一搜即切回检索。
   // 初态先记为 feed/mine，由 doSearch(q) 统一切到 search 并铺 searchLayout；
   // 若这里直接置 'search'，doSearch 会跳过布局，导致从首页/直链带 q 进入时整页不刷新。
-  libSegment = 'sub';
   let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';
   let cardItems = [];
 
@@ -1838,8 +1845,7 @@ async function renderLibrary(q, myEpoch, scope) {
         return;
       }
       mode = 'feed';
-      libSegment = 'sub';
-      feedLayout('sub');
+      feedLayout();
       await Promise.all([loadSubs(), loadFeed(), loadChallenges()]);
       return;
     }
@@ -1934,9 +1940,9 @@ async function renderLibrary(q, myEpoch, scope) {
   }
 }
 
-// 人物志栏目页：独立于订阅，列出已上架人物；素材多寡由人物主页决定。
+// 人物志列表页：无提示语、整行不可点，一行一人 + 代表句 + 直达按钮。
+// 长文/年谱按实际收录出现，诗作常驻；后续补了资料，按钮自动多出来。
 async function renderPeople(myEpoch) {
-  libSegment = 'people';
   peopleLayout();
   let profs = [], subs = [];
   try {
@@ -1960,19 +1966,27 @@ async function renderPeople(myEpoch) {
     ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
       .map((s) => s.value.slice(7)),
   ]);
-  body.innerHTML = profs.length
-    ? `<div class="page-head"><h2>人物志</h2><p class="page-sub">先读人，再读诗 · 长文、年谱与全部诗作</p></div>`
-      + profs.map((p) => `<article class="pf-entry people-card" data-open-person="${esc(p.author)}">
-        <div class="pf-entry-kicker">${disp(p.dynasty)} · ${disp(p.author)}${followed.has(p.author) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
-        <div class="pf-entry-title">${disp(p.title)}</div>
-        <div class="pf-entry-sub">${disp(p.subtitle)}</div>
-        <div class="pf-entry-go">进入人物志 →</div>
-      </article>`).join('')
-    : emptyState({ title: '人物志还在整理中', text: '先去订阅与打卡，读几首好诗。', cta: '去订阅 · 打卡', href: '#/library' });
-  viewEl.onclick = (event) => {
-    const card = event.target.closest('[data-open-person]');
-    if (card) navigate(`/people/${encodeURIComponent(card.dataset.openPerson)}`);
-  };
+  const hasProfile = new Set(profs.map((p) => p.author));
+  const extras = profs.filter((p) => !PEOPLE_ROSTER.some((r) => r.author === p.author))
+    .map((p) => ({ author: p.author, dynasty: p.dynasty, verse: '' }));
+  const roster = [...extras, ...PEOPLE_ROSTER];
+  viewEl.onclick = null;
+  body.innerHTML = roster.map((p) => {
+    const key = p.author;
+    const slug = CHRONICLE_SLUGS[key];
+    const btns = [
+      ...(hasProfile.has(key) ? [`<a class="prow-btn primary" href="#/profile/${encodeURIComponent(key)}">长文</a>`] : []),
+      ...(slug ? [`<a class="prow-btn" href="#/chronicle/${esc(slug)}">年谱</a>`] : []),
+      `<a class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作</a>`,
+    ];
+    return `<div class="prow">
+      <div class="prow-main">
+        <div class="prow-name"><b>${disp(key)}</b><em>${disp(p.dynasty)}</em>${followed.has(key) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
+        ${p.verse ? `<div class="prow-verse">${disp(p.verse)}</div>` : ''}
+      </div>
+      <div class="prow-btns">${btns.join('')}</div>
+    </div>`;
+  }).join('');
 }
 
 // 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）。
@@ -2183,7 +2197,7 @@ async function renderProfile(author, myEpoch) {
   };
 
   viewEl.innerHTML = `<section class="page pf-page">
-    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people/${encodeURIComponent(data.author)}">‹ 返回${disp(data.author)}</button></div>
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
     <header class="pf-head">
       <div class="pf-kicker">人物志 · 长文 · ${disp(data.dynasty)} · ${disp(data.author)}</div>
       <h2 class="pf-title">${disp(data.title)}</h2>
@@ -2245,7 +2259,7 @@ async function renderChronicle(slug, myEpoch) {
     return;
   }
   viewEl.innerHTML = `<section class="page chronicle-page">
-    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people/%E8%8B%8F%E8%BD%BC">‹ 返回苏轼</button></div>
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
     <header class="chronicle-head">
       <div class="pf-kicker">人物志 · 年谱</div>
       <h2>苏轼一生年谱长卷</h2>
@@ -2258,7 +2272,7 @@ async function renderChronicle(slug, myEpoch) {
     </div>
   </section>`;
   try {
-    const res = await fetch(`./chronicle_sushi.html?v=0.80.0`);
+    const res = await fetch(`./chronicle_sushi.html?v=0.81.0`);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
     if (epoch !== myEpoch) return;
@@ -4140,14 +4154,6 @@ document.addEventListener('click', (event) => {
 }, true);
 
 document.addEventListener('click', (event) => {
-  // 诗库两栏目切换（订阅 · 打卡 / 人物志）
-  const seg = event.target.closest('[data-lib-seg]');
-  if (seg) {
-    event.preventDefault();
-    libSegment = seg.dataset.libSeg;
-    navigate(libSegment === 'people' ? '/people' : '/library');
-    return;
-  }
   if (event.target.closest('[data-back]')) {
     event.preventDefault();
     const dest = event.target.closest('[data-back]').dataset.backTo;
