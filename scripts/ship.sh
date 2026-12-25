@@ -97,14 +97,15 @@ step "增量同步到云端"
 SHA="$(git rev-parse HEAD)"
 DEPLOYED="$(ssh shici 'cat /opt/shici/.deployed_sha 2>/dev/null || true')"
 if [ -n "$DEPLOYED" ] && git cat-file -e "$DEPLOYED^{commit}" 2>/dev/null; then
-  CHANGED="$(git diff --name-only -z --diff-filter=ACMR "$DEPLOYED" HEAD)"
-  if [ -n "$CHANGED" ]; then
-    printf '%s' "$CHANGED" | tar --null -T - -cf - | ssh shici 'tar -x -C /opt/shici'
+  COUNT="$(git diff --name-only --diff-filter=ACMR "$DEPLOYED" HEAD | wc -l)"
+  if [ "$COUNT" -gt 0 ]; then
+    git diff --name-only -z --diff-filter=ACMR "$DEPLOYED" HEAD \
+      | tar --null -T - -cf - | ssh shici 'tar -x -C /opt/shici'
   fi
   git diff --name-only --diff-filter=D "$DEPLOYED" HEAD | while IFS= read -r f; do
     [ -n "$f" ] && ssh shici "rm -f -- /opt/shici/$f"
   done
-  echo "增量文件: $(git diff --name-only --diff-filter=ACMR "$DEPLOYED" HEAD | wc -l)"
+  echo "增量文件: $COUNT"
 else
   git archive --format=tar HEAD | ssh shici 'tar -x -C /opt/shici'
   echo "全量同步"
