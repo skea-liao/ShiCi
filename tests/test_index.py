@@ -71,10 +71,28 @@ def test_dynasty_endpoint_structure(client):
 
 
 def test_famous_firstline_ranks_first():
-    """名篇首句命中种子表时排在最前（fame 全 0 的数据下靠种子提权）。"""
-    famous = {"title": "静夜思", "content": "床前明月光，疑是地上霜。", "poem_id": "f"}
-    obscure = {"title": "雨", "content": "风师挟帝令，", "poem_id": "o"}
+    """名篇首句命中公认榜单时排在最前（fame 全 0 的数据下靠榜单提权）。"""
+    famous = {"title": "静夜思", "content": "床前明月光，疑是地上霜。", "author": "李白", "poem_id": "f"}
+    obscure = {"title": "雨", "content": "风师挟帝令，", "author": "李白", "poem_id": "o"}
     assert VerseIndex._fame_key(famous) < VerseIndex._fame_key(obscure)
+
+
+def test_famous_rank_folds_traditional_and_checks_author():
+    """繁体首句按繁转简归一后能命中，且集句借用他家首句不提权。"""
+    assert VerseIndex._famous_rank("國破山河在，城春草木深。", "杜甫") < VerseIndex._FAMOUS_RANK_MISS
+    assert VerseIndex._famous_rank("國破山河在，城春草木深。", "某宋人") == VerseIndex._FAMOUS_RANK_MISS
+    assert VerseIndex._famous_rank("明月几时有，把酒问青天。", "苏轼") < VerseIndex._famous_rank(
+        "莫听穿林打叶声。", "苏轼"
+    )
+
+
+def test_famous_leaderboard_covers_major_poets():
+    """公认名篇榜单覆盖主要大家，且组内按知名度顺序。"""
+    board = VerseIndex._FAMOUS_BY_AUTHOR
+    for author in ("杜甫", "李白", "苏轼", "王维", "白居易", "李清照", "辛弃疾", "陆游"):
+        assert board[author]
+    assert VerseIndex._famous_rank("国破山河在", "杜甫") < VerseIndex._famous_rank("丞相祠堂何处寻", "杜甫")
+    assert VerseIndex._famous_rank("明月几时有", "苏轼") < VerseIndex._famous_rank("横看成岭侧成峰", "苏轼")
 
 
 def test_fragment_title_deprioritized():
