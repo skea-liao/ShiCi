@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.88.9" in chronicle
+    assert "./chronicle_sushi.html?v=0.89.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1050,7 +1050,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.88.9" in app
+    assert "./novel_xinqiji/index.html?v=0.89.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1109,7 +1109,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.88.9" in app
+    assert "./novel_xinqiji/index.html?v=0.89.0" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1179,9 +1179,10 @@ def test_web_home_search_first_and_muted_others_v0885(client):
     assert "color:var(--ink-2)" in bell and "background:#f1eee9" in bell
     assert "color:var(--ink-2)" in chip
     assert "background:var(--ink-2);color:#fff" in styles
-    # 首页心事/诗词数与展示框链接同步转墨色，朱砂留给「查诗词」
+    # 首页心事/诗词数转墨色，「既读诗，也读人」在 v0.89.0 提为朱砂实心主按钮
     assert "color:var(--ink);font-weight:600" in styles.split(".mp-stat b{")[1].split("}")[0]
-    assert ".pfeat-read{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}" in styles
+    read = styles.split(".pfeat-read{")[1].split("}")[0]
+    assert "color:#fff;background:var(--accent)" in read and "font-weight:700" in read
     assert ".mypath .sec-title em{color:var(--ink-2)}" in styles
 
 
@@ -1203,7 +1204,7 @@ def test_web_home_title_and_tools_consolidated_v0887(client):
     assert "function syncHeader()" in app and "userChip" not in app
     # 3. 「读苏轼全篇 ›」按钮去掉，换成「既读诗，也读人」
     assert "读苏轼全篇" not in app
-    assert '<span class="pfeat-read">既读诗，也读人</span>' in app
+    assert '<a class="pfeat-read" href="#/profile/${encodeURIComponent(\'苏轼\')}">既读诗，也读人</a>' in app
     # 4. 「我写过的」移到心事数/诗词数上方
     home = app[app.index("async function renderMyPath("):app.index("function pathHero(")]
     assert home.index("<span>我写过的</span>") < home.index("pathHero(written, poemsCount)")
