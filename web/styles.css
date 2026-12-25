@@ -1417,7 +1417,7 @@ html[data-theme="dark"] .mp-hero{background:linear-gradient(135deg,#241f19,var(-
 html[data-theme="dark"] .root-card{background:linear-gradient(135deg,#221d18,#2b211a)}
 html[data-theme="dark"] .pfeat{background-image:linear-gradient(150deg,rgba(236,228,216,.05),transparent 58%)}
 html[data-theme="dark"] .tabbar{background:rgba(22,19,15,.96)}
-html[data-theme="dark"] .notif-bell{background:#262019}
+html[data-theme="dark"] .notif-bell{background:#2d251e;border-color:#453a2f}
 html[data-theme="dark"] .discover-invite{
   background:linear-gradient(135deg,#221d18,#2c211a);border-color:#4d382d;
 }

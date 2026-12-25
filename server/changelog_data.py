@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.92.1",
+        "date": "2026-12-26",
+        "title": '我的页细节打磨',
+        "changes": [
+            '夜间模式下消息铃铛底色提亮并加描边，与卡片区分更清晰',
+        ],
+    },
+    {
         "version": "0.92.0",
         "date": "2026-12-26",
         "title": '我的页更简洁，评论隐私可设仅自己可见',
