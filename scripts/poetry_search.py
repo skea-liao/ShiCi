@@ -617,12 +617,20 @@ class VerseIndex:
             by_pid: dict[str, sqlite3.Row] = {}
             for row in rows:
                 by_pid.setdefault(row["poem_id"], row)
+            author_used: dict[str, int] = {}
             for _seed, rank, pid in seeds:
                 hit = by_pid.get(pid)
-                if hit is not None:
-                    out.append((dict(hit), rank))
-                    if len(out) >= max_rows:
-                        break
+                if hit is None:
+                    continue
+                # 同一诗人最多取 2 条，避免某位名家的多个名篇把首屏占满，
+                # 让搜「酒」时苏轼、李白、杜甫、王翰等名家都能出现。
+                ak = fold_key(hit["author"] or "")
+                if author_used.get(ak, 0) >= 2:
+                    continue
+                author_used[ak] = author_used.get(ak, 0) + 1
+                out.append((dict(hit), rank))
+                if len(out) >= max_rows:
+                    break
         if len(VerseIndex._FAMOUS_CONTAINS_CACHE) >= 64:
             VerseIndex._FAMOUS_CONTAINS_CACHE.clear()
         VerseIndex._FAMOUS_CONTAINS_CACHE[key] = out
