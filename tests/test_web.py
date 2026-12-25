@@ -156,7 +156,7 @@ def test_web_reply_sheet_is_minimal(client):
 def test_web_header_only_title_and_compact_comments(client):
     """顶栏只显示标题（无副标语）；接力评论样式收紧。"""
     html = client.get("/app/").text
-    assert "<h1>查诗词，写评论。</h1>" in html
+    assert "<h1>查诗词 · 写评论</h1>" in html
     assert "顺着一句诗，长出一片林</span>" not in html  # 副标语已移除
     styles = client.get("/app/styles.css").text
     assert ".cmt-head" in styles
@@ -169,9 +169,9 @@ def test_web_redundant_hints_removed(client):
     app = client.get("/app/app.js").text
     html = client.get("/app/").text
     styles = client.get("/app/styles.css").text
-    # 顶栏只留账号图标，不再把昵称写进文字节点
-    assert 'id="user-chip"' in html and "登录</a>" not in html
-    assert "userChip.setAttribute('title', label)" in app
+    # 顶栏只留标题与搜索，右上角账号/铃铛/简繁已收进「我的」页
+    assert 'id="user-chip"' not in html and "登录</a>" not in html
+    assert "meToolsRow()" in app
     # 公开/私密集中管理入口 + 浮层
     assert "vis-manage-entry" in app
     assert "openVisibilitySheet" in app
@@ -663,10 +663,10 @@ def test_web_notifications_and_visibility_v042(client):
     styles = client.get("/app/styles.css").text
     html = client.get("/app/index.html").text
 
-    # 顶铃铛 + 红点
-    assert "id=\"notif-bell\"" in html and "id=\"notif-dot\"" in html
+    # 铃铛 + 红点（收拢至「我的」页）
+    assert 'id="notif-bell"' not in html
     assert "function refreshNotifBadge(" in app
-    assert "bindNotificationBell()" in app
+    assert "function meToolsRow()" in app and 'id="notif-bell"' in app and 'id="notif-dot"' in app
     assert ".notif-bell{" in styles and ".notif-dot{" in styles
 
     # 通知列表：两类文案、点条目跳树定位 + 标记已读
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.88.6" in chronicle
+    assert "./chronicle_sushi.html?v=0.88.7" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -956,6 +956,7 @@ def test_web_inspire_people_feature_v0810(client):
     assert "peopleFeatureCard()" in home
     assert "function peopleFeatureCard()" in app
     assert 'class="pfeat"' in app and 'pfeat-badge' not in app
+    assert "既读诗，也读人" in app
     assert "<a class=\"pfeat-hit\" href=\"#/profile/${encodeURIComponent('苏轼')}\">" in app
     assert 'class="pfeat-all" href="#/people">全部人物志 ›' in app
     assert "href=\"#/profile/${encodeURIComponent('苏轼')}\"" in app
@@ -1049,7 +1050,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.88.6" in app
+    assert "./novel_xinqiji/index.html?v=0.88.7" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1108,7 +1109,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.88.6" in app
+    assert "./novel_xinqiji/index.html?v=0.88.7" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1162,7 +1163,7 @@ def test_web_home_search_first_and_muted_others_v0885(client):
     html = client.get("/app/").text
     styles = client.get("/app/styles.css").text
     app = client.get("/app/app.js").text
-    assert "<h1>查诗词，写评论。</h1>" in html
+    assert "<h1>查诗词 · 写评论</h1>" in html
     assert "<title>诗词互联</title>" in html  # PWA 应用名保持
     # 苏轼旁「人物志」三字取消，展示框整块仍可点
     assert "pfeat-badge" not in app and 'class="pfeat-who">苏轼 · 从眉山到儋州' in app
@@ -1172,13 +1173,37 @@ def test_web_home_search_first_and_muted_others_v0885(client):
     block = styles.split(".pfeat-all{")[1].split("}")[0]
     assert "color:var(--ink-2)" in block and "background:transparent" in block
     assert "var(--line)" in block and "var(--accent)" not in block
-    # 右上角消息铃铛与人物图标黑白灰
+    # 移到「我的」页后的铃铛与简繁芯片保持黑白灰
     bell = styles.split(".notif-bell{")[1].split("}")[0]
-    user = styles.split(".user-chip{")[1].split("}")[0]
+    chip = styles.split(".script-chip{")[1].split("}")[0]
     assert "color:var(--ink-2)" in bell and "background:#f1eee9" in bell
-    assert "color:var(--ink-2)" in user and "background:#f1eee9" in user
+    assert "color:var(--ink-2)" in chip
     assert "background:var(--ink-2);color:#fff" in styles
     # 首页心事/诗词数与展示框链接同步转墨色，朱砂留给「查诗词」
     assert "color:var(--ink);font-weight:600" in styles.split(".mp-stat b{")[1].split("}")[0]
     assert ".pfeat-read{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}" in styles
     assert ".mypath .sec-title em{color:var(--ink-2)}" in styles
+
+
+def test_web_home_title_and_tools_consolidated_v0887(client):
+    """v0.88.7：顶栏改「查诗词 · 写评论」，右上角控件收进「我的」，展示框与首页文案重排。"""
+    html = client.get("/app/").text
+    styles = client.get("/app/styles.css").text
+    app = client.get("/app/app.js").text
+    # 1. 标题无句号、中间圆点
+    assert "<h1>查诗词 · 写评论</h1>" in html
+    assert "查诗词，写评论。" not in html
+    # 2. 顶栏不显示铃铛、简繁、头像；三者进入「我的」页
+    assert "header-actions" not in html and 'id="notif-bell"' not in html
+    assert 'id="script-chip"' not in html and 'id="user-chip"' not in html
+    assert "function meToolsRow()" in app and app.count("${meToolsRow()}") >= 2
+    assert ".me-tools-row{" in styles and ".me-tool-item{" in styles
+    assert "event.target.closest('#script-chip')" in app
+    assert "event.target.closest('#notif-bell')" in app
+    # 3. 「读苏轼全篇 ›」按钮去掉，换成「既读诗，也读人」
+    assert "读苏轼全篇" not in app
+    assert '<span class="pfeat-read">既读诗，也读人</span>' in app
+    # 4. 「我写过的」移到心事数/诗词数上方
+    home = app[app.index("async function renderMyPath("):app.index("function pathHero(")]
+    assert home.index("<span>我写过的</span>") < home.index("pathHero(written, poemsCount)")
+    assert home.index("pathHero(written, poemsCount)") < home.index("<span>我遇到的诗</span>")

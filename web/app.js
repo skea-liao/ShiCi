@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.6';
-import { normalizeText } from './variants.js?v=0.88.6';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.6';
+import { T2S } from './t2s.js?v=0.88.7';
+import { normalizeText } from './variants.js?v=0.88.7';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.7';
 
 const API = '/api/v1';
 
@@ -12,7 +12,6 @@ const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selec
 const viewEl = $('#view');
 const toastEl = $('#toast');
 const globalQ = $('#global-q');
-const userChip = $('#user-chip');
 
 // 字号档位：以旧版 116% 为新标准（视觉系数 FONT_BASE = 1.16，老用户字号不跳变），
 // 档位按相对标准 ±10% 等比增减，标准居中；界面百分比也以新标准为 100%。
@@ -127,7 +126,7 @@ function peopleFeatureCard() {
       <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
     </a>
     <div class="pfeat-foot">
-      <a class="pfeat-read" href="#/profile/${encodeURIComponent('苏轼')}">读苏轼全篇 ›</a>
+      <span class="pfeat-read">既读诗，也读人</span>
       <a class="pfeat-all" href="#/people">全部人物志 ›</a>
     </div>
   </section>`;
@@ -601,14 +600,6 @@ function toast(message) {
   }, 2200);
 }
 
-function syncHeader() {
-  // 顶栏账号入口用图标，不显示昵称文案（昵称只在「我的」页展示）。
-  const label = session.user ? `账号：${session.user.nickname}` : '登录';
-  userChip.setAttribute('aria-label', label);
-  userChip.setAttribute('title', label);
-  userChip.href = '#/me';
-}
-
 /* ---------- 消息提醒（铃铛） ---------- */
 // 别人在自己的树上接力、或回复了自己的节点，会生成通知。
 // 铃铛红点显示未读数；点开通知列表；点条目跳到对应树并定位高亮节点，同时标记已读。
@@ -685,12 +676,6 @@ async function openNotificationSheet() {
   } catch (error) {
     if (list) list.innerHTML = errorView(error.message);
   }
-}
-
-function bindNotificationBell() {
-  const bell = $('#notif-bell');
-  if (!bell) return;
-  bell.addEventListener('click', openNotificationSheet);
 }
 
 // 点通知/浮层后的统一动作：标记已读 → 跳到对应树并高亮那条回复。
@@ -939,8 +924,6 @@ async function renderMyPath(myEpoch, focus) {
     body.innerHTML = `<div class="mypath">
       <div id="home-notif" data-home-notif hidden></div>
 
-      ${(written || poemsCount) ? pathHero(written, poemsCount) : ''}
-
       ${isNew ? `
       <div class="mp-sec mp-primary">
         <div class="sec-title"><span>先借一句诗起笔</span><em>点卡片，用这句写</em></div>
@@ -948,6 +931,7 @@ async function renderMyPath(myEpoch, focus) {
       </div>` : `
       <div class="mp-sec mp-primary">
         <div class="sec-title"><span>我写过的</span><em>${written} 句</em></div>
+        ${(written || poemsCount) ? pathHero(written, poemsCount) : ''}
         <div id="mp-recent"></div>
         <div id="mp-recent-more"></div>
       </div>
@@ -2352,7 +2336,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.6`),
+      fetch(`./chronicle_sushi.html?v=0.88.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2399,7 +2383,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.6`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3164,10 +3148,25 @@ function bindFontScale() {
   applyFontScale();
 }
 
+// 原顶栏右上角控件收拢到「我的」页：复用相同 id，消息提醒与简繁逻辑无需改动。
+function meToolsRow() {
+  return `<div class="me-group me-tools-row">
+    ${session.token ? `<div class="me-tool-item">
+      <button class="notif-bell" id="notif-bell" type="button" aria-label="消息提醒" title="消息提醒" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span class="notif-dot" id="notif-dot" hidden></span></button>
+      <span class="me-tool-label">消息提醒</span>
+    </div>` : ''}
+    <div class="me-tool-item">
+      <button class="script-chip" id="script-chip" type="button" title="切换简体/繁体">简</button>
+      <span class="me-tool-label">简繁切换</span>
+    </div>
+  </div>`;
+}
+
 async function renderMe(myEpoch) {
   if (!session.user) {
     viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
+      <div style="margin-top:14px">${meToolsRow()}</div>
       <div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>
       <div class="me-group" style="margin-top:14px">
         <div class="me-item" id="update-card">${loading('检查更新…')}</div>
@@ -3178,6 +3177,8 @@ async function renderMe(myEpoch) {
       </div>
     </section>`;
     bindLoginForm(() => route());
+    syncScript();
+    refreshNotifBadge();
     bindFontScale();
     checkForUpdate(myEpoch);
     fillHealth(myEpoch);
@@ -3216,6 +3217,8 @@ async function renderMe(myEpoch) {
       </span>
       <span class="me-arrow">›</span>
     </a>
+
+    ${meToolsRow()}
 
     <div class="me-group">
       ${row(ME_ICONS.journal, '我写过的', '所有评论', '#/')}
@@ -3259,6 +3262,8 @@ async function renderMe(myEpoch) {
     navigate('/');
   };
 
+  syncScript();
+  refreshNotifBadge();
   bindFontScale();
   checkForUpdate(myEpoch);
   fillHealth(myEpoch);
@@ -4547,10 +4552,12 @@ document.addEventListener('click', (event) => {
 });
 
 window.addEventListener('hashchange', () => route());
-$('#script-chip').addEventListener('click', toggleScript);
-bindNotificationBell();
+// 控件已移入「我的」页动态渲染，统一用事件委托绑定
+document.addEventListener('click', (event) => {
+  if (event.target.closest('#script-chip')) toggleScript();
+  if (event.target.closest('#notif-bell')) openNotificationSheet();
+});
 initPWA();
-syncHeader();
 syncScript();
 route();
 promptNewVersionOnLaunch();
