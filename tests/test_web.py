@@ -932,7 +932,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.95.1" in chronicle
+    assert "./chronicle_sushi.html?v=0.95.2" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1057,7 +1057,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.95.1" in app
+    assert "./novel_xinqiji/index.html?v=0.95.2" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1116,7 +1116,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.95.1" in app
+    assert "./novel_xinqiji/index.html?v=0.95.2" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1294,3 +1294,21 @@ def test_web_me_clean_layout_and_privacy_v0920(client):
     assert "vis-note" in app and ".vis-note{" in styles
     # 4. 工具行标签不折行（微信式一行三列）
     assert ".me-tool-label{" in styles and "white-space:nowrap" in styles.split(".me-tool-label{")[1].split("}")[0]
+
+
+def test_web_subscribe_other_poet_v0952(client):
+    """v0.95.2：「订阅其他诗人」置顶并带按钮，回车/点击都能用，自定义诗人可显示可取消。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    sub = app[app.index("function openSubscriptionSheet("):app.index("// 诗单详情")]
+    # 1. 置顶的独立订阅区 + 显式按钮
+    assert 'class="sub-add"' in sub and "data-custom-add" in sub and ">订阅</button>" in sub
+    assert sub.index('class="sub-add"') < sub.index("经典选本与教材")
+    assert ".sub-add{" in styles and ".sub-add-row .btn{" in styles
+    # 2. keydown 事件委托挂在容器上（render 重建输入框也不失效），不再用旧的直接绑定
+    assert "box.onkeydown" in sub and "event.target.closest('[data-custom]')" in sub
+    assert "custom.onkeydown" not in sub
+    assert "if (event.target.closest('[data-custom-add]')) { addCustom(); return; }" in sub
+    # 3. 自定义诗人并入诗人选项，避免添加后看不见、无法取消
+    assert "const poetNames = [...new Set([...SUBSCRIPTION_AUTHORS, ...poets, ...legacyPoets])];" in sub
+    assert "已订阅 ${value}" in sub

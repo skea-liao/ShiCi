@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.95.1';
-import { normalizeText } from './variants.js?v=0.95.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.1';
+import { T2S } from './t2s.js?v=0.95.2';
+import { normalizeText } from './variants.js?v=0.95.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.2';
 
 const API = '/api/v1';
 
@@ -2494,7 +2494,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.95.1`),
+      fetch(`./chronicle_sushi.html?v=0.95.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2541,7 +2541,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.95.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.95.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3147,22 +3147,48 @@ function openSubscriptionSheet(onDone) {
     const bookOpts = SUBSCRIPTION_BOOKS.map((b) => ({ value: b[0], label: b[1] }));
     // 后端已把 poet:<名> 映射为打卡诗单 author:<名>，诗人只保留一组，
     // 选中态兼容旧数据里的 collection:author:<名>，不再出现两组重复诗人。
-    const poetOpts = SUBSCRIPTION_AUTHORS.map((a) => ({
+    // 自定义订阅的诗人也要并入列表，否则添加后既看不到、也取消不了。
+    const legacyPoets = [...cols].filter((v) => v.startsWith('author:')).map((v) => v.slice(7));
+    const poetNames = [...new Set([...SUBSCRIPTION_AUTHORS, ...poets, ...legacyPoets])];
+    const poetOpts = poetNames.map((a) => ({
       value: a,
       on: poets.has(a) || cols.has(`author:${a}`),
     }));
     box.innerHTML = `
+      <div class="sub-add">
+        <div class="sub-add-t">订阅其他诗人</div>
+        <div class="sub-add-row">
+          <input type="text" data-custom maxlength="20" placeholder="输入诗人姓名，如 王安石">
+          <button class="btn small" data-custom-add>订阅</button>
+        </div>
+      </div>
       <div class="sub-group-t">经典选本与教材 · 订阅即挑战</div>
       <div class="sub-opts">${chips(bookOpts, 'collection', cols)}</div>
       <div class="sub-group-t">诗人 · 订阅即打卡</div>
       <div class="sub-opts">${poetOpts.map((p) =>
         `<button class="sub-opt${p.on ? ' on' : ''}" data-toggle="poet|${esc(p.value)}">${esc(p.value)}</button>`).join('')}</div>
       <div class="sub-group-t">意象</div>
-      <div class="sub-opts">${chips(IMAGERY_PRESETS, 'imagery', imgs)}</div>
-      <div class="sub-custom"><input type="text" data-custom maxlength="20" placeholder="订阅其他诗人，回车添加"></div>`;
+      <div class="sub-opts">${chips(IMAGERY_PRESETS, 'imagery', imgs)}</div>`;
+  }
+
+  async function addCustom() {
+    const input = $('[data-custom]', box);
+    if (!input) return;
+    const value = input.value.trim();
+    if (!value) { toast('请输入诗人姓名'); return; }
+    if (current.some((s) => s.kind === 'poet' && s.value === value)) {
+      toast(`已订阅 ${value}`);
+      return;
+    }
+    try {
+      await api('/subscriptions', { method: 'POST', body: { kind: 'poet', value } });
+      toast(`已订阅 ${value}`);
+      await load();
+    } catch (e) { toast(e.message); }
   }
 
   box.onclick = (event) => {
+    if (event.target.closest('[data-custom-add]')) { addCustom(); return; }
     const opt = event.target.closest('[data-toggle]');
     if (!opt) return;
     const [kind, value] = opt.dataset.toggle.split('|');
@@ -3181,14 +3207,11 @@ function openSubscriptionSheet(onDone) {
       } catch (e) { toast(e.message); }
     })();
   };
-  const custom = $('[data-custom]', box);
-  if (custom) custom.onkeydown = (event) => {
-    if (event.key !== 'Enter') return;
-    const value = custom.value.trim();
-    if (!value) return;
-    api('/subscriptions', { method: 'POST', body: { kind: 'poet', value } })
-      .then(() => { load(); })
-      .catch((e) => toast(e.message));
+  // 输入框每次 render 都会重建，keydown 用事件委托挂在容器上，Enter 才能生效。
+  box.onkeydown = (event) => {
+    if (event.key !== 'Enter' || !event.target.closest('[data-custom]')) return;
+    event.preventDefault();
+    addCustom();
   };
 
   async function load() {

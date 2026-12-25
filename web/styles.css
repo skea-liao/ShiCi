@@ -610,10 +610,23 @@ input,textarea{font:inherit;color:inherit}
   border:1px solid var(--line);border-radius:16px;padding:6px 13px;
 }
 .sub-opt.on{background:var(--accent);color:#fff;border-color:var(--accent)}
-.sub-custom{margin-top:14px}
-.sub-custom input{
-  width:100%;border:1px solid var(--line);border-radius:10px;background:var(--paper);
-  padding:9px 12px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));outline:none;
+/* 订阅其他诗人：置顶、带明确按钮，避免藏在底部难发现 */
+.sub-add{
+  background:var(--card);border:1px solid var(--accent);border-radius:12px;
+  padding:10px 10px 10px 12px;margin-bottom:12px;box-shadow:var(--shadow);
+}
+.sub-add-t{
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--accent);
+  font-weight:600;letter-spacing:1px;margin-bottom:7px;
+}
+.sub-add-row{display:flex;align-items:center;gap:7px}
+.sub-add-row input{
+  flex:1;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--paper);
+  padding:8px 10px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));outline:none;
+}
+.sub-add-row input:focus{border-color:var(--accent)}
+.sub-sheet .sub-add-row .btn{
+  width:auto;flex:none;margin-top:0;padding:9px 16px;letter-spacing:1px;white-space:nowrap;
 }
 
 /* ── 主题页头 ── */
