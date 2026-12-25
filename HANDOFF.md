@@ -30,7 +30,7 @@
 ### v0.86.0（小说目录排版修正 · 常驻目录跳转与阅读进度，前端+测试）
 
 - **目录排版**：`web/novel_xinqiji/index.html` 媒体查询中原 `.toc ul` / `.cover h1` / `p` 等缺 `.novel-doc` 前缀，特异性低于桌面规则导致手机端仍双栏（章节名被挤断行）；全部补齐 `.novel-doc` 作用域、断点改 680px，手机单栏一行一章、行高 1.5、分隔细线、加大点按区；目录整体收紧，`.novel-doc` 加 `-webkit-text-size-adjust:100%` 防 WebView 字体放大。原文 40 章、2881 段一字未动。
-- **目录跳转**：`renderNovel()` 增 `#novel-resume` 进度条与常驻「☰ 目录」浮钮；`initNovelPaging(myEpoch, slug)` 统一 `jumpToChapter()`：按 6 章一批并行补齐缺失章节再 `scrollIntoView` 定位（线上网关每请求固定往返，串行跳末章过慢），顶部目录与浮层目录共用；`openNovelTocSheet()` 从原目录复制四卷 40 章，高亮当前章并自动滚到抽屉中部；滚动节流记当前章号到 `localStorage`（`shici.novel.xinqiji`），再次进入顶部给「上次读到第 N 章 · 继续读」一键直达，不自动跳过封面与目录。路由切换时 `novelCleanup` 移除滚动监听。
+- **目录跳转**：`renderNovel()` 增 `#novel-resume` 进度条与常驻「☰ 目录」浮钮；`initNovelPaging(myEpoch, slug)` 统一 `jumpToChapter()`：按 6 章一批并行补齐缺失章节再 `scrollIntoView` 直接定位（线上网关每请求固定往返，串行跳末章过慢），定位期间锁住进度写入避免途经章节覆盖目标章，顶部目录与浮层目录共用；`openNovelTocSheet()` 从原目录复制四卷 40 章，高亮当前章并自动滚到抽屉中部；滚动节流记当前章号到 `localStorage`（`shici.novel.xinqiji`），再次进入顶部给「上次读到第 N 章 · 继续读」一键直达，不自动跳过封面与目录。路由切换时 `novelCleanup` 移除滚动监听。
 - **版本与测试**：VERSION / 资源戳 / changelog_data / docs/API.md / HANDOFF 同步 0.86.0；新增 `test_web_novel_toc_layout_and_jump_v0860`；全套 260 passed / 9 skipped。
 
 ### v0.85.0（辛弃疾长篇小说原样收录 · 按章分批加载，前端+测试）

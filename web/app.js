@@ -2479,21 +2479,18 @@ function initNovelPaging(myEpoch, slug) {
   let scrollLockUntil = 0;
   async function jumpToChapter(n) {
     if (!n || n < 1 || n > TOTAL || epoch !== myEpoch) return;
+    // 补齐与定位期间锁住进度写入，避免途中经过的章节覆盖目标章
+    scrollLockUntil = Number.MAX_SAFE_INTEGER;
     lastCh = n;
     saveProgress(n);
     markToc(n);
     if (!await fillTo(n) || epoch !== myEpoch) return;
     const el = document.getElementById(`ch${n}`);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    // 平滑滚动途中会经过前一章，锁住进度写入，落位后再钉一次目标章
-    scrollLockUntil = Date.now() + 1200;
-    setTimeout(() => {
-      if (epoch === myEpoch && !jumping) {
-        lastCh = n;
-        saveProgress(n);
-        markToc(n);
-      }
-    }, 900);
+    if (el) el.scrollIntoView({ block: 'start' });
+    lastCh = n;
+    saveProgress(n);
+    markToc(n);
+    scrollLockUntil = Date.now() + 800;
   }
 
   more.onclick = (event) => {
