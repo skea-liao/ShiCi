@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.88.6",
+        "date": "2026-12-25",
+        "title": '首页次要计数同步淡化',
+        "changes": [
+            '灵感页「我写过的 N 句 / 我遇到的诗 N 首」小字计数由朱砂改墨灰，仅作用于首页，其他页面保持不变',
+        ],
+    },
+    {
         "version": "0.88.5",
         "date": "2026-12-25",
         "title": '首页以查诗词为核心，其余淡化',

@@ -521,6 +521,7 @@ input,textarea{font:inherit;color:inherit}
 .mp-sep{flex:0 0 auto;width:1px;height:14px;background:var(--line)}
 .mp-sec{margin-top:14px}
 .mp-sec .sec-title{margin-bottom:8px}
+.mypath .sec-title em{color:var(--ink-2)}
 .mp-more{font-style:normal;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);white-space:nowrap}
 .mp-recent{
   background:var(--card);border:1px solid var(--line);border-radius:10px;
