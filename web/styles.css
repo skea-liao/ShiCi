@@ -55,19 +55,41 @@ input,textarea{font:inherit;color:inherit}
   display:flex;align-items:center;justify-content:center;
 }
 .user-chip svg{width:17px;height:17px}
-.search{
-  margin-top:8px;display:flex;align-items:center;gap:8px;
-  background:var(--card);border:1px solid var(--line);border-radius:20px;
-  padding:6px 13px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
+.search-zone{margin-top:8px}
+.search-lead{
+  display:flex;align-items:center;gap:6px;margin:0 2px 5px;
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);letter-spacing:.2px;
 }
-.search-ico{display:flex;align-items:center;justify-content:center;line-height:1}
-.search-ico svg{width:14px;height:14px}
+.search-lead-tag{
+  flex-shrink:0;color:#fff;background:var(--accent);border-radius:4px;
+  padding:1px 5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;
+}
+.search-lead-txt b{font-weight:700}
+.search{
+  display:flex;align-items:center;gap:6px;
+  background:linear-gradient(100deg,#fffdf8 0%,#fbece4 100%);
+  border:1.5px solid rgba(168,80,58,.45);border-radius:22px;
+  padding:4px 5px 4px 11px;box-shadow:0 2px 10px rgba(168,80,58,.10);
+  color:var(--accent);
+}
+.search:focus-within{border-color:var(--accent);box-shadow:0 3px 14px rgba(168,80,58,.18)}
+.search-ico{
+  display:flex;align-items:center;justify-content:center;line-height:1;flex-shrink:0;
+  width:20px;height:28px;color:var(--accent);
+}
+.search-ico svg{width:17px;height:17px}
 .search input{
   flex:1;min-width:0;border:none;background:transparent;outline:none;
-  font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);
+  font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink);font-weight:500;
 }
-.search input::placeholder{color:var(--ink-3)}
+.search input::placeholder{color:var(--ink-2);opacity:1;font-weight:400}
 .search input::-webkit-search-cancel-button{-webkit-appearance:none}
+.search-go{
+  flex-shrink:0;color:#fff;background:var(--accent);border-radius:17px;
+  padding:7px 13px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;
+  box-shadow:0 1px 4px rgba(168,80,58,.25);
+}
+.search-go:active{background:#8f422e;transform:scale(.97)}
 
 /* ── 页面 ── */
 #view{display:block}

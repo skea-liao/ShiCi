@@ -17,10 +17,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
   <!-- 模块预加载：app.js 与它的三个依赖同时下载，不再等 app.js 解析完才发起（省一个往返） -->
-  <link rel="modulepreload" href="./t2s.js?v=0.88.2">
-  <link rel="modulepreload" href="./variants.js?v=0.88.2">
-  <link rel="modulepreload" href="./pwa.js?v=0.88.2">
-  <link rel="stylesheet" href="./styles.css?v=0.88.2">
+  <link rel="modulepreload" href="./t2s.js?v=0.88.3">
+  <link rel="modulepreload" href="./variants.js?v=0.88.3">
+  <link rel="modulepreload" href="./pwa.js?v=0.88.3">
+  <link rel="stylesheet" href="./styles.css?v=0.88.3">
 </head>
 <body>
   <div class="app">
@@ -35,11 +35,18 @@
           <a class="user-chip" id="user-chip" href="#/me" aria-label="账号" title="账号"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"></path></svg></a>
         </div>
       </div>
-      <label class="search">
-        <span class="search-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></span>
-        <input id="global-q" type="search" autocomplete="off" enterkeyhint="search"
-               placeholder="随便输入一句诗，从这里开始…">
-      </label>
+      <div class="search-zone">
+        <div class="search-lead">
+          <span class="search-lead-tag">全库检索</span>
+          <span class="search-lead-txt"><b>93 万首诗词</b>，诗句、作者、词牌随便查</span>
+        </div>
+        <div class="search" role="search">
+          <button class="search-ico" type="button" data-search-focus aria-label="搜索诗词"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>
+          <input id="global-q" type="search" autocomplete="off" enterkeyhint="search"
+                 placeholder="输入一句诗、作者或词牌，立刻查…">
+          <button class="search-go" type="button" data-search-go>查诗词</button>
+        </div>
+      </div>
     </header>
 
     <main id="view" aria-live="polite"></main>
@@ -66,6 +73,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.88.2"></script>
+  <script type="module" src="./app.js?v=0.88.3"></script>
 </body>
 </html>

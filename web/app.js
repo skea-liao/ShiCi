@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.2';
-import { normalizeText } from './variants.js?v=0.88.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.2';
+import { T2S } from './t2s.js?v=0.88.3';
+import { normalizeText } from './variants.js?v=0.88.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.3';
 
 const API = '/api/v1';
 
@@ -2352,7 +2352,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.2`),
+      fetch(`./chronicle_sushi.html?v=0.88.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2399,7 +2399,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -4466,6 +4466,22 @@ globalQ.addEventListener('keydown', (event) => {
   if (location.hash.startsWith('#/library') && librarySearch) librarySearch(q);
   else navigate(`/library${q ? `?q=${encodeURIComponent(q)}` : ''}`);
 });
+
+// 醒目「查诗词」主按钮：有词即查，空词聚焦并提示全库检索能力
+const searchGo = $('[data-search-go]');
+if (searchGo) searchGo.addEventListener('click', () => {
+  clearTimeout(headerTimer);
+  const q = globalQ.value.trim();
+  if (!q) {
+    globalQ.focus();
+    toast('输入诗句、作者或词牌，93 万首诗词随便查');
+    return;
+  }
+  if (location.hash.startsWith('#/library') && librarySearch) librarySearch(q);
+  navigate(`/library?q=${encodeURIComponent(q)}`);
+});
+const searchFocus = $('[data-search-focus]');
+if (searchFocus) searchFocus.addEventListener('click', () => globalQ.focus());
 
 // 捕获阶段拦截「看全文」：优先于卡片自身的起树/进树页点击。
 document.addEventListener('click', (event) => {
