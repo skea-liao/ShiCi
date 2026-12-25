@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.4';
-import { normalizeText } from './variants.js?v=0.88.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.4';
+import { T2S } from './t2s.js?v=0.88.5';
+import { normalizeText } from './variants.js?v=0.88.5';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.5';
 
 const API = '/api/v1';
 
@@ -123,7 +123,7 @@ const PEOPLE_ROSTER = [
 function peopleFeatureCard() {
   return `<section class="pfeat" aria-label="人物志">
     <a class="pfeat-hit" href="#/profile/${encodeURIComponent('苏轼')}">
-      <div class="pfeat-top"><span class="pfeat-badge">人物志</span><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
+      <div class="pfeat-top"><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
       <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
     </a>
     <div class="pfeat-foot">
@@ -2352,7 +2352,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.4`),
+      fetch(`./chronicle_sushi.html?v=0.88.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2399,7 +2399,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

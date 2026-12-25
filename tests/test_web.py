@@ -156,7 +156,7 @@ def test_web_reply_sheet_is_minimal(client):
 def test_web_header_only_title_and_compact_comments(client):
     """顶栏只显示标题（无副标语）；接力评论样式收紧。"""
     html = client.get("/app/").text
-    assert "<h1>诗词互联</h1>" in html
+    assert "<h1>查诗词，写评论。</h1>" in html
     assert "顺着一句诗，长出一片林</span>" not in html  # 副标语已移除
     styles = client.get("/app/styles.css").text
     assert ".cmt-head" in styles
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.88.4" in chronicle
+    assert "./chronicle_sushi.html?v=0.88.5" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -955,7 +955,7 @@ def test_web_inspire_people_feature_v0810(client):
     home = app[app.index("async function renderHome(myEpoch, focus)"):app.index("async function renderHomeBody(")]
     assert "peopleFeatureCard()" in home
     assert "function peopleFeatureCard()" in app
-    assert 'class="pfeat"' in app and 'class="pfeat-badge">人物志<' in app
+    assert 'class="pfeat"' in app and 'pfeat-badge' not in app
     assert "<a class=\"pfeat-hit\" href=\"#/profile/${encodeURIComponent('苏轼')}\">" in app
     assert 'class="pfeat-all" href="#/people">全部人物志 ›' in app
     assert "href=\"#/profile/${encodeURIComponent('苏轼')}\"" in app
@@ -1049,7 +1049,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.88.4" in app
+    assert "./novel_xinqiji/index.html?v=0.88.5" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1108,7 +1108,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.88.4" in app
+    assert "./novel_xinqiji/index.html?v=0.88.5" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1155,3 +1155,29 @@ def test_web_prominent_search_entry_v0883(client):
     assert "linear-gradient(100deg,#fffdf8 0%,#fbece4 100%)" in styles
     assert "rgba(168,80,58,.45)" in styles
     assert "[data-search-go]" in app and "93 万首诗词随便查" in app
+
+
+def test_web_home_search_first_and_muted_others_v0885(client):
+    """v0.88.5：首页突出查诗词，标题改「查诗词，写评论。」，其余入口与角标淡化。"""
+    html = client.get("/app/").text
+    styles = client.get("/app/styles.css").text
+    app = client.get("/app/app.js").text
+    assert "<h1>查诗词，写评论。</h1>" in html
+    assert "<title>诗词互联</title>" in html  # PWA 应用名保持
+    # 苏轼旁「人物志」三字取消，展示框整块仍可点
+    assert "pfeat-badge" not in app and 'class="pfeat-who">苏轼 · 从眉山到儋州' in app
+    assert '<a class="pfeat-hit" href="#/profile/${encodeURIComponent(\'苏轼\')}">' in app
+    # 「全部人物志」按钮淡化：透明底 + 浅边框 + 墨灰字，不再实心朱砂
+    assert ".pfeat-all{" in styles
+    block = styles.split(".pfeat-all{")[1].split("}")[0]
+    assert "color:var(--ink-2)" in block and "background:transparent" in block
+    assert "var(--line)" in block and "var(--accent)" not in block
+    # 右上角消息铃铛与人物图标黑白灰
+    bell = styles.split(".notif-bell{")[1].split("}")[0]
+    user = styles.split(".user-chip{")[1].split("}")[0]
+    assert "color:var(--ink-2)" in bell and "background:#f1eee9" in bell
+    assert "color:var(--ink-2)" in user and "background:#f1eee9" in user
+    assert "background:var(--ink-2);color:#fff" in styles
+    # 首页心事/诗词数与展示框链接同步转墨色，朱砂留给「查诗词」
+    assert "color:var(--ink);font-weight:600" in styles.split(".mp-stat b{")[1].split("}")[0]
+    assert ".pfeat-read{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}" in styles

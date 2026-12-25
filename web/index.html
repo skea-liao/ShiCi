@@ -17,17 +17,17 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
   <!-- 模块预加载：app.js 与它的三个依赖同时下载，不再等 app.js 解析完才发起（省一个往返） -->
-  <link rel="modulepreload" href="./t2s.js?v=0.88.4">
-  <link rel="modulepreload" href="./variants.js?v=0.88.4">
-  <link rel="modulepreload" href="./pwa.js?v=0.88.4">
-  <link rel="stylesheet" href="./styles.css?v=0.88.4">
+  <link rel="modulepreload" href="./t2s.js?v=0.88.5">
+  <link rel="modulepreload" href="./variants.js?v=0.88.5">
+  <link rel="modulepreload" href="./pwa.js?v=0.88.5">
+  <link rel="stylesheet" href="./styles.css?v=0.88.5">
 </head>
 <body>
   <div class="app">
     <header class="app-header">
       <div class="brand-row">
         <div class="brand">
-          <h1>诗词互联</h1>
+          <h1>查诗词，写评论。</h1>
         </div>
         <div class="header-actions">
           <button class="notif-bell" id="notif-bell" type="button" aria-label="消息提醒" title="消息提醒" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span class="notif-dot" id="notif-dot" hidden></span></button>
@@ -73,6 +73,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.88.4"></script>
+  <script type="module" src="./app.js?v=0.88.5"></script>
 </body>
 </html>
