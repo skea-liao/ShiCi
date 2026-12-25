@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.93.0';
-import { normalizeText } from './variants.js?v=0.93.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.93.0';
+import { T2S } from './t2s.js?v=0.93.1';
+import { normalizeText } from './variants.js?v=0.93.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.93.1';
 
 const API = '/api/v1';
 
@@ -1717,8 +1717,14 @@ function indexHead(title, sub) {
 // 点卡片进对应树并定位到这条评论，点正文里标红的诗句仍可看全诗。
 function authorCommentCard(item) {
   const root = item.root || {};
-  const meta = [disp(item.author || '匿名'), root.title ? `《${disp(root.title)}》` : '']
-    .filter(Boolean).join(' · ');
+  // 评论按内容归属作者：优先展示它在当前作者名下谈到的诗篇（可多首），
+  // 没有则回落到挂靠树根诗，避免曹操页下的评论还标着《题西林壁》。
+  const titles = Array.isArray(item.poems) && item.poems.length
+    ? item.poems : (root.title ? [root.title] : []);
+  const meta = [
+    disp(item.author || '匿名'),
+    titles.map((t) => `《${disp(t)}》`).join(''),
+  ].filter(Boolean).join(' · ');
   return `<a class="hl acmt" href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}">
     <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
     <div class="hl-meta">${meta}</div>
@@ -2493,7 +2499,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.93.0`),
+      fetch(`./chronicle_sushi.html?v=0.93.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2540,7 +2546,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.93.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.93.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

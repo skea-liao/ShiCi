@@ -210,6 +210,23 @@ def _match_authors(text: str, authors: frozenset[str]) -> list[tuple[int, int, s
     return found
 
 
+def extract_author_mentions(text: str, ctx: ClueContext | None = None) -> list[str]:
+    """只提取正文里明确提到的作者名（归一到规范名），供评论按内容归属作者。
+
+    与 extract_clues 的作者规则同源（白名单 + 高频作者 + 字号别名归一），
+    但不扫描意象词表，可在评论聚合里快速批量调用。
+    """
+    text = str(text or "")
+    if not text.strip() or ctx is None:
+        return []
+    out: list[str] = []
+    for _start, _end, name in _match_authors(text, ctx.authors):
+        canon = AUTHOR_ALIAS_MAP.get(name, name)
+        if canon not in out:
+            out.append(canon)
+    return out
+
+
 def extract_clues(text: str, ctx: ClueContext | None = None) -> list[dict]:
     """从一段文字里提取线索，命中即收，不设数量上限。
 

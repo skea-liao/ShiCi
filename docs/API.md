@@ -276,7 +276,7 @@
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（按全网公认名篇榜单排序，其余按规整度兜底、分页、带总数） |
-| 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（直接给评论正文、评论者、所属根诗与树，匿名可用） |
+| 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（按内容归属：提到/引用其诗也算；直接给评论正文、评论者、提到的诗篇与挂靠树，匿名可用） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
@@ -479,15 +479,18 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 关于这位作者诗词的全部公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 10，1–50）。按评论时间倒序；只取公共树（`visibility='public'`）下状态可见的节点，私密树与隐藏评论不计入；作者名按繁简 + 字号别名归一（与 `/authors/{author}` 同一口径）。
 
+**按内容归属作者**：评论不一定只归挂靠树根诗的作者。正文明确提到的作者名、正文真正引用的诗句作者（同一作者 ≥2 句或合计 ≥5 字）、锚点落在别的诗上时的锚点诗作者，都算该评论的归属作者；只有完全没有其他作者信号时才回落到挂靠树根诗的作者。因此挂在苏轼《题西林壁》下、实际大谈曹操/杜甫的评论，会出现在曹操/杜甫的评论里，不再算进苏轼。响应每条附 `poems`（这条评论在该作者名下谈到的诗篇名，最多 3 首；没有则前端回落到 `root.title`）。
+
 ```json
 {
-  "author": "苏轼",
-  "total": 7,
+  "author": "曹操",
+  "total": 3,
   "items": [
-    { "node_id": "nod_...", "tree_id": "tre_...", "author": "听风客",
+    { "node_id": "nod_...", "tree_id": "tre_...", "author": "评诗客",
       "content": "……评论文字……", "verse_links": [], "created_at": "2026-12-25T18:32:19.000000Z",
-      "root": { "verse_id": "v_...", "title": "水调歌头", "author": "苏轼",
-                "content": "明月几时有，把酒问青天。", "paragraphs": ["……"] } }
+      "poems": ["观沧海", "短歌行"],
+      "root": { "verse_id": "v_...", "title": "题西林壁", "author": "苏轼",
+                "content": "不识庐山真面目，", "paragraphs": ["……"] } }
   ]
 }
 ```
@@ -1010,6 +1013,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.93.1`：GET /api/v1/authors/{author}/comments 改为按内容归属：正文提到的作者、引用诗句的作者（同作者 ≥2 句或 ≥5 字）、锚点落在别诗时的锚点诗作者都计入，无其他信号才回落根诗作者；响应新增 poems（当前作者名下谈到的诗篇，最多 3 首）；新增 extract_author_mentions 辅助函数
 - `0.93.0`：GET /api/v1/authors/{author}/comments 新增：按作者汇总公共树全部可见评论（评论正文/评论者/所属根诗/树，分页，匿名可用）；/verses/search 响应新增 author 字段：查询词恰为作者名时返回规范名，前端据此切到作者页
 - `0.92.5`：仅冷启动候选数量预留，接口不变
 - `0.92.4`：仅推荐去重逻辑，接口与返回结构不变

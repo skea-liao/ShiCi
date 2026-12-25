@@ -26,11 +26,12 @@ from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 
-from scripts.poetry_search import VerseIndex, prologue_for
+from scripts.poetry_search import VerseIndex, clean_title, fold_key, prologue_for
 from server import accounts
 from server.clues import (
     build_context,
     clue_overview,
+    extract_author_mentions,
     extract_clues,
     extract_clues_from_path,
     my_overview,
@@ -682,6 +683,46 @@ def get_author_poems(
         index.close()
 
 
+def _comment_attribution(row, links, ctx, canon):
+    """一条评论应归属哪些作者（按内容而非只看挂在哪棵树下）。
+
+    命中来源：
+    1) 正文明确提到的作者名（如「有杜甫的望岳」「我欣赏曹操的诗词」）；
+    2) 正文真正引用的诗句作者：同一作者引用 ≥2 句或合计 ≥5 字
+       （过滤「无人对饮」这类四字巧合误挂；单句名句仍算）；
+    3) 锚点落在别的诗上时，锚点诗作者（如挂在《题西林壁》树下、
+       实际锚在「东临碣石」的评论）。
+    有以上明确信号时按信号归属；完全没有信号（如「真是生死两隔…」）
+    才回落到挂靠树根诗的作者。这样《题西林壁》下大谈曹操/杜甫的评论
+    会归到曹操/杜甫，不再算作苏轼的评论。
+    """
+    explicit: set[str] = set()
+    for name in extract_author_mentions(row["content"], ctx):
+        explicit.add(canon(name))
+    stats: dict[str, list[int]] = {}
+    for link in links:
+        a = canon(link.get("author") if isinstance(link, dict) else "")
+        if not a:
+            continue
+        chars = len(fold_key((link.get("content") or "") if isinstance(link, dict) else ""))
+        stat = stats.setdefault(a, [0, 0])
+        stat[0] += 1
+        stat[1] += chars
+    for a, (count, chars) in stats.items():
+        if count >= 2 or chars >= 5:
+            explicit.add(a)
+    if (
+        row["anchor_author"]
+        and row["anchor_poem_id"]
+        and row["anchor_poem_id"] != row["root_poem_id"]
+    ):
+        explicit.add(canon(row["anchor_author"]))
+    if explicit:
+        return explicit
+    root_author = canon(row["root_author"])
+    return {root_author} if root_author else set()
+
+
 @app.get("/api/v1/authors/{author}/comments")
 def get_author_comments(
     author: str,
@@ -691,72 +732,94 @@ def get_author_comments(
 ):
     """关于某位作者诗词的全部公开评论（按时间倒序，匿名可用）。
 
-    汇总公共树下、状态可见的接力/评论节点，根诗作者按繁简与字号别名归一。
-    每条带评论正文、评论者昵称、所属根诗与目标树，前端在作者页/搜作者名时
-    直接展示评论文字，点一条直达对应树并定位该节点。
+    评论按内容归属：正文提到的作者、正文引用诗句的作者、锚点诗作者都算；
+    只有没有任何其他作者信号时才归到挂靠树根诗的作者。因此挂在苏轼
+    《题西林壁》下、实际大谈曹操/杜甫等诗人的评论，会出现在曹操/杜甫
+    的评论里，而不再算进苏轼。每条附 target 作者相关的诗篇名供展示。
     """
     index = VerseIndex(db_path())
     try:
         canonical, variants = index.author_variants(author)
+        if not variants:
+            return {"author": canonical, "total": 0, "items": []}
+        canon_cache: dict[str, str] = {}
+
+        def canon(name: str) -> str:
+            raw = (name or "").strip()
+            if not raw:
+                return ""
+            if raw not in canon_cache:
+                canon_cache[raw] = index.author_variants(raw)[0] or raw
+            return canon_cache[raw]
+
+        ctx = build_context(str(db_path()))
+        rows = conn.execute(
+            """
+            SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
+                   n.created_at, t.root_verse_id,
+                   rv.author AS root_author, rv.title AS root_title,
+                   rv.poem_id AS root_poem_id,
+                   av.author AS anchor_author, av.poem_id AS anchor_poem_id
+            FROM node n
+            JOIN tree t ON t.id = n.tree_id
+            JOIN verse rv ON rv.id = t.root_verse_id
+            LEFT JOIN verse av ON av.id = n.anchor_verse_id
+            WHERE t.visibility = 'public' AND n.status = 'visible'
+            ORDER BY n.created_at DESC, n.id DESC
+            """
+        ).fetchall()
+        matched = []
+        for row in rows:
+            try:
+                links = json.loads(row["verse_links"] or "[]")
+            except (ValueError, TypeError):
+                links = []
+            if not isinstance(links, list):
+                links = []
+            owner_authors = _comment_attribution(row, links, ctx, canon)
+            if canonical not in owner_authors:
+                continue
+            verse = fetch_verse(conn, row["root_verse_id"]) or {}
+            user = fetch_user(conn, row["author_id"])
+            # 这条评论在该作者名下具体谈到的诗篇（引用到的该作者诗句标题），
+            # 没有则回落到根诗标题；最多给 3 首，避免一行过长。
+            poems: list[str] = []
+            for link in links:
+                if not isinstance(link, dict):
+                    continue
+                if canon(link.get("author") or "") != canonical:
+                    continue
+                title = clean_title(link.get("title") or "")
+                if title and title not in poems:
+                    poems.append(title)
+                if len(poems) >= 3:
+                    break
+            if not poems and canon(row["root_author"]) == canonical:
+                root_title = clean_title(row["root_title"] or "")
+                if root_title:
+                    poems.append(root_title)
+            matched.append(
+                {
+                    "node_id": row["id"],
+                    "tree_id": row["tree_id"],
+                    "content": row["content"] or "",
+                    "verse_links": links,
+                    "author": user["nickname"] if user else "匿名",
+                    "created_at": row["created_at"],
+                    "poems": poems,
+                    "root": {
+                        "verse_id": row["root_verse_id"],
+                        "title": verse.get("title", ""),
+                        "author": verse.get("author", ""),
+                        "content": verse.get("content", ""),
+                        "paragraphs": verse.get("paragraphs", []),
+                    },
+                }
+            )
     finally:
         index.close()
-    if not variants:
-        return {"author": canonical, "total": 0, "items": []}
-    placeholders = ",".join("?" for _ in variants)
-    where = (
-        f"t.visibility = 'public' AND n.status = 'visible' "
-        f"AND v.author IN ({placeholders})"
-    )
-    total = conn.execute(
-        f"""
-        SELECT COUNT(*) FROM node n
-        JOIN tree t ON t.id = n.tree_id
-        JOIN verse v ON v.id = t.root_verse_id
-        WHERE {where}
-        """,
-        tuple(variants),
-    ).fetchone()[0]
-    rows = conn.execute(
-        f"""
-        SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
-               n.created_at, t.root_verse_id
-        FROM node n
-        JOIN tree t ON t.id = n.tree_id
-        JOIN verse v ON v.id = t.root_verse_id
-        WHERE {where}
-        ORDER BY n.created_at DESC, n.id DESC
-        LIMIT ? OFFSET ?
-        """,
-        (*variants, limit, offset),
-    ).fetchall()
-    items = []
-    for row in rows:
-        try:
-            links = json.loads(row["verse_links"] or "[]")
-        except (ValueError, TypeError):
-            links = []
-        if not isinstance(links, list):
-            links = []
-        verse = fetch_verse(conn, row["root_verse_id"]) or {}
-        user = fetch_user(conn, row["author_id"])
-        items.append(
-            {
-                "node_id": row["id"],
-                "tree_id": row["tree_id"],
-                "content": row["content"] or "",
-                "verse_links": links,
-                "author": user["nickname"] if user else "匿名",
-                "created_at": row["created_at"],
-                "root": {
-                    "verse_id": row["root_verse_id"],
-                    "title": verse.get("title", ""),
-                    "author": verse.get("author", ""),
-                    "content": verse.get("content", ""),
-                    "paragraphs": verse.get("paragraphs", []),
-                },
-            }
-        )
-    return {"author": canonical, "total": total, "items": items}
+    total = len(matched)
+    return {"author": canonical, "total": total, "items": matched[offset: offset + limit]}
 
 
 @app.get("/api/v1/dynasties/{dynasty}")

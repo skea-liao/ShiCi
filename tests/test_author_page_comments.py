@@ -112,6 +112,7 @@ def test_web_author_search_unified_with_comments(client):
     assert "/comments?offset=0&limit=3" in page
     assert "关于${disp(author)}诗词的评论" in page
     assert "renderLinkedText(item.content, item.verse_links)" in page
+    assert "Array.isArray(item.poems)" in page
     assert "#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" in page
     assert "data-author-cmt-more" in page and "展开全部 ${cmtTotal} 条评论" in page
     assert "还没有人评过${disp(author)}的诗" in page
@@ -120,3 +121,63 @@ def test_web_author_search_unified_with_comments(client):
     assert ".author-cmts{" in styles and ".acmt .hl-text{" in styles
     assert "-webkit-line-clamp:unset" in styles
     assert ".acmt-empty{" in styles and ".acmt-go{" in styles
+
+
+def test_comments_attributed_by_mentioned_or_quoted_authors(client, db_file):
+    """评论按内容归属作者：提到/引用曹操即归曹操，不再按挂靠树一概算苏轼。"""
+    _add_poem(db_file, "p_xi_lin", "v_xi_lin", "苏轼", "题西林壁", "不识庐山真面目，只缘身在此山中。")
+    _add_poem(db_file, "p_cao_1", "v_cao_1", "曹操", "观沧海", "东临碣石，以观沧海。")
+    _add_poem(db_file, "p_cao_2", "v_cao_2", "曹操", "短歌行", "对酒当歌，人生几何？")
+    _add_poem(db_file, "p_lu_1", "v_lu_1", "卢青山", "漠漠", "登高以望远，一望无穷极。")
+
+    owner, oh = login(client, "树主")
+    reader, rh = login(client, "评诗客")
+    tree = create_tree(client, oh, verse="v_xi_lin")
+
+    # 1) 挂在《题西林壁》下，但通篇谈曹操并引用曹操诗句 → 归曹操
+    c1 = "我欣赏曹操的几首诗词。东临碣石，以观沧海。对酒当歌，人生几何？"
+    s1, e1 = c1.index("东临碣石"), c1.index("以观沧海。") + len("以观沧海。")
+    s2, e2 = c1.index("对酒当歌"), c1.index("人生几何？") + len("人生几何？")
+    r = post_node(
+        client, rh, tree["id"], type="note", content=c1,
+        verse_links=[
+            {"verse_id": "v_cao_1", "author": "曹操", "title": "观沧海", "content": "东临碣石，以观沧海。", "start": s1, "end": e1},
+            {"verse_id": "v_cao_2", "author": "曹操", "title": "短歌行", "content": "对酒当歌，人生几何？", "start": s2, "end": e2},
+        ],
+    )
+    assert r.status_code == 201, r.text
+    # 2) 只靠锚点落在曹操诗句上的评论（未提作者名/未带关联）→ 也归曹操
+    r = post_node(client, rh, tree["id"], type="note", content="读来豪气顿生。", anchor_verse_id="v_cao_1")
+    assert r.status_code == 201, r.text
+    # 3) 没有任何其他作者信号 → 仍归挂靠的苏轼
+    post_node(client, rh, tree["id"], type="note", content="真是令人深思的一句诗。")
+    # 4) 只提到作者名、不引诗句 → 归被提到的杜甫
+    post_node(client, rh, tree["id"], type="note", content="这让我想起杜甫，忧国忧民的一生。")
+    # 5) 只有四字巧合弱关联（不构成引用）→ 不归卢青山，仍归苏轼
+    c5 = "无人对饮，独自看山。"
+    post_node(
+        client, rh, tree["id"], type="note", content=c5,
+        verse_links=[{"verse_id": "v_lu_1", "author": "卢青山", "title": "漠漠",
+                      "content": "无人对饮", "start": 0, "end": 4}],
+    )
+
+    cao = client.get("/api/v1/authors/曹操/comments?limit=20").json()
+    assert cao["total"] == 2, cao
+    assert {it["content"] for it in cao["items"]} == {c1, "读来豪气顿生。"}
+    first = next(it for it in cao["items"] if it["content"] == c1)
+    assert first["poems"] == ["观沧海", "短歌行"]
+    assert first["root"]["title"] == "题西林壁"  # 仍可回溯挂在哪棵树下
+
+    su = client.get("/api/v1/authors/苏轼/comments?limit=20").json()
+    assert su["total"] == 2, su
+    contents = {it["content"] for it in su["items"]}
+    assert "真是令人深思的一句诗。" in contents and "无人对饮，独自看山。" in contents
+    assert c1 not in contents and "读来豪气顿生。" not in contents
+    assert "这让我想起杜甫，忧国忧民的一生。" not in contents
+
+    du = client.get("/api/v1/authors/杜甫/comments").json()
+    assert du["total"] == 1 and du["items"][0]["content"].startswith("这让我想起杜甫")
+    assert du["items"][0]["poems"] == []  # 没引杜甫诗；前端元信息回落到挂靠树名
+
+    lu = client.get("/api/v1/authors/卢青山/comments").json()
+    assert lu["total"] == 0
