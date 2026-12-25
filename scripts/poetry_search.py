@@ -562,6 +562,30 @@ class VerseIndex:
 
     _DYNASTY_CACHE: dict[tuple, list[str]] = {}
     _FAMOUS_CONTAINS_CACHE: dict[tuple, list] = {}
+    _SEED_POEM_CACHE: dict[tuple, list[tuple[str, int, str]]] = {}
+
+    def _seed_poem_rows(self) -> list[tuple[str, int, str]]:
+        """名篇种子 → (种子首句, 知名度顺位, poem_id)，按库指纹缓存。
+
+        单字查询无法走 trigram FTS，需要借名篇种子定位整诗；种子仅数百条，
+        解析一次后跨查询复用，避免每个短查询都重复 400+ 次前缀探测。
+        """
+        key = self._db_key()
+        cached = VerseIndex._SEED_POEM_CACHE.get(key)
+        if cached is not None:
+            return cached
+        seeds: list[tuple[str, int, str]] = []
+        for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items():
+            row = self.conn.execute(
+                "SELECT poem_id FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 1",
+                (f"{like_escape(seed)}%",),
+            ).fetchone()
+            if row is not None:
+                seeds.append((seed, rank, row["poem_id"]))
+        if len(VerseIndex._SEED_POEM_CACHE) >= 16:
+            VerseIndex._SEED_POEM_CACHE.clear()
+        VerseIndex._SEED_POEM_CACHE[key] = seeds
+        return seeds
 
     def _famous_contains_rows(self, q: str, max_rows: int) -> list[tuple[dict, int]]:
         """短查询（1~2 字）名篇全文补召回：返回 [(verse, 名篇种子顺位)]。
@@ -576,27 +600,29 @@ class VerseIndex:
         if cached is not None:
             return cached
         esc = like_escape(q)
+        seeds = [(seed, rank, pid) for seed, rank, pid in self._seed_poem_rows()
+                 if q not in seed]  # 首句含 q 的已由步骤 2b 前缀召回
         out: list[tuple[dict, int]] = []
-        for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items():
-            if q in seed:  # 首句含 q 的已由步骤 2b 前缀召回
-                continue
-            seed_row = self.conn.execute(
-                "SELECT poem_id FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 1",
-                (f"{like_escape(seed)}%",),
-            ).fetchone()
-            if not seed_row:
-                continue
-            row = self.conn.execute(
-                "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
-                "content, content_simple, normalized_simple, fame FROM verse "
-                "WHERE poem_id = ? AND normalized_simple LIKE ? ESCAPE '\\' "
-                "ORDER BY line_no LIMIT 1",
-                (seed_row["poem_id"], f"%{esc}%"),
-            ).fetchone()
-            if row is not None:
-                out.append((dict(row), rank))
-            if len(out) >= max_rows:
-                break
+        if seeds:
+            pids = [pid for _seed, _rank, pid in seeds]
+            ph = ",".join("?" for _ in pids)
+            # 只扫名篇这些诗的句子（合计数百行），一条查询取回全部含 q 句
+            rows = self.conn.execute(
+                f"SELECT id, poem_id, dynasty, kind, author, title, line_no, "
+                f"content, content_simple, normalized_simple, fame FROM verse "
+                f"WHERE poem_id IN ({ph}) AND normalized_simple LIKE ? ESCAPE '\\' "
+                f"ORDER BY poem_id, line_no",
+                (*pids, f"%{esc}%"),
+            ).fetchall()
+            by_pid: dict[str, sqlite3.Row] = {}
+            for row in rows:
+                by_pid.setdefault(row["poem_id"], row)
+            for _seed, rank, pid in seeds:
+                hit = by_pid.get(pid)
+                if hit is not None:
+                    out.append((dict(hit), rank))
+                    if len(out) >= max_rows:
+                        break
         if len(VerseIndex._FAMOUS_CONTAINS_CACHE) >= 64:
             VerseIndex._FAMOUS_CONTAINS_CACHE.clear()
         VerseIndex._FAMOUS_CONTAINS_CACHE[key] = out
@@ -872,7 +898,7 @@ class VerseIndex:
             and q not in self._dynasty_names()
         ):
             for row, rank in self._famous_contains_rows(q, limit * 3):
-                add([row], "fulltext", 840, fame_rank=rank)
+                add([row], "fulltext", 900, fame_rank=rank)
 
         def _dedupe_results(rows: list[dict]) -> list[dict]:
             """合并同一首诗的多个刻本/分段版本，避免检索结果成对重复。
