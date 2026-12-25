@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.93.2';
-import { normalizeText } from './variants.js?v=0.93.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.93.2';
+import { T2S } from './t2s.js?v=0.94.0';
+import { normalizeText } from './variants.js?v=0.94.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.94.0';
 
 const API = '/api/v1';
 
@@ -1102,9 +1102,16 @@ function poemCard(item, opt = {}) {
   const title = item.title || '未题';
   const parts = [disp(title), disp(byline), meta ? disp(meta) : ''].filter(Boolean);
   const tail = write ? '<span class="vc-write">用这句写 ›</span>' : '';
+  // 两个轻状态：我评过/提到过（已遇）+ 目前公开评论数；零评论不显示数字，避免满屏 0。
+  const cc = Number(item.comment_count || 0);
+  const badges = [
+    item.my_comment ? '<span class="pc-seen" title="我评过或提到过这首诗">已遇</span>' : '',
+    cc > 0 ? `<span class="pc-cc" title="${cc} 条评论">${cc > 99 ? '99+' : cc} 条评论</span>` : '',
+  ].filter(Boolean).join('');
+  const stats = badges ? `<span class="pc-stats">${badges}</span>` : '';
   return `<article class="node encounter"${index >= 0 ? ` data-start-verse="${index}"` : ''}>
     <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">${disp(line)}</div>
-    <div class="cnt"><span>${parts.join(' · ')}</span>${tail}</div>
+    <div class="cnt"><span>${parts.join(' · ')}</span>${stats}${tail}</div>
     ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
   </article>`;
 }
@@ -2499,7 +2506,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.93.2`),
+      fetch(`./chronicle_sushi.html?v=0.94.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2546,7 +2553,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.93.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.94.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

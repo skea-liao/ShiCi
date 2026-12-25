@@ -62,6 +62,7 @@ from server import readings as readings_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
+from server.poem_stats import attach_poem_stats
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
 from server.themes import (
@@ -488,11 +489,14 @@ def my_path_overview(
     conn=Depends(get_db),
 ):
     """我的诗路首页：两个真实数字（写了多少句 / 关联多少首）+ 对应全量列表。"""
-    return my_overview(
+    data = my_overview(
         conn, user["id"], db_path(),
         recent_limit=recent_limit, poems_limit=poems_limit,
         imagery_limit=imagery_limit,
     )
+    attach_poem_stats(conn, data.get("poems"), user["id"])
+    attach_poem_stats(conn, data.get("starters"), user["id"])
+    return data
 
 
 @app.get("/api/v1/changelog")
@@ -537,7 +541,7 @@ class VerseSearchBody(BaseModel):
     include: str | None = None
 
 
-def _search_verses(q, limit, fuzzy, include, offset=0):
+def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None):
     if not q or not q.strip():
         raise ApiError("VALIDATION_ERROR", 400, "q 不能为空")
     limit = min(limit, 50)
@@ -589,6 +593,8 @@ def _search_verses(q, limit, fuzzy, include, offset=0):
             items.append(item)
     finally:
         index.close()
+    if conn is not None:
+        attach_poem_stats(conn, items, viewer_id)
     return {"items": items, "next_cursor": None, "author": author_match}
 
 
@@ -599,13 +605,25 @@ def search_verses(
     offset: int = Query(default=0, ge=0),
     fuzzy: bool = Query(default=True),
     include: str | None = Query(default=None),
+    user=Depends(optional_user),
+    conn=Depends(get_db),
 ):
-    return _search_verses(q, limit, fuzzy, include, offset)
+    return _search_verses(
+        q, limit, fuzzy, include, offset,
+        conn=conn, viewer_id=user["id"] if user else None,
+    )
 
 
 @app.post("/api/v1/verses/search")
-def search_verses_post(body: VerseSearchBody):
-    return _search_verses(body.q, body.limit, body.fuzzy, body.include, body.offset)
+def search_verses_post(
+    body: VerseSearchBody,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    return _search_verses(
+        body.q, body.limit, body.fuzzy, body.include, body.offset,
+        conn=conn, viewer_id=user["id"] if user else None,
+    )
 
 
 @app.get("/api/v1/verses/{verse_id}")
@@ -674,11 +692,18 @@ def get_author_poems(
     author: str,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=30, ge=1, le=200),
+    user=Depends(optional_user),
+    conn=Depends(get_db),
 ):
-    """作者索引：某作者全部诗词，名篇优先排序后分页。匿名可用。"""
+    """作者索引：某作者全部诗词，名篇优先排序后分页。匿名可用。
+
+    每首附 comment_count（公开评论数）与 my_comment（我是否评过/提到过）。
+    """
     index = VerseIndex(db_path())
     try:
-        return index.author_poems(author, offset, limit)
+        data = index.author_poems(author, offset, limit)
+        attach_poem_stats(conn, data.get("items"), user["id"] if user else None)
+        return data
     finally:
         index.close()
 
@@ -833,11 +858,17 @@ def get_author_comments(
 
 
 @app.get("/api/v1/dynasties/{dynasty}")
-def get_dynasty_overview(dynasty: str):
+def get_dynasty_overview(
+    dynasty: str,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
     """朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数。匿名可用。"""
     index = VerseIndex(db_path())
     try:
-        return index.dynasty_overview(dynasty)
+        data = index.dynasty_overview(dynasty)
+        attach_poem_stats(conn, data.get("featured"), user["id"] if user else None)
+        return data
     finally:
         index.close()
 
@@ -916,9 +947,13 @@ def clue_index(
     kind: Literal["imagery", "emotion"],
     value: str,
     limit: int = Query(default=24, ge=1, le=48),
+    user=Depends(optional_user),
+    conn=Depends(get_db),
 ):
     """意象/情感索引页：由接力里写下的线索进入，取相关名篇（带全诗段落）。"""
-    return clue_overview(str(db_path()), kind, value, limit=limit)
+    data = clue_overview(str(db_path()), kind, value, limit=limit)
+    attach_poem_stats(conn, data.get("items"), user["id"] if user else None)
+    return data
 
 
 # ---------- 订阅 / 发现 / 意念匹配 ----------
@@ -961,7 +996,9 @@ def discover(
 ):
     """诗库首页流：订阅推荐 + 冷启动精选（匿名可用）；offset 用于换一批。"""
     subs = list_subscriptions(conn, user["id"]) if user else []
-    return recommendations(db_path(), subs, limit=limit, offset=offset)
+    data = recommendations(db_path(), subs, limit=limit, offset=offset)
+    attach_poem_stats(conn, data.get("items"), user["id"] if user else None)
+    return data
 
 
 @app.get("/api/v1/collections")
@@ -986,6 +1023,7 @@ def get_collection_detail(
     )
     if data is None:
         raise ApiError("NOT_FOUND", 404, "诗单不存在")
+    attach_poem_stats(conn, data.get("items"), user["id"] if user else None)
     return data
 
 

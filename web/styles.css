@@ -554,6 +554,19 @@ input,textarea{font:inherit;color:inherit}
 .node.encounter:active{background:var(--accent-soft)}
 .node.encounter .cnt{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .node.encounter .cnt span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 诗卡两个轻状态：我评过/提到过（已遇）+ 公开评论数。小字、靠右，不抢主句 */
+.pc-stats{display:inline-flex;align-items:center;gap:6px;margin-left:auto;flex:none;line-height:1}
+.pc-seen{
+  display:inline-flex;align-items:center;gap:3px;padding:1.5px 5px;border-radius:999px;
+  border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);
+  font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:.5px;white-space:nowrap;
+}
+.pc-seen::before{content:"";width:3.5px;height:3.5px;border-radius:50%;background:var(--accent)}
+.pc-cc{
+  color:var(--ink-3);white-space:nowrap;letter-spacing:.2px;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+}
 .mp-poems .node{margin-bottom:7px}
 .mp-expand{
   display:block;width:100%;margin-top:2px;padding:8px 0;

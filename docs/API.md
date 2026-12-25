@@ -420,13 +420,20 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
       "content": "床前明月光，疑是地上霜。",
       "content_simple": "床前明月光，疑是地上霜。",
       "match": "exact",
-      "fame": 0.93
+      "fame": 0.93,
+      "comment_count": 2,
+      "my_comment": false
     }
   ],
   "next_cursor": null,
   "author": null
 }
 ```
+
+**诗作卡片状态**：`/verses/search`、`/authors/{author}`、`/dynasties/{dynasty}`（`featured`）、`/discover`、`/collections/{id}`、`/clues/{kind}/{value}`、`/me/overview`（`poems` 与 `starters`）返回的每首诗都带两个字段：
+
+- `comment_count`：公共树下可见评论里涉及这首诗的条数（挂靠树根诗、锚定句、正文关联引用都算；同评论者同正文的副本去重；私密树评论不计入）。
+- `my_comment`：当前登录用户写过的评论是否涉及这首诗（含自己私密树里的评论）；匿名访客恒为 `false`。
 
 `author`：当 `q` 恰好是某位作者名（繁简/字号别名归一）时返回规范作者名（如「苏轼」），否则 `null`；前端据此把「直接搜作者」切到与人物志「诗作」完全一致的作者页（全部诗作 + 关于其诗词的评论）。
 
@@ -1015,6 +1022,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.94.0`：新增 server/poem_stats.py：compute_poem_stats / attach_poem_stats，扫描可见评论按涉及诗篇去重计数并计算当前用户是否涉及；authors、verses/search、discover、dynasties、collections/{id}、clues/{kind}/{value}、me/overview 的每个诗作项新增 comment_count 与 my_comment 字段；前端 poemCard 在选择器 .pc-stats 内渲染「已遇」小章与「N 条评论」
 - `0.93.2`：GET /api/v1/authors/{author}/comments 聚合时按「评论者 + fold_key(正文)」去重，保留一条
 - `0.93.1`：GET /api/v1/authors/{author}/comments 改为按内容归属：正文提到的作者、引用诗句的作者（同作者 ≥2 句或 ≥5 字）、锚点落在别诗时的锚点诗作者都计入，无其他信号才回落根诗作者；响应新增 poems（当前作者名下谈到的诗篇，最多 3 首）；新增 extract_author_mentions 辅助函数
 - `0.93.0`：GET /api/v1/authors/{author}/comments 新增：按作者汇总公共树全部可见评论（评论正文/评论者/所属根诗/树，分页，匿名可用）；/verses/search 响应新增 author 字段：查询词恰为作者名时返回规范名，前端据此切到作者页
