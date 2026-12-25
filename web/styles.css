@@ -453,7 +453,6 @@ input,textarea{font:inherit;color:inherit}
 .vc-line::before{content:"「";color:var(--accent-soft)}
 .vc-line::after{content:"」";color:var(--accent-soft)}
 .vc-meta{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin:5px 0 0;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.vc-write{color:var(--accent);white-space:nowrap;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 /* 索引卡：所有诗句预览严格一行（接近一行、绝不折行），超长时用省略号兜底。
    弹层看全文、树卡引用不套用此规则。分句仍是整体，保持原来的合句/分句节奏。 */
 .idx-card .vc-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -564,9 +563,11 @@ input,textarea{font:inherit;color:inherit}
 }
 .pc-seen::before{content:"";width:3.5px;height:3.5px;border-radius:50%;background:var(--accent)}
 .pc-cc{
-  color:var(--ink-3);white-space:nowrap;letter-spacing:.2px;
+  color:var(--ink-3);white-space:nowrap;letter-spacing:.2px;cursor:pointer;
   font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--line);
 }
+.pc-cc:active{color:var(--accent)}
 .mp-poems .node{margin-bottom:7px}
 .mp-expand{
   display:block;width:100%;margin-top:2px;padding:8px 0;
@@ -1093,6 +1094,22 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .poem-sheet-acts{display:flex;gap:9px;margin-top:14px}
 .poem-sheet-acts .btn{flex:1;margin-top:0}
+/* 全诗弹层里的评论区：与作者页评论卡同款，直接显示文字，点一条进树定位 */
+.ps-cmts{margin-top:16px}
+.ps-cmts-head{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  border-top:1px dashed var(--line);padding-top:12px;margin-bottom:8px;
+  font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));
+  font-weight:600;color:var(--ink-2);letter-spacing:.3px;
+}
+.ps-cmts-head em{font-style:normal;font-weight:400;color:var(--ink-3);font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale))}
+.ps-cmt{cursor:pointer;box-shadow:none}
+.ps-cmt:active{background:var(--accent-soft)}
+.ps-cmt-empty{
+  background:var(--card);border:1px dashed var(--line);border-radius:12px;
+  padding:11px 13px;color:var(--ink-3);
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+}
 
 /* ── 提示 ── */
 .toast{

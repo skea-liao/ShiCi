@@ -93,9 +93,10 @@ def test_web_author_search_unified_with_comments(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 1. 检索卡去掉「用这句写」，与作者页诗作卡一致（完整句 + 后续句预览）
+    # 1. 检索卡与作者页诗作卡一致（完整句 + 后续句预览），无独立写作入口
     card = app[app.index("function libraryCard("):app.index("/* ---------- 我的 ---------- */")]
-    assert "write: false" in card and "nextLinesPreview(item, 2)" in card
+    assert "nextLinesPreview(item, 2)" in card
+    assert "write:" not in card and "用这句写" not in card
     assert "index," not in card
     preview = app[app.index("function nextLinesPreview("):app.index("// 意象版图 chip")]
     assert "item.poem.paragraphs" in preview

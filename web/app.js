@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.94.0';
-import { normalizeText } from './variants.js?v=0.94.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.94.0';
+import { T2S } from './t2s.js?v=0.95.0';
+import { normalizeText } from './variants.js?v=0.95.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.0';
 
 const API = '/api/v1';
 
@@ -955,7 +955,7 @@ async function renderMyPath(myEpoch, focus) {
     let writtenOpen = focus === 'written';
     let poemsOpen = false;
 
-    // 诗句卡「用这句写」通过 libraryResults 定位，先设为当前列表
+    // 卡片点击进全诗弹层；列表仍留给替换/刷新时复用
     libraryResults = isNew ? starters : poems;
 
     body.innerHTML = `<div class="mypath">
@@ -963,7 +963,7 @@ async function renderMyPath(myEpoch, focus) {
 
       ${isNew ? `
       <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>先借一句诗起笔</span><em>点卡片，用这句写</em></div>
+        <div class="sec-title"><span>先借一句诗起笔</span><em>点卡片，看全诗 · 写评论</em></div>
         <div class="mp-poems" id="mp-starters">${starters.map((item, i) => poemEncounterCard(item, i)).join('')}</div>
       </div>` : `
       <div class="mp-sec mp-primary">
@@ -1040,13 +1040,6 @@ async function renderMyPath(myEpoch, focus) {
         draw();
         return;
       }
-      // 诗句卡空白 → 用这句写；点诗句由全局 poems-look 委托弹全诗
-      const card = event.target.closest('[data-start-verse]');
-      if (card && !event.target.closest('[data-verse-id]')) {
-        const item = libraryResults[Number(card.dataset.startVerse)];
-        if (item) openWriteSheet({ mode: 'verse', verse: item });
-        return;
-      }
       // 「我写过的」→ 回到这棵树续写（view=owner）
       const openBtn = event.target.closest('[data-open-tree]');
       if (openBtn) {
@@ -1093,25 +1086,27 @@ function pathRecentCard(item) {
 }
 
 // 全站诗句卡统一版式（公共树卡）：朱砂大字整句 + 虚线 + 诗名·作者｜补充 + 可选预览。
-// 点诗句看全诗，点卡片其余处「用这句写」（由各页 data-start-verse 委托处理）。
-// 灵感页、订阅流、检索结果、联想、索引、我遇到的诗、诗单详情全部走这一个函数。
+// 卡片上不再有独立写作按钮：整张卡片（或其中任一状态）点开都是完整诗文弹层，
+// 在弹层里选句、看评论，再写评论。灵感页、订阅流、检索结果、联想、索引、
+// 我遇到的诗、诗单详情全部走这一个函数。
 function poemCard(item, opt = {}) {
-  const { index = -1, meta = '', write = true, preview = '' } = opt;
+  const { meta = '', preview = '' } = opt;
   const line = fullLine(item);
   const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
   const title = item.title || '未题';
   const parts = [disp(title), disp(byline), meta ? disp(meta) : ''].filter(Boolean);
-  const tail = write ? '<span class="vc-write">用这句写 ›</span>' : '';
   // 两个轻状态：我评过/提到过（已遇）+ 目前公开评论数；零评论不显示数字，避免满屏 0。
   const cc = Number(item.comment_count || 0);
   const badges = [
     item.my_comment ? '<span class="pc-seen" title="我评过或提到过这首诗">已遇</span>' : '',
-    cc > 0 ? `<span class="pc-cc" title="${cc} 条评论">${cc > 99 ? '99+' : cc} 条评论</span>` : '',
+    cc > 0
+      ? `<span class="pc-cc" role="button" tabindex="0" data-open-comments="1" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}" title="查看这 ${cc} 条评论">${cc > 99 ? '99+' : cc} 条评论</span>`
+      : '',
   ].filter(Boolean).join('');
   const stats = badges ? `<span class="pc-stats">${badges}</span>` : '';
-  return `<article class="node encounter"${index >= 0 ? ` data-start-verse="${index}"` : ''}>
+  return `<article class="node encounter" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">
     <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">${disp(line)}</div>
-    <div class="cnt"><span>${parts.join(' · ')}</span>${stats}${tail}</div>
+    <div class="cnt"><span>${parts.join(' · ')}</span>${stats}</div>
     ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
   </article>`;
 }
@@ -1707,7 +1702,6 @@ function searchLayout() {
 // withAuthor 保留参数兼容调用方；统一卡一律在署名行带上作者，不再区分索引维度。
 function idxPoemCard(item, withAuthor = false) {
   return poemCard(item, {
-    write: false,
     preview: nextLinesPreview(item, 2),
   });
 }
@@ -2012,7 +2006,7 @@ async function renderLibrary(q, myEpoch, scope) {
       const total = Number((data.stats && data.stats.poems) || items.length);
       setCards(items);
       body.innerHTML = items.length
-        ? `<div class="sec-title"><span>共 ${total} 首</span><em>点诗句用这句写</em></div>`
+        ? `<div class="sec-title"><span>共 ${total} 首</span><em>点卡片，看全诗 · 写评论</em></div>`
           + items.map((item, i) => poemEncounterCard(item, i)).join('')
         : emptyState({ title: '还没有遇到诗', text: '写一句感想，诗句会自己浮现。' });
     } catch (error) {
@@ -2156,12 +2150,6 @@ async function renderLibrary(q, myEpoch, scope) {
         loadChallenges();
       });
       return;
-    }
-    // 卡片空白 → 以这句诗起写（写完自动成树）；看全文由全局捕获委托处理。
-    const card = event.target.closest('[data-start-verse]');
-    if (card && !event.target.closest('[data-verse-id]')) {
-      const item = libraryResults[Number(card.dataset.startVerse)];
-      if (item) openWriteSheet({ mode: 'verse', verse: item });
     }
   };
 
@@ -2506,7 +2494,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.94.0`),
+      fetch(`./chronicle_sushi.html?v=0.95.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2553,7 +2541,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.94.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.95.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3123,7 +3111,13 @@ async function openReadingsSheet({ poemId, source, author, verse, onDone } = {})
 
   writeBtn.onclick = () => {
     close();
-    openWriteSheet({ mode: 'verse', verse, onDone: () => { if (onDone) onDone(); } });
+    // 写评论前先看完整诗文与评论，由全诗弹层里的「写评论」进入写作。
+    openPoemSheet({
+      verseId: (verse && verse.verse_id) || '',
+      q: (verse && verse.content) || source || '',
+      focus: (verse && verse.content) || '',
+      onDone: () => { if (onDone) onDone(); },
+    });
   };
   body.onclick = (event) => {
     const t = event.target.closest('[data-rd-tree]');
@@ -3212,7 +3206,7 @@ function openSubscriptionSheet(onDone) {
 
 // 诗单详情：全部诗词 + 是否点亮 + 一键订阅/退订（订阅与挑战共用同一诗单）。
 function openCollectionSheet(colId, onDone) {
-  const { el } = openSheet(`<div class="sheet-head"><b>诗单</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+  const { el, close } = openSheet(`<div class="sheet-head"><b>诗单</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="col-sheet" data-col-sheet>${loading('载入诗单…')}</div>`);
   const box = $('[data-col-sheet]', el);
   let data = null;
@@ -3267,8 +3261,10 @@ function openCollectionSheet(colId, onDone) {
       row.onclick = (event) => {
         const it = items[Number(row.dataset.colVerse)];
         if (!it) return;
-        if (event.target.closest('[data-verse-id]')) return;
-        openWriteSheet({ mode: 'verse', verse: it });
+        if (event.target.closest('[data-verse-id]')) return; // 点诗句由全局委托弹全诗
+        // 写评论一律先弹完整诗文（含评论），在弹层里选句再写。
+        close();
+        openPoemSheet({ verseId: it.verse_id || '', q: fullLine(it), focus: fullLine(it) });
       };
     });
   }
@@ -3278,9 +3274,8 @@ function openCollectionSheet(colId, onDone) {
 
 function libraryCard(item, index) {
   // 与作者页诗作卡（idxPoemCard）完全一致：命中句补全成完整语义句打头，
-  // 后续句作预览，卡片上不再放「用这句写」；要写时点诗句进全诗弹层再写。
+  // 后续句作预览；点卡片进完整诗文弹层，看评论、选句、写评论都从那里进。
   return poemCard(item, {
-    write: false,
     preview: nextLinesPreview(item, 2),
   });
 }
@@ -3948,8 +3943,21 @@ function poemSheetLines(verse, focusLine, byNorm, picks = []) {
     || renderRows(groupIntoRows(verse.paragraphs), focusLine, renderClause);
 }
 
+// 全诗弹层里的一条评论：直接显示正文，注明评论者与挂靠的诗篇；
+// 点一条进对应树并定位到该评论，正文里标红的诗句仍可点开对应全诗。
+function poemCommentCard(item) {
+  const root = item.root || {};
+  const meta = [disp(item.author || '匿名'), root.title ? `《${disp(root.title)}》` : '']
+    .filter(Boolean).join(' · ');
+  return `<article class="hl acmt ps-cmt" data-cmt-tree="${esc(item.tree_id)}" data-cmt-node="${esc(item.node_id)}">
+    <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
+    <div class="hl-meta">${meta}</div>
+  </article>`;
+}
+
 // 诗文全文查看：tree/parent 为树页上下文，选句写评论时直接接到原树，不另起新树。
-async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = null, onDone } = {}) {
+// 全诗下方同时列出「关于这首诗的评论」；showComments 时打开即滚动到评论区。
+async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = null, onDone, showComments = false } = {}) {
   // 关闭按钮在建层时就存在，由 openSheet 内置绑定；内容注入独立容器。
   const { el, close } = openSheet(`<div class="poem-sheet">
     <button class="sheet-x poem-sheet-x" data-close title="关闭" aria-label="关闭">×</button>
@@ -3984,24 +3992,28 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
     return;
   }
 
-  // 逐句 verse_id：按归一文本建索引，供点选任意一句时精确挂到该句。
+  // 逐句 verse_id：按归一文本建索引，供点选任意一句时精确挂到该句；
+  // 同时取这首诗的公开评论（与卡片上的「N 条评论」同口径），直接铺在诗下。
   const byNorm = new Map();
+  let commentData = { total: 0, items: [] };
   if (verse.poem_id) {
-    try {
-      const verseData = await api(`/poems/${encodeURIComponent(verse.poem_id)}/verses`, { token: '' });
-      for (const item of verseData.items || []) {
-        const key = norm(toSimple(item.content || ''));
-        if (key && !byNorm.has(key)) {
-          byNorm.set(key, {
-            verse_id: item.verse_id,
-            content: item.content,
-            author: verse.author || '',
-            title: verse.title || '',
-            dynasty: verse.dynasty || '',
-          });
-        }
+    const [verseData, cmtData] = await Promise.all([
+      api(`/poems/${encodeURIComponent(verse.poem_id)}/verses`, { token: '' }).catch(() => null),
+      api(`/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=0&limit=5`).catch(() => null),
+    ]);
+    for (const item of (verseData && verseData.items) || []) {
+      const key = norm(toSimple(item.content || ''));
+      if (key && !byNorm.has(key)) {
+        byNorm.set(key, {
+          verse_id: item.verse_id,
+          content: item.content,
+          author: verse.author || '',
+          title: verse.title || '',
+          dynasty: verse.dynasty || '',
+        });
       }
-    } catch { /* 逐句映射不可用时仍可看全诗、以触发句写 */ }
+    }
+    if (cmtData && typeof cmtData === 'object') commentData = cmtData;
   }
 
   const focusLine = focus || verse.content || '';
@@ -4014,6 +4026,9 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
   // 古文（赋/记/说/序/论/表/铭）加一个淡色体裁标记，与诗词区分；不引新颜色。
   const genreTag = verse.kind === 'wen' && verse.genre
     ? `<span class="genre-tag">${disp(verse.genre)}</span>` : '';
+  const cmts = Array.isArray(commentData.items) ? commentData.items : [];
+  const cmtTotal = Number(commentData.total || cmts.length);
+  let cmtOffset = cmts.length;
   content.innerHTML = `
     <div class="ps-head">
       <h3>${disp(verse.title || '未题')}${genreTag}</h3>
@@ -4021,8 +4036,15 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
     </div>
     ${prologueHtml}
     <div class="poem-sheet-lines">${lines}</div>
+    <div class="ps-cmts" id="ps-cmts">
+      <div class="ps-cmts-head"><span>关于这首诗的评论</span><em>${cmtTotal ? `${cmtTotal} 条` : ''}</em></div>
+      <div id="ps-cmt-list">${cmtTotal
+        ? cmts.map((it) => poemCommentCard(it)).join('')
+        : '<div class="ps-cmt-empty">还没有人评过这首诗，点下方「写评论」写第一句。</div>'}</div>
+      <div id="ps-cmt-more"></div>
+    </div>
     <div class="poem-sheet-acts">
-      <button class="btn" data-poem-start>用这句写</button>
+      <button class="btn" data-poem-start>写评论</button>
       <button class="btn ghost" data-close>关闭</button>
     </div>`;
 
@@ -4070,6 +4092,47 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
     });
   }
 
+  // 评论区：点卡片进树并定位到这条评论；点正文里的诗句仍走全局委托看对应全诗。
+  const cmtList = $('#ps-cmt-list', el);
+  const cmtMore = $('#ps-cmt-more', el);
+  const cmtBox = $('#ps-cmts', el);
+  if (cmtBox) {
+    cmtBox.addEventListener('click', (event) => {
+      const card = event.target.closest('.ps-cmt');
+      if (!card || event.target.closest('[data-verse-id]')) return;
+      close();
+      navigate(`/tree/${encodeURIComponent(card.dataset.cmtTree)}?focus=${encodeURIComponent(card.dataset.cmtNode)}`);
+    });
+  }
+  function renderCmtMore() {
+    if (!cmtMore) return;
+    cmtMore.innerHTML = cmtOffset < cmtTotal
+      ? `<button class="btn ghost" type="button" data-ps-cmt-more>展开全部 ${cmtTotal} 条评论</button>` : '';
+    const btn = $('[data-ps-cmt-more]', el);
+    if (!btn) return;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = '载入中…';
+      try {
+        while (cmtOffset < cmtTotal) {
+          const page = await api(`/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=${cmtOffset}&limit=50`);
+          if (!cmtList || !cmtList.isConnected) return;
+          const more = Array.isArray(page.items) ? page.items : [];
+          if (!more.length) break;
+          cmtList.insertAdjacentHTML('beforeend', more.map((it) => poemCommentCard(it)).join(''));
+          cmtOffset += more.length;
+        }
+      } catch (error) {
+        toast(error.message || '评论载入失败');
+      }
+      if (cmtList && cmtList.isConnected) renderCmtMore();
+    };
+  }
+  renderCmtMore();
+  if (showComments && cmtBox) {
+    setTimeout(() => cmtBox.scrollIntoView({ block: 'start', behavior: 'smooth' }), 90);
+  }
+
   const startBtn = $('[data-poem-start]', el);
   if (startBtn) {
     startBtn.onclick = () => {
@@ -4079,7 +4142,7 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
         // 树页上下文：以选中句另起新树，同时作为分支挂回当前树（双向可链接）。
         openWriteSheet({ mode: 'branch', tree, parent: parent || null, anchorVerse: chosen, onDone: onDone || refreshCurrent });
       } else {
-        openWriteSheet({ mode: 'verse', verse: chosen });
+        openWriteSheet({ mode: 'verse', verse: chosen, onDone: onDone || undefined });
       }
     };
   }
@@ -4704,7 +4767,14 @@ document.addEventListener('click', (event) => {
   const parent = nodeEl
     ? (activeTree.nodes || []).find((n) => n.id === nodeEl.dataset.node) || null
     : null;
-  openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: inTree ? activeTree : null, parent });
+  openPoemSheet({
+    verseId,
+    q,
+    focus: link.dataset.focus || '',
+    tree: inTree ? activeTree : null,
+    parent,
+    showComments: Boolean(link.dataset.openComments),
+  });
 }, true);
 
 document.addEventListener('click', (event) => {

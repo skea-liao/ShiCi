@@ -62,7 +62,7 @@ from server import readings as readings_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
-from server.poem_stats import attach_poem_stats
+from server.poem_stats import attach_poem_stats, comments_for_poem
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
 from server.themes import (
@@ -685,6 +685,25 @@ def get_poem_verses(poem_id: str, conn=Depends(get_db)):
             for row in rows
         ]
     }
+
+
+@app.get("/api/v1/poems/{poem_id}/comments")
+def get_poem_comments(
+    poem_id: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    conn=Depends(get_db),
+):
+    """某首诗的公开评论（与卡片上的「N 条评论」同口径，匿名可用）。
+
+    评论挂靠树的根诗、锚定的诗句、正文关联引用到这首诗都算；同评论者同正文
+    的复制副本去重。每条带评论者、正文、关联诗句与挂靠树，点一条可进树定位。
+    """
+    exists = conn.execute("SELECT 1 FROM poem WHERE id = ?", (poem_id,)).fetchone()
+    if exists is None:
+        raise ApiError("NOT_FOUND", 404, "诗不存在")
+    total, items = comments_for_poem(conn, poem_id, offset=offset, limit=limit)
+    return {"poem_id": poem_id, "total": total, "items": items}
 
 
 @app.get("/api/v1/authors/{author}")

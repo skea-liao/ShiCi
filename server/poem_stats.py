@@ -16,6 +16,7 @@ import json
 import sqlite3
 
 from scripts.poetry_search import fold_key
+from server.db import fetch_user, fetch_verse
 
 
 def compute_poem_stats(
@@ -100,3 +101,90 @@ def attach_poem_stats(
         it["comment_count"] = int(st["count"]) if st else 0
         it["my_comment"] = bool(st and st["mine"])
     return items
+
+
+def comments_for_poem(
+    conn: sqlite3.Connection,
+    poem_id: str,
+    offset: int = 0,
+    limit: int = 20,
+) -> tuple[int, list[dict]]:
+    """公共树下涉及某首诗的全部可见评论（与 comment_count 同口径）。
+
+    涉及 = 评论挂靠树的根诗 / 评论锚定的诗句 / 评论正文关联引用的诗句。
+    同一评论者相同正文（简繁/标点归一）的复制副本只保留一条；按时间倒序。
+    每条带评论者、正文、关联诗句与挂靠树，前端直接显示文字并可点进树定位。
+    """
+    rows = conn.execute(
+        """
+        SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
+               n.created_at, t.root_verse_id,
+               rv.poem_id AS root_poem_id,
+               av.poem_id AS anchor_poem_id
+        FROM node n
+        JOIN tree t ON t.id = n.tree_id
+        JOIN verse rv ON rv.id = t.root_verse_id
+        LEFT JOIN verse av ON av.id = n.anchor_verse_id
+        WHERE n.status = 'visible' AND t.visibility = 'public'
+        ORDER BY n.created_at DESC, n.id DESC
+        """
+    ).fetchall()
+    verse_poem_cache: dict[str, str] = {}
+
+    def poem_of_verse(vid: str) -> str:
+        if vid not in verse_poem_cache:
+            r = conn.execute("SELECT poem_id FROM verse WHERE id = ?", (vid,)).fetchone()
+            verse_poem_cache[vid] = (r["poem_id"] or "") if r else ""
+        return verse_poem_cache[vid]
+
+    seen: set[tuple[str, str]] = set()
+    items: list[dict] = []
+    for row in rows:
+        try:
+            links = json.loads(row["verse_links"] or "[]")
+        except (ValueError, TypeError):
+            links = []
+        if not isinstance(links, list):
+            links = []
+        pids: set[str] = set()
+        if row["root_poem_id"]:
+            pids.add(row["root_poem_id"])
+        if row["anchor_poem_id"]:
+            pids.add(row["anchor_poem_id"])
+        for link in links:
+            if not isinstance(link, dict):
+                continue
+            pid = str(link.get("poem_id") or "").strip()
+            if not pid and link.get("verse_id"):
+                pid = poem_of_verse(str(link["verse_id"]))
+            if pid:
+                pids.add(pid)
+        if poem_id not in pids:
+            continue
+        body = fold_key(row["content"] or "")
+        if body:
+            key = (row["author_id"] or "", body)
+            if key in seen:
+                continue
+            seen.add(key)
+        user = fetch_user(conn, row["author_id"])
+        verse = fetch_verse(conn, row["root_verse_id"]) or {}
+        items.append(
+            {
+                "node_id": row["id"],
+                "tree_id": row["tree_id"],
+                "content": row["content"] or "",
+                "verse_links": links,
+                "author": user["nickname"] if user else "匿名",
+                "created_at": row["created_at"],
+                "root": {
+                    "verse_id": row["root_verse_id"],
+                    "title": verse.get("title", ""),
+                    "author": verse.get("author", ""),
+                    "content": verse.get("content", ""),
+                    "paragraphs": verse.get("paragraphs", []),
+                },
+            }
+        )
+    total = len(items)
+    return total, items[offset: offset + limit]

@@ -275,6 +275,7 @@
 | 4 | GET | `/api/v1/verses/{verse_id}` | 单句详情（含全诗） |
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
+| 5a1 | GET | `/api/v1/poems/{poem_id}/comments?offset&limit` | 某首诗的公开评论（与卡片「N 条评论」同口径：挂靠根诗/锚定句/正文引用都算，去重，匿名可用） |
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（按全网公认名篇榜单排序，其余按规整度兜底、分页、带总数） |
 | 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（按内容归属：提到/引用其诗也算；直接给评论正文、评论者、提到的诗篇与挂靠树，匿名可用） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
@@ -464,6 +465,24 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
   "title": "静夜思",
   "paragraphs": ["床前明月光，疑是地上霜。", "举头望明月，低头思故乡。"],
   "verses": [ { "verse_id": "v_7c1f...", "line_no": 0, "content": "床前明月光，疑是地上霜。" } ]
+}
+```
+
+#### GET `/api/v1/poems/{poem_id}/comments`
+
+某首诗的公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 20，1–100）。口径与诗卡上的 `comment_count` 完全一致：评论挂靠树的根诗、锚定的诗句、正文关联引用到这首诗都算；同一评论者相同正文（简繁/标点归一）的复制副本只保留一条；只取公共树下可见节点，按时间倒序。网页端全诗弹层用它直接铺开评论文字。
+
+```json
+{
+  "poem_id": "p_3a9e...",
+  "total": 3,
+  "items": [
+    { "node_id": "nod_...", "tree_id": "tre_...", "author": "拾句人",
+      "content": "横看成岭侧成峰，换个角度真不一样。", "verse_links": [],
+      "created_at": "2026-12-25T19:19:59.388190Z",
+      "root": { "verse_id": "v_...", "title": "题西林壁", "author": "苏轼",
+                "content": "横看成岭侧成峰，远近高低各不同。", "paragraphs": ["……"] } }
+  ]
 }
 ```
 
@@ -1022,6 +1041,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.95.0`：新增 GET /api/v1/poems/{poem_id}/comments：按诗篇聚合公共树可见评论（挂靠根诗/锚定句/正文关联都算，按评论者+正文去重，分页，匿名可用），口径与 comment_count 一致；全诗弹层并行拉取逐句映射与该诗评论并直接展示；poemCard 去掉 write/vc-write 与 data-start-verse，整卡 data-verse-id，评论数徽章 data-open-comments 直达评论区；openPoemSheet 增 showComments 与评论区（poemCommentCard、展开全部）；诗单与共读入口改为先弹全诗；全站仅保留全诗弹层一处因诗写作入口 mode:'verse'
 - `0.94.0`：新增 server/poem_stats.py：compute_poem_stats / attach_poem_stats，扫描可见评论按涉及诗篇去重计数并计算当前用户是否涉及；authors、verses/search、discover、dynasties、collections/{id}、clues/{kind}/{value}、me/overview 的每个诗作项新增 comment_count 与 my_comment 字段；前端 poemCard 在选择器 .pc-stats 内渲染「已遇」小章与「N 条评论」
 - `0.93.2`：GET /api/v1/authors/{author}/comments 聚合时按「评论者 + fold_key(正文)」去重，保留一条
 - `0.93.1`：GET /api/v1/authors/{author}/comments 改为按内容归属：正文提到的作者、引用诗句的作者（同作者 ≥2 句或 ≥5 字）、锚点落在别诗时的锚点诗作者都计入，无其他信号才回落根诗作者；响应新增 poems（当前作者名下谈到的诗篇，最多 3 首）；新增 extract_author_mentions 辅助函数

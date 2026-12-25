@@ -619,9 +619,9 @@ def test_web_write_first_refactor(client):
     # v0.44.0 起主诗也保留进 verse_links，保证正文里提到的诗句能标红可点开。
     assert "const links = st.links;" in app
 
-    # 诗句涌现：看全文主按钮改为「用这句写」（v0.49.0 起传入选中的句子 chosen）
-    assert "用这句写" in app
-    assert "openWriteSheet({ mode: 'verse', verse: chosen })" in app
+    # v0.95.0 起诗句卡不再有「用这句写」；写作前先弹完整诗文，再由全诗弹层进入
+    assert "用这句写" not in app
+    assert "openWriteSheet({ mode: 'verse', verse: chosen, onDone: onDone || undefined })" in app
 
     # 发现独立页 + 路由
     assert "function renderDiscoverPage(" in app
@@ -647,9 +647,10 @@ def test_web_page_architecture_v041(client):
     assert "scope === 'mine'" in app and "mode === 'mine'" in app
     assert "id=\"mine-body\"" in app
     assert "api('/me/overview?poems_limit=500')" in app
-    # 「用这句写」提为卡片主动作
-    assert '<span class="vc-write">用这句写 ›</span>' in app
-    assert ".vc-write{" in styles
+    # 诗卡不再有独立写作入口：整张卡片点开全诗弹层，评论数徽章直达评论区
+    assert '<span class="vc-write">' not in app and ".vc-write{" not in styles
+    assert 'data-open-comments="1"' in app
+    assert "showComments: Boolean(link.dataset.openComments)" in app
     assert ".node.encounter{" in styles and ".node .seed{" in styles and ".node .prev{" in styles
 
     # 评论页：v0.89.0 起以评论参与为主，三处大标题加大加粗
@@ -808,7 +809,7 @@ def test_web_poem_sheet_pick_sentence_and_branch_v0500(client):
     assert ".clause.picked{color:var(--accent);font-weight:600}" in styles
     # 委托只在树页带上下文，避免首页误带残留 activeTree
     assert r"/^#\/tree\//.test(location.hash) && activeTree" in app
-    assert "openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: inTree ? activeTree : null, parent });" in app
+    assert "openPoemSheet({" in app and "showComments: Boolean(link.dataset.openComments)" in app
     # v0.87.0 一诗一树：mode:'branch' 仍以选中句为锚点，但只在同一棵树内接力
     assert "openWriteSheet({ mode: 'branch', tree, parent: parent || null, anchorVerse: chosen," in app
     assert "/branches`" in app
@@ -931,7 +932,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.94.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.95.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1056,7 +1057,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.94.0" in app
+    assert "./novel_xinqiji/index.html?v=0.95.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1115,7 +1116,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.94.0" in app
+    assert "./novel_xinqiji/index.html?v=0.95.0" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
