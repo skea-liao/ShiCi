@@ -126,6 +126,54 @@ def _author_verse(index: VerseIndex, author: str, max_items: int = 3) -> list[di
     return out
 
 
+def _collection_candidates(index: VerseIndex, db_path: str, cid: str) -> list[dict]:
+    """一份订阅诗单的全部候选句（按诗单名篇顺序）。"""
+    from server import collections as cols
+    from server.clues import _poem_paragraphs
+
+    members = cols.load_collections(index.conn, db_path, [cid]).get(cid) or []
+    picked: list[dict] = []
+    for m in members:
+        paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
+        picked.append({
+            "verse_id": m["verse_id"],
+            "poem_id": m["poem_id"],
+            "dynasty": m.get("dynasty") or "",
+            "author": m.get("author") or "",
+            "title": clean_title(m.get("title") or ""),
+            "content": m.get("content") or (paras[0] if paras else ""),
+            "normalized_simple": (paras[0] if paras else ""),
+            "subscribed": True,
+        })
+    return picked
+
+
+def _poet_candidates(
+    index: VerseIndex, db_path: str, poet: str, max_items: int
+) -> list[dict]:
+    """一位订阅诗人的候选：代表作锚点在前，作者专题名篇补足。"""
+    from server import collections as cols
+    from server.clues import _poem_paragraphs
+
+    picked = [dict(row) for row in _author_verse(index, poet, max_items=max_items)]
+    col_id = f"author:{poet}"
+    members = cols.load_collections(index.conn, db_path, [col_id]).get(col_id) or []
+    for m in members:
+        paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
+        picked.append({
+            "verse_id": m["verse_id"],
+            "poem_id": m["poem_id"],
+            "dynasty": m.get("dynasty") or "",
+            "author": m.get("author") or poet,
+            "title": clean_title(m.get("title") or ""),
+            "content": m.get("content") or (paras[0] if paras else ""),
+            "normalized_simple": paras[0] if paras else "",
+        })
+    if not picked:
+        picked = [dict(row) for row in index.by_authors([poet], per_author=max_items)]
+    return picked
+
+
 def recommendations(
     db_path: str,
     subscriptions: list[dict],
@@ -148,6 +196,7 @@ def recommendations(
     poets: list[str] = []
     imageries: list[str] = []
     collections: list[str] = []
+    ordered_sources: list[tuple[str, str]] = []
     for sub in subscriptions:
         kind = sub.get("kind")
         value = (sub.get("value") or "").strip()
@@ -155,10 +204,13 @@ def recommendations(
             continue
         if kind == "poet" and value not in poets:
             poets.append(value)
+            ordered_sources.append((kind, value))
         elif kind == "imagery" and value not in imageries:
             imageries.append(value)
+            ordered_sources.append((kind, value))
         elif kind == "collection" and value not in collections:
             collections.append(value)
+            ordered_sources.append((kind, value))
 
     index = VerseIndex(db_path)
     try:
@@ -221,98 +273,30 @@ def recommendations(
                 item["subscribed"] = subscribed
                 items.append(item)
 
-        # 诗单订阅优先：按诗单名篇逐份轮转取句，多份订阅不互相挤掉
-        if collections:
-            from server import collections as cols
-            from server.clues import _poem_paragraphs, clean_title
-            all_cols = cols.load_collections(index.conn, db_path, collections)
-            rows_by_col = []
-            for cid in collections:
-                members = all_cols.get(cid) or []
-                picked = []
-                for m in members:
-                    paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
-                    picked.append({
-                        "verse_id": m["verse_id"],
-                        "poem_id": m["poem_id"],
-                        "dynasty": m.get("dynasty") or "",
-                        "author": m.get("author") or "",
-                        "title": clean_title(m.get("title") or ""),
-                        "content": m.get("content") or (paras[0] if paras else ""),
-                        "normalized_simple": (paras[0] if paras else ""),
-                        "subscribed": True,
-                    })
-                if picked:
-                    rows_by_col.append(picked)
-            for i in range(limit):
-                for picked in rows_by_col:
-                    if i < len(picked):
-                        absorb([picked[i]], subscribed=True)
-                        if len(items) >= limit:
-                            break
+        # 所有订阅来源（诗单 / 诗人 / 意象）同权轮转交错：组合订阅时每类都能
+        # 在每一屏出现，不会因为诗单候选先把整屏占满而把诗人挤掉；多份诗单、
+        # 多位诗人之间也同样交替。按订阅顺序建队列，先订的更靠前。
+        queues: list[list[dict]] = []
+        for kind, value in ordered_sources:
+            if kind == "collection":
+                queues.append(_collection_candidates(index, db_path, value))
+            elif kind == "poet":
+                queues.append(_poet_candidates(index, db_path, value, limit))
+            else:
+                queues.append(_imagery_candidates(
+                    index, str(db_path), [value], max(limit * 2, 12)
+                ))
+        queues = [q for q in queues if q]
+        rounds = max((len(q) for q in queues), default=0)
+        for idx in range(rounds):
+            for q in queues:
+                if idx >= len(q):
+                    continue
+                absorb([q[idx]], subscribed=True)
                 if len(items) >= limit:
                     break
-
-        # 诗人订阅优先：每位订阅诗人轮转取锚点代表作，尽量填满整屏，
-        # 不让「月」等通用意象兜底把订阅对象挤掉。
-        if poets and len(items) < limit:
-            by_poet = {p: _author_verse(index, p, max_items=limit) for p in poets}
-            for i in range(limit):
-                for p in poets:
-                    if i < len(by_poet[p]):
-                        absorb([by_poet[p][i]], subscribed=True)
-                        if len(items) >= limit:
-                            break
-                if len(items) >= limit:
-                    break
-            # 锚点不足的订阅诗人，用其作者专题名篇补足（仍属于订阅对象）。
-            # 各诗人的候选交错合并（round-robin），避免某一位诗人占满全部名额、
-            # 其余订阅对象一首都轮不到。
-            room = limit - len(items)
-            if room > 0:
-                from server import collections as cols
-                from server.clues import _poem_paragraphs, clean_title as _cl
-                picked_by_poet: list[list[dict]] = []
-                for p in poets:
-                    col_id = f"author:{p}"
-                    members = cols.load_collections(index.conn, db_path, [col_id]).get(col_id) or []
-                    picked = []
-                    for m in members:
-                        paras = m.get("paragraphs") or _poem_paragraphs(index.conn, m["poem_id"])
-                        picked.append({
-                            "verse_id": m["verse_id"],
-                            "poem_id": m["poem_id"],
-                            "dynasty": m.get("dynasty") or "",
-                            "author": m.get("author") or p,
-                            "title": _cl(m.get("title") or ""),
-                            "content": m.get("content") or (paras[0] if paras else ""),
-                            "normalized_simple": paras[0] if paras else "",
-                        })
-                    picked_by_poet.append(picked)
-                merged: list[dict] = []
-                rounds = max((len(lst) for lst in picked_by_poet), default=0)
-                for idx in range(rounds):
-                    for lst in picked_by_poet:
-                        if idx < len(lst):
-                            merged.append(lst[idx])
-                for m in merged:
-                    if len(items) >= limit:
-                        break
-                    absorb([m], subscribed=True)
-                # 专题也落空且无锚点的诗人，退回按作者直接取句
-                room = limit - len(items)
-                if room > 0:
-                    for p in poets:
-                        if p in AUTHOR_ANCHORS or room <= 0:
-                            continue
-                        absorb(index.by_authors([p], per_author=2)[:room], subscribed=True)
-                        room = limit - len(items)
-
-        # 意象订阅：经典锚点 + 泛匹配名篇大池，池子够大才能换一批翻看其他名篇
-        if imageries:
-            room = limit - len(items)
-            if room > 0:
-                absorb(_imagery_candidates(index, str(db_path), imageries, room), subscribed=True)
+            if len(items) >= limit:
+                break
 
         # 无任何订阅：默认名家名篇 + 经典意象兜底
         if not poets and not imageries and not collections:

@@ -321,3 +321,147 @@ def test_cold_start_dedupes_variant_editions_of_same_poem(db_file):
     items = recommendations(str(db_file), [], limit=8)["items"]
     titles = [t for t in items if "静夜思" in fold_key(t.get("title") or "")]
     assert len(titles) <= 1, f"同诗异文不应重复出现: {titles}"
+
+
+def _seed_poems(db_file, author, lines, prefix):
+    """给测试库塞入同一作者的多首独立诗（首句即锚点）。"""
+    import json
+    import re
+    import sqlite3
+
+    conn = sqlite3.connect(db_file)
+    try:
+        for i, line in enumerate(lines):
+            pid = f"p_{prefix}_{i}"
+            title = f"{prefix}诗{i}"
+            norm = re.sub(r"[，。！？、；：\s]", "", line)
+            conn.execute(
+                "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+                "VALUES (?, '唐', 'shi', ?, ?, ?, ?, ?, 0.9)",
+                (pid, author, title, json.dumps([line], ensure_ascii=False), author, title),
+            )
+            conn.execute(
+                "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, content, normalized, "
+                "char_len, content_simple, normalized_simple, fame) "
+                "VALUES (?, ?, '唐', 'shi', ?, ?, 0, ?, ?, ?, ?, ?, 0.9)",
+                (f"v_{prefix}_{i}", pid, author, title, line, norm, len(norm), line, norm),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _book_def(book_id, name, author, chars):
+    return {
+        "id": book_id, "name": name, "group": "经典选本", "desc": "测试",
+        "picks": [(author, f"书诗第{c}") for c in chars],
+    }
+
+
+def _book_lines(chars):
+    return [f"书诗第{c}句，清风徐来。" for c in chars]
+
+
+def test_discover_poet_and_collection_combined_interleaved(client, db_file, monkeypatch):
+    """v0.95.3：诗人 + 诗单组合订阅交错出现，诗单不能把诗人整屏挤掉。"""
+    from server import collections as cols
+
+    su_lines = [
+        "明月几时有，把酒问青天。", "但愿人长久，千里共婵娟。", "大江东去，浪淘尽。",
+        "竹杖芒鞋轻胜马，谁怕？", "不识庐山真面目，只缘身在此山中。",
+        "欲把西湖比西子，淡妆浓抹总相宜。", "十年生死两茫茫，不思量。", "老夫聊发少年狂，左牵黄。",
+    ]
+    _seed_poems(db_file, "苏轼", su_lines, "su_mix")
+    chars = "甲乙丙丁戊己庚辛"
+    _seed_poems(db_file, "诗单作者", _book_lines(chars), "book_mix")
+    monkeypatch.setattr(cols, "COLLECTION_DEFS", [_book_def("book_mix", "混合诗单", "诗单作者", chars)])
+
+    _, headers = login(client, "组合订阅")
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "苏轼"}, headers=headers)
+    client.post("/api/v1/subscriptions", json={"kind": "collection", "value": "book_mix"}, headers=headers)
+
+    items = client.get("/api/v1/discover?limit=8&offset=0", headers=headers).json()["items"]
+    authors = [it["author"] for it in items]
+    assert len(items) == 8
+    assert "苏轼" in authors and "诗单作者" in authors, f"组合订阅两类都要出现: {authors}"
+    assert sum(a == "苏轼" for a in authors) == 4, f"诗人应占约一半名额: {authors}"
+    assert all(a != b for a, b in zip(authors, authors[1:])), f"两类应交替出现: {authors}"
+    assert all("明月几时有" not in it["content"] or it["author"] == "苏轼" for it in items)
+
+    # 换一批仍维持两类交错，且不与上一批重复
+    nxt = client.get("/api/v1/discover?limit=8&offset=8", headers=headers).json()["items"]
+    nauthors = [it["author"] for it in nxt]
+    assert "苏轼" in nauthors and "诗单作者" in nauthors, f"第二批也应有诗人: {nauthors}"
+    assert not ({it["verse_id"] for it in items} & {it["verse_id"] for it in nxt})
+
+
+def test_discover_multiple_poets_and_collections_all_interleaved(client, db_file, monkeypatch):
+    """v0.95.3：2 诗人 + 2 诗单四路订阅，每路都拿到均等名额、交错不挤占。"""
+    from server import collections as cols
+
+    _seed_poems(db_file, "苏轼", [
+        "明月几时有，把酒问青天。", "但愿人长久，千里共婵娟。", "大江东去，浪淘尽。",
+        "竹杖芒鞋轻胜马，谁怕？", "不识庐山真面目，只缘身在此山中。", "欲把西湖比西子。",
+        "十年生死两茫茫。", "老夫聊发少年狂。",
+    ], "su_four")
+    _seed_poems(db_file, "王维", [
+        "大漠孤烟直，长河落日圆。", "西出阳关无故人。", "空山新雨后，天气晚来秋。",
+        "独在异乡为异客。", "明月松间照，清泉石上流。", "竹喧归浣女。",
+        "行到水穷处，坐看云起时。", "红豆生南国。",
+    ], "ww_four")
+    ca = "甲乙丙丁戊己庚辛"
+    cb = "子丑寅卯辰巳午未"
+    _seed_poems(db_file, "诗单甲作者", _book_lines(ca), "book_a")
+    _seed_poems(db_file, "诗单乙作者", [f"书诗第{c}句，细雨斜风。" for c in cb], "book_b")
+    monkeypatch.setattr(cols, "COLLECTION_DEFS", [
+        _book_def("book_a", "诗单甲", "诗单甲作者", ca),
+        _book_def("book_b", "诗单乙", "诗单乙作者", cb),
+    ])
+
+    _, headers = login(client, "四路订阅")
+    for payload in [
+        {"kind": "poet", "value": "苏轼"}, {"kind": "poet", "value": "王维"},
+        {"kind": "collection", "value": "book_a"}, {"kind": "collection", "value": "book_b"},
+    ]:
+        client.post("/api/v1/subscriptions", json=payload, headers=headers)
+
+    items = client.get("/api/v1/discover?limit=8&offset=0", headers=headers).json()["items"]
+    authors = [it["author"] for it in items]
+    assert len(items) == 8
+    assert set(authors) == {"苏轼", "王维", "诗单甲作者", "诗单乙作者"}, authors
+    assert all(authors.count(a) == 2 for a in set(authors)), f"四路应各占 2 首: {authors}"
+    assert len(set(authors[:4])) == 4, f"前四条应分别来自四路订阅: {authors}"
+
+
+def test_discover_poet_collection_imagery_combined(client, db_file, monkeypatch):
+    """v0.95.3：诗人 + 诗单 + 意象三路组合，三类都不被挤掉。"""
+    from server import collections as cols
+
+    _seed_poems(db_file, "王维", [
+        "大漠孤烟直，长河落日圆。", "西出阳关无故人。", "空山新雨后，天气晚来秋。",
+        "独在异乡为异客。", "明月松间照，清泉石上流。", "竹喧归浣女。",
+    ], "ww_three")
+    chars = "甲乙丙丁戊己庚辛"
+    _seed_poems(db_file, "诗单作者", _book_lines(chars), "book_three")
+    _seed_poems(db_file, "酒仙", [
+        f"举杯邀酒{i}，对影成三人。" for i in range(1, 7)
+    ], "jiu_three")
+    monkeypatch.setattr(cols, "COLLECTION_DEFS", [
+        _book_def("book_three", "三路诗单", "诗单作者", chars),
+    ])
+
+    _, headers = login(client, "三路订阅")
+    for payload in [
+        {"kind": "poet", "value": "王维"},
+        {"kind": "collection", "value": "book_three"},
+        {"kind": "imagery", "value": "酒"},
+    ]:
+        client.post("/api/v1/subscriptions", json=payload, headers=headers)
+
+    body = client.get("/api/v1/discover?limit=6&offset=0", headers=headers).json()
+    items = body["items"]
+    authors = [it["author"] for it in items]
+    assert len(items) == 6
+    assert set(authors) == {"王维", "诗单作者", "酒仙"}, authors
+    assert all(authors.count(a) == 2 for a in set(authors)), f"三路应各占 2 首: {authors}"
+    assert {"订阅·三路诗单", "订阅·王维", "意象·酒"} <= set(body["sources"])

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.95.2';
-import { normalizeText } from './variants.js?v=0.95.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.2';
+import { T2S } from './t2s.js?v=0.95.3';
+import { normalizeText } from './variants.js?v=0.95.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.3';
 
 const API = '/api/v1';
 
@@ -1656,6 +1656,7 @@ const SUBSCRIPTION_BOOKS = [
   ['primary', '小学必背'], ['middle', '中学必背'], ['high', '高中必背'],
 ];
 const SUBSCRIPTION_AUTHORS = ['苏轼', '曹操', '李白', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游', '屈原', '李商隐', '杜牧'];
+const SUBSCRIPTION_BOOK_NAMES = Object.fromEntries(SUBSCRIPTION_BOOKS);
 
 // 诗库只做「订阅 · 打卡」：订阅标签、订阅精选诗句、打卡挑战诗单同屏呈现，无二级分段。
 // 顶栏：加订阅在左、订阅标签居中、换一批在右；精选流不再带标题行。
@@ -1925,7 +1926,9 @@ async function renderLibrary(q, myEpoch, scope) {
         ? shown.map((s) => {
             const label = s.kind === 'collection' && s.value.startsWith('author:')
               ? s.value.slice(7) + '诗词'
-              : s.value;
+              : s.kind === 'collection'
+                ? (SUBSCRIPTION_BOOK_NAMES[s.value] || s.value)
+                : s.value;
             return `<span class="sub-chip" data-sub-chip="${esc(s.kind)}|${esc(s.value)}">${esc(label)}<button data-sub-remove="${esc(s.kind)}|${esc(s.value)}" aria-label="取消订阅">×</button></span>`;
           }).join('')
         : `<span class="sub-empty">还没有订阅，点左侧「＋ 订阅」挑喜欢的诗词</span>`;
@@ -2494,7 +2497,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.95.2`),
+      fetch(`./chronicle_sushi.html?v=0.95.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2541,7 +2544,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.95.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.95.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
