@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.81.0';
-import { normalizeText } from './variants.js?v=0.81.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.81.0';
+import { T2S } from './t2s.js?v=0.82.0';
+import { normalizeText } from './variants.js?v=0.82.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.82.0';
 
 const API = '/api/v1';
 
@@ -74,10 +74,13 @@ const PEOPLE_ROSTER = [
 ];
 
 // 灵感页首屏人物志展示框：登录/未登录新用户一进来都能看见，读一段好文，一键看全部人物。
+// 整块上半部（人物志标签 + 节选正文）都是原生链接，点任意处直达苏轼长文全篇。
 function peopleFeatureCard() {
   return `<section class="pfeat" aria-label="人物志">
-    <div class="pfeat-top"><span class="pfeat-badge">人物志</span><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
-    <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
+    <a class="pfeat-hit" href="#/profile/${encodeURIComponent('苏轼')}">
+      <div class="pfeat-top"><span class="pfeat-badge">人物志</span><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
+      <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
+    </a>
     <div class="pfeat-foot">
       <a class="pfeat-read" href="#/profile/${encodeURIComponent('苏轼')}">读苏轼全篇 ›</a>
       <a class="pfeat-all" href="#/people">全部人物志 ›</a>
@@ -1631,10 +1634,8 @@ async function renderAuthorIndex(author, myEpoch) {
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
     ${prof ? `<a class="pf-entry author-profile-entry" href="#/profile/${encodeURIComponent(prof.author)}">
-      <div class="pf-entry-kicker">人物志 · ${disp(prof.author)}</div>
-      <div class="pf-entry-title">${disp(prof.title)}</div>
-      <div class="pf-entry-sub">${disp(prof.subtitle)}</div>
-      <div class="pf-entry-go">读这篇长文 →</div>
+      <span class="pf-entry-kicker">人物志 · ${disp(prof.title)}</span>
+      <span class="pf-entry-go">读这篇长文 →</span>
     </a>` : ''}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
@@ -2272,7 +2273,7 @@ async function renderChronicle(slug, myEpoch) {
     </div>
   </section>`;
   try {
-    const res = await fetch(`./chronicle_sushi.html?v=0.81.0`);
+    const res = await fetch(`./chronicle_sushi.html?v=0.82.0`);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
     if (epoch !== myEpoch) return;

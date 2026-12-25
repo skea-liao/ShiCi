@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.81.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.82.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # 独立样式作用域，不改原有 pf-* 规则
     assert ".chronicle-doc{" in styles
@@ -953,6 +953,7 @@ def test_web_inspire_people_feature_v0810(client):
     assert "peopleFeatureCard()" in home
     assert "function peopleFeatureCard()" in app
     assert 'class="pfeat"' in app and 'class="pfeat-badge">人物志<' in app
+    assert "<a class=\"pfeat-hit\" href=\"#/profile/${encodeURIComponent('苏轼')}\">" in app
     assert 'class="pfeat-all" href="#/people">全部人物志 ›' in app
     assert "href=\"#/profile/${encodeURIComponent('苏轼')}\"" in app
     # 展示文字直接摘苏轼长文「黄州」段原文，与 profiles_data.py 一致
@@ -963,7 +964,8 @@ def test_web_inspire_people_feature_v0810(client):
     assert "pathHero(written, poemsCount)" in app
     assert "function pathHero(" in app and "<span>句心事</span>" in app and "<span>首诗词</span>" in app
     assert "write-prompt" not in app and "此刻，你想说什么？" not in app
-    assert ".pfeat{" in styles and ".pfeat-all{" in styles and ".write-prompt{" not in styles
+    assert ".pfeat{" in styles and ".pfeat-hit{" in styles and ".pfeat-all{" in styles
+    assert ".write-prompt{" not in styles
 
 
 def test_web_people_compact_rows_v0810(client):
@@ -988,3 +990,23 @@ def test_web_people_compact_rows_v0810(client):
     tab = app[app.index("function setActiveTab("):app.index("function goBack(")]
     assert "path === '/people' || path.startsWith('/people/')" in tab
     assert ".prow{" in styles and ".prow-btn{" in styles and ".pm-card{" in styles
+
+
+def test_web_people_feature_tap_and_author_entry_v0820(client):
+    """v0.82.0：灵感页人物志展示框中间任意处可点；作者页人物志入口修为块级窄条。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    feat = app[app.index("function peopleFeatureCard()"):app.index("// 繁体 -> 简体")]
+    # 标签与正文都包在原生链接里，底部按钮仍在链接之外，两个出口互不干扰
+    assert '<a class="pfeat-hit" href="#/profile/${encodeURIComponent(\'苏轼\')}">' in feat
+    assert '<p class="pfeat-text">' in feat
+    assert feat.index('</a>') < feat.index('<div class="pfeat-foot">')
+    assert '<a class="pfeat-all" href="#/people">全部人物志 ›' in feat
+    # 作者页人物志入口收敛为一行窄条（不再重复堆大标题与副标题）
+    author = app[app.index("async function renderAuthorIndex("):app.index("async function renderDynastyIndex(")]
+    assert 'class="pf-entry author-profile-entry"' in author
+    assert "pf-entry-title" not in author and "pf-entry-sub" not in author
+    assert '<span class="pf-entry-kicker">人物志 · ${disp(prof.title)}</span>' in author
+    # .pf-entry 曾漏 display:block 导致 <a> 内联破版，这里显式钉住
+    assert ".pf-entry{\n  display:block;" in styles
+    assert ".author-profile-entry{\n  display:flex;" in styles

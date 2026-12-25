@@ -193,7 +193,7 @@ input,textarea{font:inherit;color:inherit}
 
 /* ── 人物串诗长文（订阅入口卡 + 阅读页） ── */
 .pf-entry{
-  position:relative;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
+  display:block;position:relative;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
   border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);cursor:pointer;
   overflow:hidden;-webkit-tap-highlight-color:transparent;
 }
@@ -305,7 +305,12 @@ input,textarea{font:inherit;color:inherit}
 .pf-outro .pf-p:last-child{margin-bottom:0}
 .pf-read{margin:22px 0 4px;display:flex;gap:8px;flex-wrap:wrap}
 .pf-read .pf-col-btn{flex:1;min-width:140px;margin-top:0}
-.author-profile-entry{margin-top:10px}
+/* 作者页人物志长文入口：一行窄条，不重复堆大标题 */
+.author-profile-entry{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:10px 0;padding:9px 12px;border-radius:10px;
+}
+.author-profile-entry .pf-entry-go{margin-top:0;white-space:nowrap}
 
 /* ── 诗库订阅 · 打卡合一 & 人物志列表 ── */
 .merge-block{margin-top:18px}
@@ -425,6 +430,8 @@ input,textarea{font:inherit;color:inherit}
   margin:8px 0 10px;box-shadow:var(--shadow);
   background-image:linear-gradient(150deg,rgba(240,224,216,.35),transparent 58%);
 }
+.pfeat-hit{display:block;color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;border-radius:8px}
+.pfeat-hit:active{opacity:.72}
 .pfeat-top{display:flex;align-items:center;gap:7px;margin-bottom:9px}
 .pfeat-badge{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 7px;font-weight:600;letter-spacing:.5px}
 .pfeat-who{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
