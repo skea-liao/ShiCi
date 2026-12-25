@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.88.8",
+        "date": "2026-12-25",
+        "title": '修复首页脚本报错',
+        "changes": [
+            'syncHeader 改为同步「我的」页内简繁与铃铛状态，消除顶栏控件迁移后的未定义引用',
+        ],
+    },
+    {
         "version": "0.88.7",
         "date": "2026-12-25",
         "title": '首页聚焦查诗词：顶栏精简与文案重排',

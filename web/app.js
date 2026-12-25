@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.7';
-import { normalizeText } from './variants.js?v=0.88.7';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.7';
+import { T2S } from './t2s.js?v=0.88.8';
+import { normalizeText } from './variants.js?v=0.88.8';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.8';
 
 const API = '/api/v1';
 
@@ -166,6 +166,12 @@ function readJSON(key) {
   } catch {
     return null;
   }
+}
+
+function syncHeader() {
+  // 铃铛、简繁、头像已移入「我的」页：这里只同步状态，不在顶栏渲染
+  syncScript();
+  refreshNotifBadge();
 }
 
 function clearSession() {
@@ -2336,7 +2342,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.7`),
+      fetch(`./chronicle_sushi.html?v=0.88.8`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2383,7 +2389,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.7`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.8`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
