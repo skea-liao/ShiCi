@@ -74,7 +74,11 @@ fi
 # 3. 提交并推送 GitHub
 step "提交并推送"
 git add -A
-git commit -q -m "$MSG"
+if git diff --cached --quiet; then
+  echo "无新改动，沿用当前提交"
+else
+  git commit -q -m "$MSG"
+fi
 if [ -f /workspace/.gh_token ]; then
   TOKEN="$(tr -d '\n' < /workspace/.gh_token)"
   PUSH_OUT="$(git -c credential.helper= push "https://x-access-token:${TOKEN}@github.com/skea-liao/ShiCi.git" main 2>&1)" \
@@ -90,10 +94,22 @@ if [ "$BACKUP_DB" -eq 1 ]; then
 fi
 
 step "增量同步到云端"
-rsync -az --delete \
-  --exclude='.git/' --exclude='.venv/' --exclude='data/' \
-  --exclude='__pycache__/' --exclude='.pytest_cache/' --exclude='*.pyc' \
-  ./ shici:/opt/shici/
+SHA="$(git rev-parse HEAD)"
+DEPLOYED="$(ssh shici 'cat /opt/shici/.deployed_sha 2>/dev/null || true')"
+if [ -n "$DEPLOYED" ] && git cat-file -e "$DEPLOYED^{commit}" 2>/dev/null; then
+  CHANGED="$(git diff --name-only -z --diff-filter=ACMR "$DEPLOYED" HEAD)"
+  if [ -n "$CHANGED" ]; then
+    printf '%s' "$CHANGED" | tar --null -T - -cf - | ssh shici 'tar -x -C /opt/shici'
+  fi
+  git diff --name-only --diff-filter=D "$DEPLOYED" HEAD | while IFS= read -r f; do
+    [ -n "$f" ] && ssh shici "rm -f -- /opt/shici/$f"
+  done
+  echo "增量文件: $(git diff --name-only --diff-filter=ACMR "$DEPLOYED" HEAD | wc -l)"
+else
+  git archive --format=tar HEAD | ssh shici 'tar -x -C /opt/shici'
+  echo "全量同步"
+fi
+ssh shici "printf '%s\n' '$SHA' > /opt/shici/.deployed_sha"
 
 step "重启并核验"
 ssh shici 'systemctl restart shici && \
