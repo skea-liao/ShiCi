@@ -199,3 +199,23 @@ def test_me_trees_invalid_cursor(client):
     )
     assert bad_sort.status_code == 400
     assert bad_sort.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_me_trees_include_owner_note(client):
+    """v0.92.0：/me/trees 附带本人在该树下写的评论正文，供隐私页展示。"""
+    from tests.helpers import create_tree, login, post_node
+
+    _, headers = login(client, "阿岚")
+    tree = create_tree(client, headers)
+    post_node(client, headers, tree["id"], type="note", content="月落乌啼，是我喜欢的一句。")
+    mine = client.get("/api/v1/me/trees", headers=headers).json()
+    assert mine["items"][0]["note"] == "月落乌啼，是我喜欢的一句。"
+    # 切换为仅自己可见后列表同步
+    patched = client.patch(
+        f"/api/v1/trees/{tree['id']}",
+        json={"visibility": "private"},
+        headers=headers,
+    )
+    assert patched.status_code == 200 and patched.json()["visibility"] == "private"
+    mine = client.get("/api/v1/me/trees", headers=headers).json()
+    assert mine["items"][0]["visibility"] == "private"

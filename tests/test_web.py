@@ -684,7 +684,7 @@ def test_web_notifications_and_visibility_v042(client):
     # 可见性弹层从两按钮改为单按钮切换（乐观切换 + 失败回滚）
     assert "data-vis-toggle=" in app and "vis-switch" in app
     assert "classList.toggle('private', !isPrivate)" in app
-    assert "已转为私密，仅你可见" in app
+    assert "已设为仅自己可见" in app
     assert ".vis-switch{" in styles
 
 
@@ -931,7 +931,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.91.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.92.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1056,7 +1056,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.91.0" in app
+    assert "./novel_xinqiji/index.html?v=0.92.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1115,7 +1115,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.91.0" in app
+    assert "./novel_xinqiji/index.html?v=0.92.0" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1271,3 +1271,25 @@ def test_web_dark_mode_toggle_v0910(client):
         'html[data-theme="dark"] .novel-doc{',
     ]:
         assert sel in styles
+
+
+def test_web_me_clean_layout_and_privacy_v0920(client):
+    """v0.92.0：「我的」页去掉三行冗余入口，隐私页用评论口吻引导并逐条切换。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # 1. 圈出的三行入口不再出现在「我的」页
+    me = app[app.index("async function renderMe("):app.index("function openAccountSheet(")]
+    assert "诗库 · 起树" not in me and "今日发现" not in me
+    assert "row(ME_ICONS.journal" not in me and "row(ME_ICONS.discover" not in me
+    # 2. 入口改为「隐私」，不再用「树」的说法
+    assert "树的公开 / 私密" not in app
+    assert '<span class="me-label">隐私</span>' in app
+    assert "评论可见范围" in app
+    # 3. 隐私弹层有提示引导、统计与「仅自己可见」按钮
+    assert "这里是你写过的每一条评论" in app
+    assert "privacy-tip" in app and ".privacy-tip{" in styles
+    assert "仅自己可见" in app
+    assert "privacy-stat" in app and ".privacy-stat{" in styles
+    assert "vis-note" in app and ".vis-note{" in styles
+    # 4. 工具行标签不折行（微信式一行三列）
+    assert ".me-tool-label{" in styles and "white-space:nowrap" in styles.split(".me-tool-label{")[1].split("}")[0]

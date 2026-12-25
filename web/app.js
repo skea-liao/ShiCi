@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.91.0';
-import { normalizeText } from './variants.js?v=0.91.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.91.0';
+import { T2S } from './t2s.js?v=0.92.0';
+import { normalizeText } from './variants.js?v=0.92.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.92.0';
 
 const API = '/api/v1';
 
@@ -2426,7 +2426,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.91.0`),
+      fetch(`./chronicle_sushi.html?v=0.92.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2473,7 +2473,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.91.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.92.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3213,7 +3213,7 @@ const ME_ICONS = {
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z"></path><path d="M8 7h8M8 11h6"></path></svg>',
   discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"></path></svg>',
   version: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
-  visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"></path><circle cx="12" cy="12" r="2.6"></circle></svg>',
+  visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"></rect><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"></path><circle cx="12" cy="15.5" r="1.2"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
   font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
 };
@@ -3243,15 +3243,15 @@ function meToolsRow() {
   return `<div class="me-group me-tools-row">
     ${session.token ? `<div class="me-tool-item">
       <button class="notif-bell" id="notif-bell" type="button" aria-label="消息提醒" title="消息提醒" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg><span class="notif-dot" id="notif-dot" hidden></span></button>
-      <span class="me-tool-label">消息提醒</span>
+      <span class="me-tool-label">消息</span>
     </div>` : ''}
     <div class="me-tool-item">
       <button class="script-chip" id="script-chip" type="button" title="切换简体/繁体">简</button>
-      <span class="me-tool-label">简繁切换</span>
+      <span class="me-tool-label">简繁</span>
     </div>
     <div class="me-tool-item">
       <button class="script-chip theme-chip" id="theme-chip" type="button" title="切换日间/夜间模式">日</button>
-      <span class="me-tool-label">夜间模式</span>
+      <span class="me-tool-label">夜间</span>
     </div>
   </div>`;
 }
@@ -3293,15 +3293,7 @@ async function renderMe(myEpoch) {
     : '';
 
   // 微信式「我」页面：顶部头像行 + 简洁分组列表，弱化说明文字与按钮堆叠。
-
-  // 分组列表行：图标 + 标题 + 右侧值 + 箭头，微信式。
-  const row = (icon, label, value, href, extra = '') =>
-    `<a class="me-item" href="${href}"${extra}>
-       <span class="me-ico">${icon}</span>
-       <span class="me-label">${label}</span>
-       <span class="me-value">${value}</span>
-       <span class="me-arrow">›</span>
-     </a>`;
+  // v0.92.0：去掉三行导航入口（手账、起树、发现），只保留设置类条目。
 
   viewEl.innerHTML = `<section class="page me-page">
     <a class="me-profile" href="#" id="me-profile">
@@ -3315,18 +3307,13 @@ async function renderMe(myEpoch) {
 
     ${meToolsRow()}
 
-    <div class="me-group">
-      ${row(ME_ICONS.journal, '我写过的', '所有评论', '#/')}
-      ${row(ME_ICONS.library, '诗库 · 起树', '', '#/library')}
-      ${row(ME_ICONS.discover, '今日发现', '', '#/')}
-    </div>
-
     <div class="me-group">${fontScaleRow()}</div>
 
     <div class="me-group">
       <div class="me-item me-item-link" id="vis-manage-entry">
         <span class="me-ico">${ME_ICONS.visibility}</span>
-        <span class="me-label">树的公开 / 私密</span>
+        <span class="me-label">隐私</span>
+        <span class="me-value">评论可见范围</span>
         <span class="me-arrow">›</span>
       </div>
     </div>
@@ -3386,38 +3373,69 @@ function openAccountSheet(account, myEpoch) {
   };
 }
 
-// 树的公开/私密集中管理：从「我的」进入，列出自己的树逐棵切换。
+// 隐私：从「我的」进入，列出自己写过的评论，逐条切换「公开 / 仅自己可见」。
 async function openVisibilitySheet(myEpoch) {
-  const { el } = openSheet(`<div class="sheet-head"><b>树的公开 / 私密</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
-    <div class="vis-list">${loading('读取我的树…')}</div>`);
+  const sheet = openSheet(`<div class="sheet-head"><b>隐私</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="privacy-tip">
+      <div class="privacy-tip-t">你的评论，由你决定谁能看见</div>
+      <p>这里是你写过的每一条评论。它们默认公开，诗友可以在下面接着评论；设为「仅自己可见」后，别人就看不到这条评论和它下面的回应，只有你能在诗下看到。想公开时随时切回来。</p>
+    </div>
+    <div class="privacy-stat" id="privacy-stat"></div>
+    <div class="vis-list">${loading('读取我的评论…')}</div>`);
+  const el = sheet.el;
   const list = $('.vis-list', el);
+  const stat = $('#privacy-stat', el);
+  let items = [];
+
+  function renderStat() {
+    if (!stat) return;
+    const pub = items.filter((t) => t.visibility !== 'private').length;
+    const priv = items.length - pub;
+    stat.innerHTML = items.length
+      ? `<span>公开 <b>${pub}</b> 条</span><i></i><span>仅自己可见 <b>${priv}</b> 条</span>`
+      : '';
+  }
+
   try {
     const data = await api('/me/trees?limit=100&sort=active');
     if (epoch !== myEpoch || !list) return;
-    const items = data.items || [];
+    items = data.items || [];
     if (!items.length) {
-      list.innerHTML = emptyState({ title: '还没有树', text: '去诗库，从一句诗开始。', cta: '去诗库起树', href: '#/library' });
+      list.innerHTML = emptyState({
+        title: '还没有写过评论',
+        text: '看到喜欢的诗句，写一句试试。',
+        cta: '去诗库挑一句',
+        href: '#/library',
+      });
       return;
     }
     list.innerHTML = items.map((tree) => {
       const root = tree.root || {};
       const title = root.title || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '未题';
-      const can = Boolean(tree.permissions && tree.permissions.can_set_visibility);
+      const author = root.author || '';
       const isPrivate = tree.visibility === 'private';
-      // 单个状态按钮：显示当前可见性，点击即切换到另一种。
+      const note = (tree.note || '').trim() || (root.paragraphs && root.paragraphs[0]) || title;
       return `<div class="vis-row" data-vis-tree="${esc(tree.id)}">
-        <div class="vis-name">${disp(title)}</div>
+        <div class="vis-body">
+          <div class="vis-note">${disp(note)}</div>
+          <div class="vis-src">${author ? disp(author) : ''}${author ? '《' : ''}${disp(title)}${author ? '》' : ''}</div>
+        </div>
         <button class="vis-switch ${isPrivate ? 'private' : 'public'}" data-vis-toggle="${esc(tree.id)}"
-                ${can ? '' : 'disabled'} aria-label="点击切换公开或私密">
-          <span class="vis-switch-dot"></span><span class="vis-switch-text">${isPrivate ? '私密' : '公开'}</span>
+                aria-label="点击切换公开或仅自己可见">
+          <span class="vis-switch-dot"></span><span class="vis-switch-text">${isPrivate ? '仅自己可见' : '公开'}</span>
         </button>
       </div>`;
     }).join('');
+    renderStat();
   } catch (error) {
     if (list && epoch === myEpoch) list.innerHTML = errorView(error.message);
   }
 
   list.onclick = async (event) => {
+    if (event.target.closest('a.btn')) {
+      sheet.close();
+      return;
+    }
     const btn = event.target.closest('[data-vis-toggle]');
     if (!btn || btn.disabled) return;
     const treeId = btn.dataset.visToggle;
@@ -3426,17 +3444,20 @@ async function openVisibilitySheet(myEpoch) {
     // 乐观切换，失败回滚。
     btn.classList.toggle('private', !isPrivate);
     btn.classList.toggle('public', isPrivate);
-    $('.vis-switch-text', btn).textContent = target === 'private' ? '私密' : '公开';
+    $('.vis-switch-text', btn).textContent = target === 'private' ? '仅自己可见' : '公开';
     try {
       await api(`/trees/${encodeURIComponent(treeId)}`, {
         method: 'PATCH', body: { visibility: target },
       });
-      toast(target === 'private' ? '已转为私密，仅你可见' : '已转为公开，大家可接力');
+      const item = items.find((t) => t.id === treeId);
+      if (item) item.visibility = target;
+      renderStat();
+      toast(target === 'private' ? '已设为仅自己可见' : '已公开，诗友都能看到');
     } catch (error) {
       // 回滚
       btn.classList.toggle('private', isPrivate);
       btn.classList.toggle('public', !isPrivate);
-      $('.vis-switch-text', btn).textContent = isPrivate ? '私密' : '公开';
+      $('.vis-switch-text', btn).textContent = isPrivate ? '仅自己可见' : '公开';
       toast(error.message);
     }
   };

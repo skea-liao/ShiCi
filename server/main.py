@@ -1544,8 +1544,19 @@ def list_my_trees(
     if len(rows) > limit and page:
         last = page[-1]
         next_cursor = encode_cursor(last[sort_column], last["id"])
+    # v0.92.0：隐私页面向用户展示「我写的评论」，附上本人在该树下的首条可见评论正文。
+    items = []
+    for tree in page:
+        data = serialize_tree(conn, tree, user["id"])
+        note = conn.execute(
+            "SELECT content FROM node WHERE tree_id = ? AND author_id = ? "
+            "AND status = 'visible' AND content != '' ORDER BY created_at, id LIMIT 1",
+            (tree["id"], user["id"]),
+        ).fetchone()
+        data["note"] = note["content"] if note else ""
+        items.append(data)
     return {
-        "items": [serialize_tree(conn, tree, user["id"]) for tree in page],
+        "items": items,
         "next_cursor": next_cursor,
     }
 
