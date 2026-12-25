@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.77.1';
-import { normalizeText } from './variants.js?v=0.77.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.77.1';
+import { T2S } from './t2s.js?v=0.78.0';
+import { normalizeText } from './variants.js?v=0.78.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.78.0';
 
 const API = '/api/v1';
 
@@ -1546,8 +1546,6 @@ function searchLayout() {
   viewEl.innerHTML = `<section class="page">
     <div class="sec-title"><span>检索结果</span><em id="lib-count">检索中…</em></div>
     <div id="lib-body"></div>
-    <div class="sec-title"><span>意念相合 · 由你的想法联想到</span></div>
-    <div id="assoc-body">${loading('正在联想…')}</div>
   </section>`;
 }
 
@@ -1859,20 +1857,12 @@ async function renderLibrary(q, myEpoch, scope) {
     }
     const body = $('#lib-body');
     const count = $('#lib-count');
-    const assocBody = $('#assoc-body');
     if (!body || !count) return;
     // 长句/带标点的输入更像「一段想法」而非「一句诗」：
-    // 关掉昂贵的异文模糊扫描（fuzzy=false）并降低命中上限，避免长句检索卡住；
-    // 同时意念联想才是这类输入的主菜。
+    // 关掉昂贵的异文模糊扫描（fuzzy=false）并降低命中上限，避免长句检索卡住。
     const isThought = query.length > 12 || /[，。！？、；]/.test(query);
     count.textContent = '检索中…';
     body.innerHTML = loading('检索诗词库…');
-    if (assocBody) assocBody.innerHTML = loading('正在联想…');
-    // 检索与意念联想互不依赖：两道请求同时发出，联想不再排在检索之后多等一次往返。
-    const assocPromise = assocBody
-      ? api('/verses/associate', { method: 'POST', body: { text: query, limit: 6 } })
-        .then((value) => ({ ok: true, value }), () => ({ ok: false }))
-      : null;
     try {
       const data = await api('/verses/search', {
         method: 'POST',
@@ -1891,23 +1881,7 @@ async function renderLibrary(q, myEpoch, scope) {
       setCards(uniq);
       body.innerHTML = uniq.length
         ? uniq.map((item, i) => libraryCard(item, i)).join('')
-        : emptyState({ title: '没找到这首诗', text: '别急，下面也许有相通的诗。' });
-      // 意念相合：与检索同时发出的联想请求，此处只兑现已返回的结果。
-      if (assocBody && assocPromise) {
-        const result = await assocPromise;
-        if (epoch !== myEpoch || !assocBody.isConnected) return;
-        if (!result.ok) { assocBody.innerHTML = ''; return; }
-        const a = result.value;
-        const list = (a.items || []).filter((it) => !seen.has(it.poem_id)).slice(0, 6);
-        if (!list.length) {
-          assocBody.innerHTML = `<div class="empty">暂时没想到相关的诗，换个说法试试</div>`;
-        } else {
-          const start = cardItems.length;
-          list.forEach((it) => cardItems.push(it));
-          libraryResults = cardItems;
-          assocBody.innerHTML = list.map((it, i) => verseCard(it, start + i)).join('');
-        }
-      }
+        : emptyState({ title: '没找到这首诗', text: '换个关键词再试试。' });
     } catch (error) {
       if (epoch !== myEpoch) return;
       count.textContent = '检索失败';

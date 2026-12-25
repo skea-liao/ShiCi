@@ -209,7 +209,7 @@ def test_web_relay_edit_and_single_search_input(client):
 
 
 def test_web_library_entry_hall(client):
-    """诗库入口大厅：极简诗笺卡片（只留诗句 + 作者诗名）+ 意念相合。"""
+    """诗库入口大厅：极简诗笺卡片（只留诗句 + 作者诗名）；检索页不混入意念联想。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
     # 订阅与发现接口调用（后端能力保留）
@@ -217,12 +217,13 @@ def test_web_library_entry_hall(client):
     assert "openSubscriptionSheet" in app
     assert "'/subscriptions'" in app
     assert "'/discover'" in app
-    assert "'/verses/associate'" in app
-    # 统一公共树卡（poemCard）与意念相合
+    assert "'/verses/associate'" in app  # 写作弹层仍用想法联想挂诗
+    # 统一公共树卡（poemCard）；搜索页只出检索结果，不再有「意念相合」
     assert "verseCard" in app
     assert "function poemCard(" in app
     assert 'class="node encounter"' in app
-    assert "意念相合" in app
+    assert "意念相合" not in app
+    assert "assoc-body" not in app
     assert "以此起树" in app
     # 卡片上的提示信息全部移除
     assert "今日为你而选" not in app
@@ -574,16 +575,16 @@ def test_web_library_direct_query_renders(client):
 
 
 def test_web_startup_and_search_latency_guards(client):
-    """v0.75.0：版本检查走轻量接口；检索与联想并发；目录类 GET 会话内短缓存。"""
+    """v0.75.0：版本检查走轻量接口；检索路径精简；目录类 GET 会话内短缓存。"""
     app = client.get("/app/app.js").text
     start = app.index("async function promptNewVersionOnLaunch")
     prompt_fn = app[start:app.index("async function fillHealth", start)]
     assert "api('/changelog/latest', { token: '' })" in prompt_fn
     assert "api('/changelog', { token: '' })" not in prompt_fn  # 启动提醒不再拉全量历史
-    # 联想请求在等待检索结果之前已发出
-    assoc_at = app.index("const assocPromise = assocBody")
-    search_at = app.index("await api('/verses/search'")
-    assert assoc_at < search_at
+    # 搜索页不再并发发联想请求（v0.78.0 移除检索页「意念相合」）
+    do_search = app[app.index("async function doSearch"):app.index("librarySearch = doSearch")]
+    assert "/verses/search" in do_search
+    assert "/verses/associate" not in do_search
     # 目录类只读 GET 记忆缓存（作者/朝代/意象/线索/人物志列表）
     assert "const apiMemo = new Map();" in app
     assert "MEMO_PATH" in app
