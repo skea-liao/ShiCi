@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.92.5';
-import { normalizeText } from './variants.js?v=0.92.5';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.92.5';
+import { T2S } from './t2s.js?v=0.93.0';
+import { normalizeText } from './variants.js?v=0.93.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.93.0';
 
 const API = '/api/v1';
 
@@ -1128,13 +1128,17 @@ function poemEncounterCard(item, index) {
 }
 
 // 诗句后续句预览（检索/索引卡补充一联，让卡片有层次但不堆整诗）。
+// 兼容 paragraphs 挂在 item 顶层或 item.poem 下；优先取「当前整句之后」的
+// 下一两行，检索命中诗中段时也能顺着往下读，而不是退回全诗开头。
 function nextLinesPreview(item, max = 2) {
-  const lines = Array.isArray(item.paragraphs) && item.paragraphs.length
+  const lines = (Array.isArray(item.paragraphs) && item.paragraphs.length)
     ? item.paragraphs
-    : [];
+    : (item.poem && Array.isArray(item.poem.paragraphs) ? item.poem.paragraphs : []);
   const shown = fullLine(item);
-  return lines.filter((l) => !sameLine(l, shown) && l && !/^[，。！？]$/.test(l))
-    .slice(0, max).join('　');
+  const hit = lines.findIndex((l) => sameLine(l, shown));
+  const rest = (hit >= 0 ? lines.slice(hit + 1) : lines)
+    .filter((l) => !sameLine(l, shown) && l && !/^[，。！？]$/.test(l));
+  return rest.slice(0, max).join('　');
 }
 
 // 意象版图 chip：朝代/作者进现有索引页，意象进意象索引页（复用全局委托）。
@@ -1709,17 +1713,33 @@ function indexHead(title, sub) {
   </div>`;
 }
 
+// 作者诗词下的单条公开评论：直接显示评论文字，注明评论者与所属诗篇；
+// 点卡片进对应树并定位到这条评论，点正文里标红的诗句仍可看全诗。
+function authorCommentCard(item) {
+  const root = item.root || {};
+  const meta = [disp(item.author || '匿名'), root.title ? `《${disp(root.title)}》` : '']
+    .filter(Boolean).join(' · ');
+  return `<a class="hl acmt" href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}">
+    <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
+    <div class="hl-meta">${meta}</div>
+  </a>`;
+}
+
 async function renderAuthorIndex(author, myEpoch) {
   viewEl.innerHTML = `<section class="page">${loading('载入作者诗词…')}</section>`;
   let data;
   let briefs = [];
+  let commentData = { total: 0, items: [] };
   try {
-    const [authorData, profileData] = await Promise.all([
+    const [authorData, profileData, cmtData] = await Promise.all([
       api(`/authors/${encodeURIComponent(author)}?offset=0&limit=30`),
       api('/profiles').catch(() => ({ items: [] })),
+      api(`/authors/${encodeURIComponent(author)}/comments?offset=0&limit=3`)
+        .catch(() => ({ total: 0, items: [] })),
     ]);
     data = authorData;
     briefs = Array.isArray(profileData.items) ? profileData.items : [];
+    if (cmtData && typeof cmtData === 'object') commentData = cmtData;
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
@@ -1733,6 +1753,9 @@ async function renderAuthorIndex(author, myEpoch) {
   const dyn = (items.find((x) => x.dynasty) || {}).dynasty || '';
   const sub = `${dyn ? dyn + ' · ' : ''}共 ${total} 首 · 名篇优先`;
   const otherLinks = personMaterialLinks(author, briefs, '诗作');
+  const cmts = Array.isArray(commentData.items) ? commentData.items : [];
+  const cmtTotal = Number(commentData.total || cmts.length);
+  let cmtOffset = cmts.length;
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
@@ -1740,6 +1763,13 @@ async function renderAuthorIndex(author, myEpoch) {
       <a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>
       <span class="author-links">${otherLinks.map((it) =>
         `<a href="${esc(it.href)}">${disp(it.label)} ›</a>`).join('')}</span>
+    </div>
+    <div class="author-cmts">
+      <div class="sec-title"><span>关于${disp(author)}诗词的评论</span><em id="author-cmt-count">${cmtTotal ? `${cmtTotal} 条` : ''}</em></div>
+      <div id="author-cmt-list">${cmtTotal
+        ? cmts.map((it) => authorCommentCard(it)).join('')
+        : `<div class="acmt-empty">还没有人评过${disp(author)}的诗<button type="button" class="acmt-go" data-compose>写第一条 ›</button></div>`}</div>
+      <div id="author-cmt-more"></div>
     </div>
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
@@ -1769,6 +1799,35 @@ async function renderAuthorIndex(author, myEpoch) {
       }
     };
   }
+
+  // 评论先展示前 3 条，更多评论可一次展开全部（直接显示文字，不逐条点开）。
+  const cmtList = $('#author-cmt-list');
+  const cmtMore = $('#author-cmt-more');
+  function renderCmtMore() {
+    if (!cmtMore) return;
+    cmtMore.innerHTML = cmtOffset < cmtTotal
+      ? `<button class="btn ghost" type="button" data-author-cmt-more>展开全部 ${cmtTotal} 条评论</button>` : '';
+    const btn = $('[data-author-cmt-more]', viewEl);
+    if (!btn) return;
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = '载入中…';
+      try {
+        while (cmtOffset < cmtTotal) {
+          const page = await api(`/authors/${encodeURIComponent(author)}/comments?offset=${cmtOffset}&limit=50`);
+          if (epoch !== myEpoch || !cmtList.isConnected) return;
+          const more = Array.isArray(page.items) ? page.items : [];
+          if (!more.length) break;
+          cmtList.insertAdjacentHTML('beforeend', more.map((it) => authorCommentCard(it)).join(''));
+          cmtOffset += more.length;
+        }
+      } catch (error) {
+        toast(error.message || '评论载入失败');
+      }
+      if (epoch === myEpoch && cmtList.isConnected) renderCmtMore();
+    };
+  }
+  renderCmtMore();
 }
 
 async function renderDynastyIndex(dynasty, myEpoch) {
@@ -1999,6 +2058,14 @@ async function renderLibrary(q, myEpoch, scope) {
         },
       });
       if (epoch !== myEpoch || !body.isConnected || searchCtx !== ctx) return;
+      // 直接搜作者名（如「苏轼」）：呈现与人物志「诗作」入口完全一致的作者页
+      // （全部诗作、名篇优先、关于其诗词的评论），两个入口看到的是同一套内容。
+      if (isNew && data.author) {
+        mode = 'author';
+        searchCtx = null;
+        await renderAuthorIndex(data.author, myEpoch);
+        return;
+      }
       const raw = data.items || [];
       const added = [];
       for (const item of raw) {
@@ -2426,7 +2493,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.92.5`),
+      fetch(`./chronicle_sushi.html?v=0.93.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2473,7 +2540,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.92.5`),
+      fetch(`./novel_xinqiji/index.html?v=0.93.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3197,10 +3264,10 @@ function openCollectionSheet(colId, onDone) {
 }
 
 function libraryCard(item, index) {
-  // 统一公共树卡版式：命中句补全成完整语义句打头，后续句作预览；
-  // 不再暴露「精确/前缀/包含」等检索术语标签。
+  // 与作者页诗作卡（idxPoemCard）完全一致：命中句补全成完整语义句打头，
+  // 后续句作预览，卡片上不再放「用这句写」；要写时点诗句进全诗弹层再写。
   return poemCard(item, {
-    index,
+    write: false,
     preview: nextLinesPreview(item, 2),
   });
 }

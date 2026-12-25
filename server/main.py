@@ -544,6 +544,7 @@ def _search_verses(q, limit, fuzzy, include, offset=0):
     index = VerseIndex(db_path())
     try:
         results = index.search(q.strip(), limit=limit, fuzzy=fuzzy, offset=offset)
+        author_match = index.exact_author(q.strip())
         items = []
         for result in results:
             item = {
@@ -587,7 +588,7 @@ def _search_verses(q, limit, fuzzy, include, offset=0):
             items.append(item)
     finally:
         index.close()
-    return {"items": items, "next_cursor": None}
+    return {"items": items, "next_cursor": None, "author": author_match}
 
 
 @app.get("/api/v1/verses/search")
@@ -679,6 +680,83 @@ def get_author_poems(
         return index.author_poems(author, offset, limit)
     finally:
         index.close()
+
+
+@app.get("/api/v1/authors/{author}/comments")
+def get_author_comments(
+    author: str,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=10, ge=1, le=50),
+    conn=Depends(get_db),
+):
+    """关于某位作者诗词的全部公开评论（按时间倒序，匿名可用）。
+
+    汇总公共树下、状态可见的接力/评论节点，根诗作者按繁简与字号别名归一。
+    每条带评论正文、评论者昵称、所属根诗与目标树，前端在作者页/搜作者名时
+    直接展示评论文字，点一条直达对应树并定位该节点。
+    """
+    index = VerseIndex(db_path())
+    try:
+        canonical, variants = index.author_variants(author)
+    finally:
+        index.close()
+    if not variants:
+        return {"author": canonical, "total": 0, "items": []}
+    placeholders = ",".join("?" for _ in variants)
+    where = (
+        f"t.visibility = 'public' AND n.status = 'visible' "
+        f"AND v.author IN ({placeholders})"
+    )
+    total = conn.execute(
+        f"""
+        SELECT COUNT(*) FROM node n
+        JOIN tree t ON t.id = n.tree_id
+        JOIN verse v ON v.id = t.root_verse_id
+        WHERE {where}
+        """,
+        tuple(variants),
+    ).fetchone()[0]
+    rows = conn.execute(
+        f"""
+        SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
+               n.created_at, t.root_verse_id
+        FROM node n
+        JOIN tree t ON t.id = n.tree_id
+        JOIN verse v ON v.id = t.root_verse_id
+        WHERE {where}
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT ? OFFSET ?
+        """,
+        (*variants, limit, offset),
+    ).fetchall()
+    items = []
+    for row in rows:
+        try:
+            links = json.loads(row["verse_links"] or "[]")
+        except (ValueError, TypeError):
+            links = []
+        if not isinstance(links, list):
+            links = []
+        verse = fetch_verse(conn, row["root_verse_id"]) or {}
+        user = fetch_user(conn, row["author_id"])
+        items.append(
+            {
+                "node_id": row["id"],
+                "tree_id": row["tree_id"],
+                "content": row["content"] or "",
+                "verse_links": links,
+                "author": user["nickname"] if user else "匿名",
+                "created_at": row["created_at"],
+                "root": {
+                    "verse_id": row["root_verse_id"],
+                    "title": verse.get("title", ""),
+                    "author": verse.get("author", ""),
+                    "content": verse.get("content", ""),
+                    "paragraphs": verse.get("paragraphs", []),
+                },
+            }
+        )
+    return {"author": canonical, "total": total, "items": items}
 
 
 @app.get("/api/v1/dynasties/{dynasty}")

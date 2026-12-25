@@ -276,6 +276,7 @@
 | 5 | GET | `/api/v1/poems/{poem_id}` | 单首详情（含全部句） |
 | 5a | GET | `/api/v1/poems/{poem_id}/verses` | 整诗逐句 verse_id + 原文（供弹层选句挂诗） |
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（按全网公认名篇榜单排序，其余按规整度兜底、分页、带总数） |
+| 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（直接给评论正文、评论者、所属根诗与树，匿名可用） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
@@ -422,9 +423,12 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
       "fame": 0.93
     }
   ],
-  "next_cursor": null
+  "next_cursor": null,
+  "author": null
 }
 ```
+
+`author`：当 `q` 恰好是某位作者名（繁简/字号别名归一）时返回规范作者名（如「苏轼」），否则 `null`；前端据此把「直接搜作者」切到与人物志「诗作」完全一致的作者页（全部诗作 + 关于其诗词的评论）。
 
 排序沿用现有检索实现：匹配层级（精确句 > 前缀 > 诗名/作者/朝代/全诗 > 包含 > 异文）→ `fame` → 句长。整诗全文检索基于 FTS5 trigram 索引（随 `data/poetry.db` 本地存储，可用 `scripts/poem_fts.py` 重建），缺失时自动降级到单句检索。
 
@@ -467,6 +471,23 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
   "items": [
     { "verse_id": "v_...", "poem_id": "p_...", "dynasty": "宋", "author": "苏轼",
       "title": "定风波", "first_line": "莫听穿林打叶声。", "first_line_simple": "莫听穿林打叶声" }
+  ]
+}
+```
+
+#### GET `/api/v1/authors/{author}/comments`
+
+关于这位作者诗词的全部公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 10，1–50）。按评论时间倒序；只取公共树（`visibility='public'`）下状态可见的节点，私密树与隐藏评论不计入；作者名按繁简 + 字号别名归一（与 `/authors/{author}` 同一口径）。
+
+```json
+{
+  "author": "苏轼",
+  "total": 7,
+  "items": [
+    { "node_id": "nod_...", "tree_id": "tre_...", "author": "听风客",
+      "content": "……评论文字……", "verse_links": [], "created_at": "2026-12-25T18:32:19.000000Z",
+      "root": { "verse_id": "v_...", "title": "水调歌头", "author": "苏轼",
+                "content": "明月几时有，把酒问青天。", "paragraphs": ["……"] } }
   ]
 }
 ```
@@ -989,6 +1010,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.93.0`：GET /api/v1/authors/{author}/comments 新增：按作者汇总公共树全部可见评论（评论正文/评论者/所属根诗/树，分页，匿名可用）；/verses/search 响应新增 author 字段：查询词恰为作者名时返回规范名，前端据此切到作者页
 - `0.92.5`：仅冷启动候选数量预留，接口不变
 - `0.92.4`：仅推荐去重逻辑，接口与返回结构不变
 - `0.92.3`：仅推荐取句补全，接口与返回结构不变

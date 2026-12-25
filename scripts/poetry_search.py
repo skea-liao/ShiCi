@@ -482,6 +482,23 @@ class VerseIndex:
         simple = self.t2s.convert(name) if self.t2s else name
         return simple, [name, simple] if simple != name else [name]
 
+    def exact_author(self, query: str) -> str | None:
+        """查询词是否恰好是某位作者的规范名；是则返回规范名，否则 None。
+
+        用于检索页识别「直接搜一个人」：前端据此切到与人物志诗作页完全一致的
+        作者页（全部诗作 + 名篇优先 + 关于其诗词的评论），不再走泛化诗句结果流。
+        """
+        q = self._prepare(query)
+        if not q:
+            return None
+        row = self.conn.execute(
+            "SELECT 1 FROM poem WHERE author_simple = ? LIMIT 1", (q,)
+        ).fetchone()
+        if row is None:
+            return None
+        canonical, _ = self.author_variants(q)
+        return canonical or q
+
     def close(self) -> None:
         self.conn.close()
 
@@ -957,9 +974,7 @@ class VerseIndex:
         #     这类单字标题冷僻诗，名篇根本进不了候选。此处按作者名精确命中，
         #     用 _fame_key 从该作者全部诗的首句里挑出名篇补进候选，让搜作者名
         #     呈现的是「春望/望岳/春夜喜雨」而非辑佚残句。
-        is_exact_author = self.conn.execute(
-            "SELECT 1 FROM poem WHERE author_simple = ? LIMIT 1", (q,)
-        ).fetchone()
+        is_exact_author = self.exact_author(query) is not None
         if is_exact_author:
             # 先取该作者简繁写法，再走 idx_verse_author 索引取首句（毫秒级），
             # 避免 poem×verse 关联全表扫描（曾达 3.4s）。
