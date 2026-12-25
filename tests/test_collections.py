@@ -98,6 +98,31 @@ def test_collection_detail_and_subscription_feed(client, db_file, monkeypatch):
     assert len(r.json()["items"]) >= 1
 
 
+def test_collection_cache_survives_db_mtime_change(db_file, tmp_path, monkeypatch):
+    """业务写入只更新 db mtime，不应让诗单成员缓存失效、重跑锚点解析。"""
+    import os
+
+    _seed_book(db_file, monkeypatch)
+    cache = tmp_path / "cols.json"
+    monkeypatch.setattr(cols, "_cache_path", lambda p: str(cache))
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+
+    first = cols.load_collections(conn, db_file, ["test_book"])
+    assert len(first["test_book"]) == 3
+    assert json.loads(cache.read_text(encoding="utf-8"))["sig"] == cols._cache_sig()
+
+    def _should_not_run(*args, **kwargs):
+        raise AssertionError("db mtime 变化不应触发诗单重新解析")
+
+    monkeypatch.setattr(cols, "_resolve_def", _should_not_run)
+    now = os.path.getmtime(db_file) + 10
+    os.utime(db_file, (now, now))
+    second = cols.load_collections(conn, db_file, ["test_book"])
+    assert len(second["test_book"]) == 3
+    conn.close()
+
+
 def test_collection_not_found(client):
     login(client, "查询者")
     r = client.get("/api/v1/collections/no_such_collection")

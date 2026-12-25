@@ -103,6 +103,19 @@ async def lifespan(_: FastAPI):
         conn.close()
     # 启动即结算当天主题，避免榜单停在历史快照；空库时写入 0 条，幂等无副作用。
     settle_daily()
+    # 后台预热诗单成员缓存：冷启动解析 247 个锚点约 4~5s，提前算好，
+    # 避免用户首次进「打卡挑战」时一直转圈；缓存命中时此步仅毫秒级。
+    import threading
+
+    def _warm_collections():
+        c = connect()
+        try:
+            ids = [x["id"] for x in collections_mod.COLLECTION_DEFS]
+            collections_mod.load_collections(c, str(db_path()), ids)
+        finally:
+            c.close()
+
+    threading.Thread(target=_warm_collections, daemon=True).start()
     yield
 
 

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.78.0';
-import { normalizeText } from './variants.js?v=0.78.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.78.0';
+import { T2S } from './t2s.js?v=0.78.1';
+import { normalizeText } from './variants.js?v=0.78.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.78.1';
 
 const API = '/api/v1';
 

@@ -7,15 +7,14 @@
 - 订阅某份诗单 → 诗库「我的订阅」从这份诗单取诗喂给我；
   同一份诗单 → 「打卡挑战」显示 已遇 N / 共 M，还差多少。
 - 只读原始库；成员解析走 (author, normalized_simple LIKE 'anchor%') 索引，
-  结果按库文件 mtime 缓存在 <db>.collections.json，不写回 poetry.db。
+  结果按诗单定义签名缓存在 <db>.collections.json，不写回 poetry.db。
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
-import os
 import sqlite3
-import time
 from pathlib import Path
 
 from server.clues import _poem_paragraphs, clean_title
@@ -59,14 +58,24 @@ def _member_fingerprint(paragraphs: list[str]) -> str:
     return fold_key("".join(paragraphs))[:14]
 
 
+_OPENCC_CACHE: dict[str, object] = {}
+
+
 def _author_variants(name: str) -> list[str]:
-    """库内作者名繁简并存（骆宾王/駱賓王），查索引时把两种写法都带上。"""
+    """库内作者名繁简并存（骆宾王/駱賓王），查索引时把两种写法都带上。
+
+    OpenCC 实例构造约 40ms/次，按转换方向缓存复用，避免每个锚点重复加载词典。
+    """
     from scripts.poetry_search import OpenCC
 
     out = [name]
     if OpenCC:
         for conv in ("s2t", "t2s"):
-            v = OpenCC(conv).convert(name)
+            cc = _OPENCC_CACHE.get(conv)
+            if cc is None:
+                cc = OpenCC(conv)
+                _OPENCC_CACHE[conv] = cc
+            v = cc.convert(name)
             if v and v not in out:
                 out.append(v)
     return out
@@ -119,7 +128,7 @@ def _resolve_def(conn: sqlite3.Connection, col: dict, author_limit: int = 60) ->
         else:
             # 空作者：元曲等作者名写法纷杂，按首句锚点直接定位名篇
             sql = ("SELECT id, poem_id, dynasty, author, title, content FROM verse "
-                   "WHERE normalized_simple LIKE ? ESCAPE '\\' ORDER BY line_no, id LIMIT 1")
+                   f"WHERE normalized_simple LIKE ? ESCAPE '\\' ORDER BY line_no, id LIMIT 1")
             params = (f"{esc}%",)
         row = conn.execute(sql, params).fetchone()
         # 锚点落空即跳过，不回退到该作者首句（否则会塞进无关冷僻诗）
@@ -147,9 +156,23 @@ def _cache_path(db_path: str) -> str:
     return f"{db_path}.collections.json"
 
 
+def _cache_sig() -> str:
+    """诗单成员缓存签名：仅取决于诗单定义与推荐作者，不看 db mtime。
+
+    用户写树、发评论、打卡等高频业务写入都会更新 poetry.db 的 mtime，但不会
+    改动 poem/verse 表；旧版按 mtime 失效会让每次写入后首次进「打卡挑战」都
+    重跑 ~5s 的 247 个锚点解析，页面一直转圈。定义变更时签名自动变；若日后
+    重建诗词库，删掉 <db>.collections.json 即可强制刷新。
+    """
+    h = hashlib.sha256()
+    h.update(COLLECTION_DATA.read_bytes())
+    h.update("|".join(FEATURED_AUTHORS).encode("utf-8"))
+    return h.hexdigest()[:16]
+
+
 def load_collections(conn: sqlite3.Connection, db_path: str,
                      ids: list[str] | None = None) -> dict[str, list[dict]]:
-    """按需解析指定诗单成员，按 db mtime 缓存在 <db>.collections.json。
+    """按需解析指定诗单成员，按定义签名缓存在 <db>.collections.json。
 
     只解析本次请求的 ids（缺省为预置目录 + 推荐作者），逐份增量落盘，
     避免冷启动一次性解析全部诗单拖慢首屏。
@@ -157,7 +180,7 @@ def load_collections(conn: sqlite3.Connection, db_path: str,
     import threading
 
     cache = _cache_path(db_path)
-    mtime = os.path.getmtime(db_path) if os.path.exists(db_path) else 0
+    sig = _cache_sig()
     if ids is None:
         ids = [c["id"] for c in COLLECTION_DEFS] + [
             f"author:{a}" for a in FEATURED_AUTHORS
@@ -171,10 +194,10 @@ def load_collections(conn: sqlite3.Connection, db_path: str,
     with lock:
         try:
             raw = json.loads(Path(cache).read_text(encoding="utf-8"))
-            if raw.get("mtime") != mtime:
-                raw = {"mtime": mtime, "data": {}}
+            if raw.get("sig") != sig:
+                raw = {"sig": sig, "data": {}}
         except (OSError, ValueError):
-            raw = {"mtime": mtime, "data": {}}
+            raw = {"sig": sig, "data": {}}
         data: dict[str, list[dict]] = raw.setdefault("data", {})
         dirty = False
         for cid in ids:
@@ -188,7 +211,7 @@ def load_collections(conn: sqlite3.Connection, db_path: str,
         if dirty:
             try:
                 Path(cache).write_text(
-                    json.dumps({"mtime": mtime, "data": data}, ensure_ascii=False),
+                    json.dumps({"sig": sig, "data": data}, ensure_ascii=False),
                     encoding="utf-8",
                 )
             except OSError:
