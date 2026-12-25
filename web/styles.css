@@ -1285,7 +1285,30 @@ a.me-item:active{background:var(--accent-soft)}
 .ver-head{margin-top:12px}
 .ver-changes{margin-bottom:2px}
 
-/* 发现页 · 今日一树与动人一评（v0.48.0） */
+/* 评论页 · 参与引导与三处大标题 */
+.discover-invite{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:linear-gradient(135deg,#fffdf8,#fbece4);border:1px solid #e8c8b8;
+  border-radius:12px;padding:11px 13px;margin:2px 0 4px;
+}
+.discover-invite p{
+  margin:0;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-2);line-height:1.55;
+}
+.invite-go{
+  flex:none;background:var(--accent);color:#fff;border:0;border-radius:999px;
+  padding:7px 12px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:700;
+}
+.sec-strong{
+  margin:16px 0 9px;font-size:calc(16px * var(--font-scale) * var(--viewport-scale));
+  font-weight:700;color:var(--ink);letter-spacing:.5px;
+}
+.sec-cta{
+  background:none;border:0;padding:0;color:var(--accent);
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+}
+
+/* 评论页 · 热门评论与动人评价 */
 .ftree{
   display:block;background:var(--card);border:1px solid var(--line);
   border-left:3px solid var(--accent);border-radius:12px;

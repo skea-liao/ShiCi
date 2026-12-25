@@ -600,8 +600,8 @@ def test_web_write_first_refactor(client):
     # 底栏：5 tab，写一句居中凸起；顶栏搜索保持不动
     assert 'data-tab="write"' in html and 'id="tab-write"' in html
     assert 'data-tab="discover"' in html
-    assert html.index('data-tab="write"') > html.index('data-tab="library"')
-    assert html.index('data-tab="write"') < html.index('data-tab="discover"')
+    assert html.index('data-tab="write"') < html.index('data-tab="library"')
+    assert html.index('data-tab="write"') > html.index('data-tab="discover"')
     assert 'id="global-q"' in html  # 顶栏搜索未动
     assert ".tab-write{" in styles and ".write-orb{" in styles
 
@@ -652,9 +652,9 @@ def test_web_page_architecture_v041(client):
     assert ".vc-write{" in styles
     assert ".node.encounter{" in styles and ".node .seed{" in styles and ".node .prev{" in styles
 
-    # 发现页：以公共内容为主，v0.48.0 起文案收敛为四区块标题
+    # 评论页：v0.89.0 起以评论参与为主，三处大标题加大加粗
     assert "function renderDiscoverPage(" in app
-    assert "今日一树" in app and "动人一评" in app and "公共树" in app
+    assert "热门评论" in app and "动人评价" in app and "大家在评论什么" in app
 
 
 def test_web_notifications_and_visibility_v042(client):
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.88.8" in chronicle
+    assert "./chronicle_sushi.html?v=0.88.9" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1050,7 +1050,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.88.8" in app
+    assert "./novel_xinqiji/index.html?v=0.88.9" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1109,7 +1109,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.88.8" in app
+    assert "./novel_xinqiji/index.html?v=0.88.9" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1208,3 +1208,26 @@ def test_web_home_title_and_tools_consolidated_v0887(client):
     home = app[app.index("async function renderMyPath("):app.index("function pathHero(")]
     assert home.index("<span>我写过的</span>") < home.index("pathHero(written, poemsCount)")
     assert home.index("pathHero(written, poemsCount)") < home.index("<span>我遇到的诗</span>")
+
+
+def test_web_comment_tab_and_page_v0889(client):
+    """v0.89.0：评论 tab 与订阅 tab 对调；评论页去「发现」标题，三处标题放大加粗并鼓励参与。"""
+    html = client.get("/app/").text
+    styles = client.get("/app/styles.css").text
+    app = client.get("/app/app.js").text
+
+    # 底栏：评论在原诗库位、订阅在原发现位
+    tabs = html[html.index('<nav class="tabbar"'):html.index('</nav>')]
+    assert '<span>评论</span>' in tabs and '<span>订阅</span>' in tabs
+    assert '>诗库</span>' not in tabs and '>发现</span>' not in tabs
+    assert tabs.index('data-tab="discover"') < tabs.index('data-tab="write"') < tabs.index('data-tab="library"')
+
+    # 评论页：无顶部「发现」大标题，三处标题改名并加粗放大
+    page = app[app.index("async function renderDiscoverPage("):app.index("function renderFeedFeatured(")]
+    assert '<div class="page-head"><h2>发现</h2></div>' not in page
+    assert "热门评论" in page and "动人评价" in page and "大家在评论什么" in page
+    assert "今日一树" not in page and "动人一评" not in page and "公共树" not in page
+    assert page.count('class="sec-title sec-strong"') == 3
+    assert "discover-invite" in page and "data-compose" in page
+    assert ".discover-invite{" in styles and ".sec-strong{" in styles and ".sec-cta{" in styles
+    assert "event.target.closest('[data-compose]')" in app

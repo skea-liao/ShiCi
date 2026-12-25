@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.8';
-import { normalizeText } from './variants.js?v=0.88.8';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.8';
+import { T2S } from './t2s.js?v=0.88.9';
+import { normalizeText } from './variants.js?v=0.88.9';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.9';
 
 const API = '/api/v1';
 
@@ -1114,11 +1114,14 @@ function pathClueChip(clue) {
   return `<a class="mp-clue" ${attr}="${kind}" ${valAttr}="${esc(clue.value)}" title="查看相关诗词">#${disp(clue.value)}<i>${clue.count}</i></a>`;
 }
 
-// 发现独立页（底栏「发现」tab）：公共广场，聚焦今日一树与动人一评。
+// 评论独立页（底栏「评论」tab）：公共广场，鼓励每个人写下自己的解读。
 async function renderDiscoverPage(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page">
-    <div class="page-head"><h2>发现</h2></div>
+    <div class="discover-invite">
+      <p>读一句，写下你的感受。<br>每一句诗，都等一个你的注解。</p>
+      <button type="button" class="invite-go" data-compose>写一句评论 ›</button>
+    </div>
     <div id="home-body"></div>
   </section>`;
   await renderDiscover(myEpoch);
@@ -1129,11 +1132,11 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="sec-title"><span>今日一树</span></div>
+    <div class="sec-title sec-strong"><span>热门评论</span><button type="button" class="sec-cta" data-compose>我也来评 ›</button></div>
     <div id="feed-featured"></div>
-    <div class="sec-title" id="feed-hl-title" hidden><span>动人一评</span></div>
+    <div class="sec-title sec-strong" id="feed-hl-title" hidden><span>动人评价</span><button type="button" class="sec-cta" data-compose>写一句 ›</button></div>
     <div id="feed-highlights"></div>
-    <div class="sec-title" id="feed-trees-title"><span>公共树</span></div>
+    <div class="sec-title sec-strong" id="feed-trees-title"><span>大家在评论什么</span><button type="button" class="sec-cta" data-compose>接着评 ›</button></div>
     <div id="public-list">${loading('…')}</div>
     <div class="sec-title"><span>按意象</span></div>
     <div id="theme-list"></div>`;
@@ -1149,7 +1152,7 @@ async function renderDiscover(myEpoch) {
     if (treesTitle) treesTitle.hidden = !trees.length && !!data.featured;
     renderFeedFeatured(data.featured);
     renderFeedHighlights(highlights);
-    // 有今日一树而其余公共树为空时，不显示空态提示（树已在页首展示）
+    // 有热门评论而其余评论为空时，不显示空态提示（评论已在页首展示）
     if (trees.length || !data.featured) renderFeedTrees(trees);
     else { const list = $('#public-list'); if (list) list.innerHTML = ''; }
     renderFeedThemes(data.themes || []);
@@ -1194,7 +1197,7 @@ function renderFeedTrees(trees) {
   const box = $('#public-list');
   if (!box) return;
   if (!trees.length) {
-    box.innerHTML = emptyState({ title: '还没有公共树', text: '从一句诗开始。', cta: '去诗库起树', href: '#/library' });
+    box.innerHTML = emptyState({ title: '还没有评论', text: '从一句诗开始，写下第一句感受。', cta: '去写一句评论', href: '#/library' });
     return;
   }
   box.innerHTML = trees.map((tree) => {
@@ -2342,7 +2345,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.8`),
+      fetch(`./chronicle_sushi.html?v=0.88.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2389,7 +2392,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.8`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -4517,6 +4520,11 @@ document.addEventListener('click', (event) => {
 }, true);
 
 document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-compose]')) {
+    event.preventDefault();
+    openWriteSheet({ mode: 'free' });
+    return;
+  }
   if (event.target.closest('[data-back]')) {
     event.preventDefault();
     const dest = event.target.closest('[data-back]').dataset.backTo;
