@@ -1089,3 +1089,27 @@ curl http://127.0.0.1:8000/api/v1/health
 - 必须挂诗：新树推荐 3 条候选，回复默认继承父节点锚点。
 - 树主可折叠他人节点但不可删除；作者可删除自己的节点。
 - 日榜热度 = 回复数 × 0.6 + 独立作者数 × 0.4；空树不进榜。
+
+---
+
+## 云端部署（2026-12-25，腾讯云轻量应用服务器）
+
+> 新会话「对齐」时先读本节。服务器可直接 `ssh -i ~/.ssh/id_ed25519_shici root@101.34.205.36` 查。
+
+**服务器**：腾讯云轻量应用服务器 `lhins-9t6artia`（Ubuntu 24.04，上海五区，4C/4G/40G/3Mbps，到期 2027-12-20），公网 `101.34.205.36`，内网 10.0.0.11。同机跑进销存 Docker（`jxc-app` / `jxc-nginx` / `jxc-postgres`），**不要动**。根分区现约 13G/40G 已用（2026-12-25 已清掉 Docker 旧版 jinxiaocun-server 镜像 25 个 + 全部构建缓存，回收 10.68GB；基础镜像 nginx:1.27-alpine、postgres:18-bookworm、node:22-bookworm-slim 保留）。另一条纪律：宿主机解包用 `ssh ... 'tar -x -C /opt/shici'`，**绝不能把 tar 管道喂给 `bash -s`**（曾误生成 `/root/⚠️` 已删）。
+
+**诗词服务**：
+- 代码 `/opt/shici`（v0.76.0，`git archive` 上传）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
+- systemd：`shici.service`（enabled；`uvicorn server.main:app --host 0.0.0.0 --port 8100 --workers 1`；MemoryHigh=512M / MemoryMax=768M；ProtectSystem=strict，ReadWritePaths=/opt/shici/data）。重启：`systemctl restart shici`，日志 `journalctl -u shici`。
+- 库 `/opt/shici/data/poetry.db`（932029 首 / 9928214 句）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
+- 自动备份：`/etc/cron.d/shici-backup`，每日 03:00 `scripts/backup_db.py --keep 2` → `/opt/shici/data/backups/`；03:05 备份 `token_secret`。日志 `/opt/shici/data/backups/cron.log`。
+- 临时入口：`http://101.34.205.36:8100/app/`（ufw 已 allow 8100；轻量防火墙已加 TCP 8100 规则）。实测 health 69ms / 搜索 174ms / 静态 30~140ms。
+
+**域名 / 备案**：`laoliao.net.cn`（`www` 和 `@` A→101.34.205.36，DNSPod；2026-12-25 注册 1 年，33 元；实名已通过，注册人廖叶/个人；主域 + www 均已提交）。
+- ICP 备案 2026-12-25 12:03 提交（订单号 30179817139935991，首次备案，服务名「老廖的诗词小屋」，服务内容：其他，备注「个人诗词学习与分享站点，展示本人原创的古诗词作品及赏析内容」——注意与实站 93 万首检索站略不符，初审电话建议如实答「个人古诗词学习/检索工具」）。状态：腾讯云初审中（1~2 工作日会致电 186****2462 / 173****0027，两次未接驳回）；之后工信部短信 24h 内核验 → 管局 1~20 工作日。
+- **备案审核期间域名入口故意关停**：进销存 nginx 配置 `/opt/jinxiaocun/deploy/nginx/conf.d/laoliao.conf` 现为「备案审核中」503 提示页；原反代配置备份 `laoliao.conf.bak.prebeian`（`server_name www.laoliao.net.cn laoliao.net.cn;` → `proxy_pass http://172.18.0.1:8100;`，nginx 容器 ip 172.18.0.4，网关 172.18.0.1）。恢复命令：
+  `cp /opt/jinxiaocun/deploy/nginx/conf.d/laoliao.conf.bak.prebeian .../laoliao.conf && docker exec jxc-nginx nginx -t && docker exec jxc-nginx nginx -s reload`
+- 备案通过后待办：① 恢复域名反代；② 前端底部加 ICP 备案号并链接 `beian.miit.gov.cn`（改代码→测试→发布→同步服务器）；③ 配 HTTPS（轻量防火墙需加 TCP 443 入站，由云智能助手加；证书用腾讯云免费证书或 acme）；④ 关 8100 公网入口并删防火墙 8100 规则；⑤ 公安联网备案 `beian.mps.gov.cn` 凭数据码（已授权同步）。
+
+**部署 / 同步约定**：服务器侧 GitHub 443 不通，从沙箱推代码：
+`cd /workspace/ShiCi && git archive --format=tar HEAD | ssh -i ~/.ssh/id_ed25519_shici root@101.34.205.36 'tar -x -C /opt/shici'`，然后 `ssh ... 'systemctl restart shici'`；代码覆盖**不动** `/opt/shici/data`。沙箱 SSH 私钥 `~/.ssh/id_ed25519_shici`（公钥注释 shici-deploy-sandbox，已写入服务器 root authorized_keys；若丢失可由云控制台云智能助手重新写入）。托管站点（`publish.js`）发布流程不变，两边版本保持一致；改完代码两边都要同步。
