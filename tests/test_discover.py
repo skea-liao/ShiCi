@@ -285,3 +285,39 @@ def test_discover_imagery_subscription_refreshable(client, db_file):
     assert first and second
     assert not ({it["verse_id"] for it in first} & {it["verse_id"] for it in second}), "换一批不应重复上一批"
     assert all("酒" in (it.get("normalized_simple") or "") for it in first + second), "订阅酒的流里应是含酒诗句"
+
+
+def test_cold_start_dedupes_variant_editions_of_same_poem(db_file):
+    """v0.92.4：冷启动不把《静夜思》的繁简异文刻本各列一次。"""
+    import json
+    import sqlite3
+
+    from scripts.poetry_search import fold_key
+    from server.discover import recommendations
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        editions = [
+            ("p_jys_a", "静夜思", ["床前明月光，", "疑是地上霜。", "举头望山月，", "低头思故乡。"]),
+            ("p_jys_b", "靜夜思", ["床前看月光，", "疑是地上霜。", "举头望山月，低头思故乡。"]),
+        ]
+        for pid, title, lines in editions:
+            conn.execute(
+                "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, source_id, "
+                "author_simple, title_simple) VALUES (?, '唐', 'shi', '李白', ?, ?, '', '李白', ?)",
+                (pid, title, json.dumps(lines, ensure_ascii=False), title),
+            )
+            for n, line in enumerate(lines):
+                norm = fold_key(line)
+                conn.execute(
+                    "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, "
+                    "content, normalized, char_len, content_simple, normalized_simple) "
+                    "VALUES (?, ?, '唐', 'shi', '李白', ?, ?, ?, ?, ?, ?, ?)",
+                    (f"v_{pid}_{n}", pid, title, n, line, norm, len(norm), line, norm),
+                )
+        conn.commit()
+    finally:
+        conn.close()
+    items = recommendations(str(db_file), [], limit=8)["items"]
+    titles = [t for t in items if "静夜思" in fold_key(t.get("title") or "")]
+    assert len(titles) <= 1, f"同诗异文不应重复出现: {titles}"

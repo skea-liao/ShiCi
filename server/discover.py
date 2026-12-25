@@ -166,6 +166,7 @@ def recommendations(
         seen: set[str] = set()
         seen_poems: set[str] = set()
         seen_open: set[str] = set()
+        seen_lines: set[str] = set()
 
         def absorb(rows: list[dict], subscribed: bool = False) -> None:
             for row in rows:
@@ -185,11 +186,34 @@ def recommendations(
                 )
                 if not vid or vid in seen or (pid and pid in seen_poems) or overlap:
                     continue
+                # 同诗异文（《静夜思》繁简刻本「床前明月光／床前看月光」）poem_id 不同、
+                # 开头也不同，但会有整句重合；按句去重视为同一首，避免一屏出现两次。
+                lines: list[str] = []
+                if pid:
+                    lines = [
+                        r["normalized_simple"] or ""
+                        for r in index.conn.execute(
+                            "SELECT normalized_simple FROM verse WHERE poem_id = ? "
+                            "ORDER BY line_no LIMIT 12",
+                            (pid,),
+                        ).fetchall()
+                    ]
+                if any(
+                    ln and len(ln) >= 5 and any(
+                        prev and len(prev) >= 5 and (ln == prev or ln in prev or prev in ln)
+                        for prev in seen_lines
+                    )
+                    for ln in lines
+                ):
+                    continue
                 seen.add(vid)
                 if pid:
                     seen_poems.add(pid)
                 if opening:
                     seen_open.add(opening)
+                for ln in lines:
+                    if ln and len(ln) >= 5:
+                        seen_lines.add(ln)
                 # 附上全诗段落，前端诗笺可直接展示，不必二次请求
                 poem = index.get_poem(pid)
                 item = dict(row)
