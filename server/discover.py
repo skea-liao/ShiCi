@@ -127,15 +127,21 @@ def recommendations(
     db_path: str,
     subscriptions: list[dict],
     limit: int = 6,
+    offset: int = 0,
 ) -> dict:
     """根据订阅生成「今日为你而选」。
 
     - 诗人订阅：取该诗人名下干净名篇的首句；
     - 意象订阅：用意象标签做意念匹配；
     - 没有任何订阅：用默认名家兜底，避免空页。
+    - `offset` 跳过前若干首，供「换一批」拉取订阅诗人的其他作品。
     返回 `items`（带 reason）与 `sources`（订阅来源，供前端展示）。
     """
     limit = max(1, min(limit, 12))
+    offset = max(0, min(offset, 200))
+    page_size = limit
+    # 候选池放大到覆盖 offset 之后的批次，再从结果里切出本页
+    limit = min(limit + offset, 120)
     poets: list[str] = []
     imageries: list[str] = []
     collections: list[str] = []
@@ -294,7 +300,7 @@ def recommendations(
             + [f"意象·{t}" for t in imageries]
         )
         return {
-            "items": items[:limit],
+            "items": items[offset:offset + page_size],
             "sources": source_names or ["为你精选"],
         }
     finally:

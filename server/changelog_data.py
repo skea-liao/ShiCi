@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.89.1",
+        "date": "2026-12-26",
+        "title": '订阅精选：换一批',
+        "changes": [
+            '订阅页去掉与上方订阅标签重复的来源行，改「订阅精选」标题',
+            '新增「↻ 换一批」按钮，按 offset 拉取订阅诗人的其他作品，到底自动轮回',
+            'GET /api/v1/discover 支持 offset 参数',
+            'RULES.md 新增回复约定：不再显示闸门快照与 D1–D12 审计清单',
+        ],
+    },
+    {
         "version": "0.89.0",
         "date": "2026-12-26",
         "title": '既读诗，也读人',

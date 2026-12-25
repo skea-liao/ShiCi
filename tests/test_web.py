@@ -900,9 +900,11 @@ def test_web_library_subscription_unified_v0660(client):
     assert "const oldCol = kind === 'poet' ? `author:${value}` : ''" in app
     # 顶部 chip 过滤与 poet 同源的 collection:author:<名>
     assert "poets.has(s.value.slice(7))" in app
-    # 订阅流顶部显示归属来源
-    assert "const src = (data.sources || []).filter(Boolean).join(' · ');" in app
-    assert 'const srcHead = `<div class="sec-title"><span>${disp(src || \'订阅精选\')}</span>' in app
+    # 订阅流顶部不重复列来源串（上方 chip 已展示），并支持「换一批」拉更多诗
+    assert "data.sources" not in app
+    assert 'class="feed-refresh" data-feed-refresh>↻ 换一批' in app
+    assert "api(`/discover?limit=8&offset=${feedOffset}`)" in app
+    assert ".feed-refresh{" in client.get("/app/styles.css").text
     # 未订阅诗单不显示「还差 X 首」（只有已订阅才谈还差）
     assert "${c.subscribed ? `<span>${c.remaining ? `还差 ${c.remaining} 首`" in app
     assert '<span class="chal-tag">已订阅</span>' in app
@@ -925,7 +927,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.89.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.89.1" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1050,7 +1052,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.89.0" in app
+    assert "./novel_xinqiji/index.html?v=0.89.1" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1109,7 +1111,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.89.0" in app
+    assert "./novel_xinqiji/index.html?v=0.89.1" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):

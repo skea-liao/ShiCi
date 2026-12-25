@@ -795,12 +795,13 @@ def delete_subscription(
 @app.get("/api/v1/discover")
 def discover(
     limit: int = Query(default=6, ge=1, le=12),
+    offset: int = Query(default=0, ge=0, le=200),
     user=Depends(optional_user),
     conn=Depends(get_db),
 ):
-    """诗库首页流：订阅推荐 + 冷启动精选（匿名可用）。"""
+    """诗库首页流：订阅推荐 + 冷启动精选（匿名可用）；offset 用于换一批。"""
     subs = list_subscriptions(conn, user["id"]) if user else []
-    return recommendations(db_path(), subs, limit=limit)
+    return recommendations(db_path(), subs, limit=limit, offset=offset)
 
 
 @app.get("/api/v1/collections")

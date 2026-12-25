@@ -205,3 +205,37 @@ def test_discover_poet_subscription_stays_on_poet(client, db_file):
     assert all(it["author"] == "苏轼" for it in body["items"]), "订阅苏轼的流里不应混入其他诗人"
     assert all("举杯邀明月" not in it["content"] for it in body["items"]), "意象兜底不得挤掉订阅对象"
     assert sum("明月几时有" in it["content"] for it in body["items"]) == 1, "同首异文刻本只取一首"
+
+
+def test_discover_offset_refreshes_subscribed_poet(client, db_file):
+    """v0.89.1：换一批按 offset 跳过已展示的诗句，返回订阅诗人的其他作品。"""
+    import json
+    import re
+    import sqlite3
+
+    conn = sqlite3.connect(db_file)
+    for i in range(1, 5):
+        pid = f"p_libai_refresh_{i}"
+        lines = [f"李白新句{i}之一，清风满袖。", f"李白新句{i}之二，明月入怀。"]
+        norm = re.sub(r"[，。！？、；：\s]", "", lines[0])
+        conn.execute(
+            "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+            "VALUES (?, '唐', 'shi', '李白', ?, ?, '李白', ?, 0.5)",
+            (pid, f"刷新诗{i}", json.dumps(lines, ensure_ascii=False), f"刷新诗{i}"),
+        )
+        conn.execute(
+            "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, content, normalized, "
+            "char_len, content_simple, normalized_simple, fame) "
+            "VALUES (?, ?, '唐', 'shi', '李白', ?, 0, ?, ?, ?, ?, ?, 0.5)",
+            (f"v_libai_refresh_{i}", pid, f"刷新诗{i}", lines[0], norm, len(norm), lines[0], norm),
+        )
+    conn.commit()
+    conn.close()
+
+    _, headers = login(client, "换一批")
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "李白"}, headers=headers)
+    first = client.get("/api/v1/discover?limit=2&offset=0", headers=headers).json()["items"]
+    second = client.get("/api/v1/discover?limit=2&offset=2", headers=headers).json()["items"]
+    assert len(first) == 2 and len(second) == 2
+    assert all(it["author"] == "李白" for it in first + second)
+    assert not ({it["verse_id"] for it in first} & {it["verse_id"] for it in second}), "换一批不应重复上一批"

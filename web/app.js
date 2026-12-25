@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.89.0';
-import { normalizeText } from './variants.js?v=0.89.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.0';
+import { T2S } from './t2s.js?v=0.89.1';
+import { normalizeText } from './variants.js?v=0.89.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.1';
 
 const API = '/api/v1';
 
@@ -1798,6 +1798,7 @@ async function renderLibrary(q, myEpoch, scope) {
   // 若这里直接置 'search'，doSearch 会跳过布局，导致从首页/直链带 q 进入时整页不刷新。
   let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';
   let cardItems = [];
+  let feedOffset = 0;
 
   function setCards(items) {
     cardItems = items || [];
@@ -1805,6 +1806,7 @@ async function renderLibrary(q, myEpoch, scope) {
   }
 
   async function loadSubs() {
+    feedOffset = 0;
     const box = $('#sub-chips');
     if (!box) return;
     if (!session.token) {
@@ -1832,19 +1834,29 @@ async function renderLibrary(q, myEpoch, scope) {
     }
   }
 
-  async function loadFeed() {
+  async function loadFeed(refresh = false) {
     const body = $('#feed-body');
     if (!body) return;
+    if (refresh) feedOffset += 8;
     try {
-      const data = await api('/discover');
+      let data = await api(`/discover?limit=8&offset=${feedOffset}`);
       if (epoch !== myEpoch || !body.isConnected) return;
+      // 换到末尾时回到第一批，订阅的诗人始终有诗可读
+      if (refresh && !(data.items || []).length && feedOffset > 0) {
+        feedOffset = 0;
+        data = await api('/discover?limit=8&offset=0');
+        if (epoch !== myEpoch || !body.isConnected) return;
+        toast('已换回第一批');
+      }
       const items = (data.items || []).slice(0, 8);
       setCards(items);
-      const src = (data.sources || []).filter(Boolean).join(' · ');
-      const srcHead = `<div class="sec-title"><span>${disp(src || '订阅精选')}</span>${src ? '' : '<em>从订阅里挑几句</em>'}</div>`;
+      // 上方订阅 chip 已展示订阅对象，标题不再重复列来源串
+      const srcHead = `<div class="sec-title"><span>订阅精选</span><button type="button" class="feed-refresh" data-feed-refresh>↻ 换一批</button></div>`;
       body.innerHTML = items.length
         ? srcHead + items.map((item, i) => verseCard(item, i)).join('')
         : srcHead + emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
+      const btn = body.querySelector('[data-feed-refresh]');
+      if (btn) btn.addEventListener('click', () => loadFeed(true));
     } catch (error) {
       if (epoch !== myEpoch) return;
       if (body.isConnected) body.innerHTML = errorView(error.message);
@@ -2345,7 +2357,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.89.0`),
+      fetch(`./chronicle_sushi.html?v=0.89.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2392,7 +2404,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.89.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.89.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
