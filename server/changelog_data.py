@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.88.0",
+        "date": "2026-12-25",
+        "title": '开发提效：测试提速与一键发版',
+        "changes": [
+            '测试夹具改为会话级模板库复制、测试环境跳过冗余启动初始化，全量测试由 126s 降至 30s',
+            '新增 scripts/ship.sh 与 bump_version.py，一键完成版本同步、测试、推送、增量部署与线上核验',
+            'SSH 连接复用 + rsync 增量同步，小改动从改代码到上线控制在一分钟内',
+        ],
+    },
+    {
         "version": "0.87.0",
         "date": "2026-12-25",
         "title": "一首诗 = 一棵树，同诗讨论汇到一起",

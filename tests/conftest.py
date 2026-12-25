@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 
 import pytest
@@ -97,9 +98,10 @@ for _i in range(1, 41):
         ))
 
 
-@pytest.fixture()
-def db_file(tmp_path, monkeypatch):
-    path = tmp_path / "poetry.db"
+@pytest.fixture(scope="session")
+def db_template(tmp_path_factory):
+    """会话级完整模板库：只建一次表/索引/夹具诗，用例直接复制，省去逐例 0.4s DDL。"""
+    path = tmp_path_factory.mktemp("shici-template") / "poetry.db"
     conn = sqlite3.connect(path)
     conn.executescript(POEM_SCHEMA)
     conn.execute(
@@ -139,11 +141,31 @@ def db_file(tmp_path, monkeypatch):
     )
     conn.commit()
     conn.close()
+
+    from server.db import init_schema
+
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    init_schema(conn)
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    conn.close()
+    for suffix in ("-wal", "-shm"):
+        side = path.with_name(path.name + suffix)
+        if side.exists():
+            side.unlink()
+    return path
+
+
+@pytest.fixture()
+def db_file(db_template, tmp_path, monkeypatch):
+    path = tmp_path / "poetry.db"
+    shutil.copyfile(db_template, path)
     from tests.helpers import reset_verse_pool
 
     reset_verse_pool()
     monkeypatch.setenv("SHICI_DB", str(path))
     monkeypatch.setenv("DEV_AUTH", "1")
+    monkeypatch.setenv("SHICI_FAST_TEST", "1")
     return path
 
 

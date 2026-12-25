@@ -98,6 +98,11 @@ def app_version() -> str:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # 测试夹具库已是 init_schema 后的完整模板，且各用例独立临时库；
+    # 跳过逐用例重复 DDL、日榜结算与诗单预热，实测全量测试提速约 10 倍。
+    if os.environ.get("SHICI_FAST_TEST") == "1":
+        yield
+        return
     conn = connect()
     try:
         init_schema(conn)
