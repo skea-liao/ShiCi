@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f7f3ec">
+  <script>
+    // 尽早应用夜间模式，避免首屏闪白；切换与持久化在 app.js「我的」页
+    try { if (localStorage.getItem('shici.theme') === 'dark') document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+  </script>
   <meta name="description" content="诗词互联 · 顺着一句诗，长出一片林">
   <title>诗词互联</title>
   <!-- PWA：安装到桌面后全屏运行、使用自定义图标，去掉浏览器地址栏与标识 -->
@@ -17,10 +21,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
   <!-- 模块预加载：app.js 与它的三个依赖同时下载，不再等 app.js 解析完才发起（省一个往返） -->
-  <link rel="modulepreload" href="./t2s.js?v=0.90.0">
-  <link rel="modulepreload" href="./variants.js?v=0.90.0">
-  <link rel="modulepreload" href="./pwa.js?v=0.90.0">
-  <link rel="stylesheet" href="./styles.css?v=0.90.0">
+  <link rel="modulepreload" href="./t2s.js?v=0.91.0">
+  <link rel="modulepreload" href="./variants.js?v=0.91.0">
+  <link rel="modulepreload" href="./pwa.js?v=0.91.0">
+  <link rel="stylesheet" href="./styles.css?v=0.91.0">
 </head>
 <body>
   <div class="app">
@@ -68,6 +72,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.90.0"></script>
+  <script type="module" src="./app.js?v=0.91.0"></script>
 </body>
 </html>

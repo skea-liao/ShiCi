@@ -931,7 +931,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.90.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.91.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1056,7 +1056,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.90.0" in app
+    assert "./novel_xinqiji/index.html?v=0.91.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1115,7 +1115,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.90.0" in app
+    assert "./novel_xinqiji/index.html?v=0.91.0" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1247,3 +1247,27 @@ def test_web_search_load_more(client):
     assert "data-search-more" in app
     assert "offset: isNew ? 0 : ctx.offset" in app
     assert "lib-more" in app and ".lib-more{" in styles
+
+
+def test_web_dark_mode_toggle_v0910(client):
+    """v0.91.0：我的页新增夜间/日间切换，持久化并覆盖关键深色样式。"""
+    html = client.get("/app/").text
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "shici.theme" in app and "function toggleTheme()" in app and "function applyTheme()" in app
+    assert "document.documentElement.setAttribute('data-theme', 'dark')" in app
+    assert 'id="theme-chip"' in app and "夜间模式" in app
+    assert "event.target.closest('#theme-chip')" in app
+    # 首屏防闪：index.html 内联脚本先于样式读取本地偏好
+    assert "localStorage.getItem('shici.theme') === 'dark'" in html
+    assert html.index("shici.theme") < html.index("styles.css")
+    # 夜间样式覆盖关键组件与两处长文
+    for sel in [
+        'html[data-theme="dark"]{',
+        'html[data-theme="dark"] .app-header{',
+        'html[data-theme="dark"] .search{',
+        'html[data-theme="dark"] .tabbar{',
+        'html[data-theme="dark"] .chronicle-doc{',
+        'html[data-theme="dark"] .novel-doc{',
+    ]:
+        assert sel in styles

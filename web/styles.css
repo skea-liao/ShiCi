@@ -1360,3 +1360,62 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .hl-text::before{content:"“";color:var(--accent);font-weight:700}
 .hl-meta{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:8px}
+
+/* ── 夜间模式（v0.91.0）──
+   主题切换写在 app.js「我的」页，首屏防闪在 index.html 内联脚本；
+   主体配色走上面的变量覆盖，下面只处理原本写死浅色的零散组件与两处长文富文本。 */
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --ink:#ece4d8; --ink-2:#b6ab9c; --ink-3:#8a8073;
+  --paper:#16130f; --card:#201c17; --line:#372f27;
+  --accent:#d4836a; --accent-soft:#3b2a22;
+  --gold:#c2a06a;
+  --shadow:0 2px 14px rgba(0,0,0,.4);
+}
+.theme-chip.dark{color:var(--accent);border-color:var(--accent)}
+html[data-theme="dark"] body{background:#0d0b09}
+html[data-theme="dark"] .app{background-image:radial-gradient(rgba(212,131,106,.05) 1px,transparent 1px)}
+html[data-theme="dark"] .app-header{background:rgba(22,19,15,.94)}
+html[data-theme="dark"] .search{
+  background:linear-gradient(100deg,#231e19 0%,#2d211a 100%);
+  border-color:rgba(212,131,106,.5);box-shadow:0 2px 10px rgba(0,0,0,.32);
+}
+html[data-theme="dark"] .search-go:active,
+html[data-theme="dark"] .pfeat-read:active{background:#b0674f}
+html[data-theme="dark"] .pfeat-all:active{background:#2a241e}
+html[data-theme="dark"] .poem .l{color:#d8cfc2}
+html[data-theme="dark"] .mp-hero{background:linear-gradient(135deg,#241f19,var(--card))}
+html[data-theme="dark"] .root-card{background:linear-gradient(135deg,#221d18,#2b211a)}
+html[data-theme="dark"] .pfeat{background-image:linear-gradient(150deg,rgba(236,228,216,.05),transparent 58%)}
+html[data-theme="dark"] .tabbar{background:rgba(22,19,15,.96)}
+html[data-theme="dark"] .notif-bell{background:#262019}
+html[data-theme="dark"] .discover-invite{
+  background:linear-gradient(135deg,#221d18,#2c211a);border-color:#4d382d;
+}
+html[data-theme="dark"] .chronicle-entry{
+  border-color:rgba(192,160,122,.45);
+  background:linear-gradient(135deg,#241f18,#2b221a);
+}
+html[data-theme="dark"] .chronicle-entry-k{color:#b89a7d}
+html[data-theme="dark"] .chronicle-entry-t{color:#e8dfd1}
+html[data-theme="dark"] .field input:focus,html[data-theme="dark"] .field textarea:focus,
+html[data-theme="dark"] .field input[type=tel]:focus,html[data-theme="dark"] .field input[type=password]:focus{border-color:#7a5949}
+html[data-theme="dark"] .toast{background:rgba(58,50,43,.96)}
+/* 年谱为原样收录的富文本（内联颜色写死浅底墨字）：整块反相并还原色相，图片再反相回来 */
+html[data-theme="dark"] .chronicle-doc{
+  background:#ece7de;box-shadow:none;
+  filter:invert(1) hue-rotate(180deg);
+}
+html[data-theme="dark"] .chronicle-doc img{filter:invert(1) hue-rotate(180deg)}
+/* 小说自带 .novel-doc 变量，夜间直接换一套纸墨色 */
+html[data-theme="dark"] .novel-doc{
+  --nv-paper:#17140f; --nv-paper2:#211c16; --nv-ink:#e7ddcc; --nv-ink2:#b3a48e;
+  --nv-red:#d98b76; --nv-red2:#c98a73; --nv-line:#3c3227;
+  background:radial-gradient(ellipse at 50% 0%,#23201a 0%,var(--nv-paper) 45%,#100e0b 100%);
+}
+html[data-theme="dark"] .novel-doc .verse{background:#261f17;color:#e2d2ba}
+html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,.18)}
+@media(min-width:520px){
+  html[data-theme="dark"] body{background:#0d0b09}
+  html[data-theme="dark"] .app{box-shadow:0 0 50px rgba(0,0,0,.5)}
+}

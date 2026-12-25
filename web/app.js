@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.90.0';
-import { normalizeText } from './variants.js?v=0.90.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.90.0';
+import { T2S } from './t2s.js?v=0.91.0';
+import { normalizeText } from './variants.js?v=0.91.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.91.0';
 
 const API = '/api/v1';
 
@@ -46,6 +46,7 @@ const session = {
   token: localStorage.getItem('shici.token') || '',
   user: readJSON('shici.user'),
   script: localStorage.getItem('shici.script') || 'simplified', // simplified | traditional
+  theme: localStorage.getItem('shici.theme') === 'dark' ? 'dark' : 'light', // light | dark
   fontStep: initialFontStep(),
 };
 
@@ -66,8 +67,9 @@ function adjustFontScale(delta) {
   applyFontScale();
 }
 
-// 尽早应用，避免首屏闪一下默认字号
+// 尽早应用，避免首屏闪一下默认字号与日间模式
 applyFontScale();
+applyTheme();
 
 // 单独收录的年谱长卷（原样排版静态片段），按作者映射到路由 slug
 const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
@@ -171,6 +173,7 @@ function readJSON(key) {
 function syncHeader() {
   // 铃铛、简繁、头像已移入「我的」页：这里只同步状态，不在顶栏渲染
   syncScript();
+  syncTheme();
   refreshNotifBadge();
 }
 
@@ -767,6 +770,34 @@ function toggleScript() {
   syncScript();
   toast(session.script === 'simplified' ? '已切换为简体' : '已切换为繁体');
   route(); // 用新字体重新渲染当前页
+}
+
+/* ---------- 夜间模式 ---------- */
+
+function syncTheme() {
+  const chip = $('#theme-chip');
+  const dark = session.theme === 'dark';
+  if (chip) {
+    chip.textContent = dark ? '夜' : '日';
+    chip.classList.toggle('dark', dark);
+    chip.setAttribute('aria-label', dark ? '当前夜间模式，点击切换日间模式' : '当前日间模式，点击切换夜间模式');
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#16130f' : '#f7f3ec');
+}
+
+function applyTheme() {
+  const dark = session.theme === 'dark';
+  if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  else document.documentElement.removeAttribute('data-theme');
+  syncTheme();
+}
+
+function toggleTheme() {
+  session.theme = session.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('shici.theme', session.theme);
+  applyTheme();
+  toast(session.theme === 'dark' ? '已切换为夜间模式' : '已切换为日间模式');
 }
 
 /* ---------- 路由 ---------- */
@@ -2395,7 +2426,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.90.0`),
+      fetch(`./chronicle_sushi.html?v=0.91.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2442,7 +2473,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.90.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.91.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3218,6 +3249,10 @@ function meToolsRow() {
       <button class="script-chip" id="script-chip" type="button" title="切换简体/繁体">简</button>
       <span class="me-tool-label">简繁切换</span>
     </div>
+    <div class="me-tool-item">
+      <button class="script-chip theme-chip" id="theme-chip" type="button" title="切换日间/夜间模式">日</button>
+      <span class="me-tool-label">夜间模式</span>
+    </div>
   </div>`;
 }
 
@@ -3237,6 +3272,7 @@ async function renderMe(myEpoch) {
     </section>`;
     bindLoginForm(() => route());
     syncScript();
+    syncTheme();
     refreshNotifBadge();
     bindFontScale();
     checkForUpdate(myEpoch);
@@ -3322,6 +3358,7 @@ async function renderMe(myEpoch) {
   };
 
   syncScript();
+  syncTheme();
   refreshNotifBadge();
   bindFontScale();
   checkForUpdate(myEpoch);
@@ -4619,9 +4656,11 @@ window.addEventListener('hashchange', () => route());
 // 控件已移入「我的」页动态渲染，统一用事件委托绑定
 document.addEventListener('click', (event) => {
   if (event.target.closest('#script-chip')) toggleScript();
+  if (event.target.closest('#theme-chip')) toggleTheme();
   if (event.target.closest('#notif-bell')) openNotificationSheet();
 });
 initPWA();
 syncScript();
+syncTheme();
 route();
 promptNewVersionOnLaunch();
