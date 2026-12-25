@@ -112,10 +112,16 @@ fi
 ssh shici "printf '%s\n' '$SHA' > /opt/shici/.deployed_sha"
 
 step "重启并核验"
-ssh shici 'systemctl restart shici && \
-  printf "HEALTH: " && curl -fsS http://127.0.0.1:8100/api/v1/health && echo "" && \
-  printf "LATEST: " && curl -fsS http://127.0.0.1:8100/api/v1/changelog/latest | head -c 160 && echo "" && \
-  printf "ASSETS: " && grep -o "app.js?v=[0-9.]*" /opt/shici/web/index.html && \
-  printf "ACTIVE: " && systemctl is-active shici'
+ssh shici 'systemctl restart shici
+i=0
+while [ "$i" -lt 30 ]; do
+  curl -fsS http://127.0.0.1:8100/api/v1/health >/dev/null 2>&1 && break
+  sleep 0.2
+  i=$((i + 1))
+done
+printf "HEALTH: " && curl -fsS http://127.0.0.1:8100/api/v1/health && echo "" && \
+printf "LATEST: " && curl -fsS http://127.0.0.1:8100/api/v1/changelog/latest | head -c 160 && echo "" && \
+printf "ASSETS: " && grep -o "app.js?v=[0-9.]*" /opt/shici/web/index.html && \
+printf "ACTIVE: " && systemctl is-active shici'
 
 step "完成 v${NEW_VER} · 总耗时 $(elapsed)"
