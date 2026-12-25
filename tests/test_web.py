@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.85.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.86.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1049,7 +1049,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.85.0" in app
+    assert "./novel_xinqiji/index.html?v=0.86.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1083,3 +1083,29 @@ def test_web_xinqiji_novel_v0850(client):
         client.get(f"/app/novel_xinqiji/ch{n}.html").text.count('<p') for n in range(3, 41)
     )
     assert total_p == 2881
+
+
+def test_web_novel_toc_layout_and_jump_v0860(client):
+    """v0.86.0：手机目录单栏不折行、常驻目录按钮随时跳章、记住上次阅读章节。"""
+    app = client.get("/app/app.js").text
+    css = client.get("/app/styles.css").text
+    index_html = client.get("/app/novel_xinqiji/index.html").text
+    style = index_html[index_html.index("<style>"):index_html.index("</style>")]
+    media = style[style.index("@media(max-width:680px)"):]
+    # 目录排版：手机真正单栏（带 .novel-doc 前缀，不被桌面双栏压制），行高收紧、禁字体放大
+    assert "-webkit-text-size-adjust:100%" in style
+    assert ".novel-doc .toc ul{" in style and "grid-template-columns:1fr 1fr;gap:2px 20px;}" in style
+    assert ".novel-doc .toc ul{grid-template-columns:1fr;gap:0;}" in media
+    assert ".novel-doc .toc li{font-size:14px;line-height:1.5" in media
+    assert ".novel-doc .toc a{padding:9px 4px;line-height:1.5;}" in media
+    assert "\n .toc ul{" not in media and "\n p{" not in media
+    # 常驻目录浮钮 + 目录抽屉 + 上次进度条
+    assert 'data-novel-toc>☰ 目录</button>' in app
+    assert 'id="novel-resume" class="novel-resume"' in app
+    assert "function openNovelTocSheet(" in app and "openNovelTocSheet(cur, jumpToChapter)" in app
+    assert "async function jumpToChapter(n)" in app and "async function fillTo(n)" in app
+    assert "Promise.all(nums.map(" in app and "el.scrollIntoView({ behavior: 'smooth', block: 'start' })" in app
+    assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
+    assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
+    assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
+    assert "./novel_xinqiji/index.html?v=0.86.0" in app
