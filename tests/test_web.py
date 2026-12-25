@@ -932,7 +932,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.95.3" in chronicle
+    assert "./chronicle_sushi.html?v=0.95.4" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1057,7 +1057,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.95.3" in app
+    assert "./novel_xinqiji/index.html?v=0.95.4" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1116,7 +1116,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.95.3" in app
+    assert "./novel_xinqiji/index.html?v=0.95.4" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1319,3 +1319,31 @@ def test_web_sub_chip_collection_label_v0953(client):
     app = client.get("/app/app.js").text
     assert "const SUBSCRIPTION_BOOK_NAMES = Object.fromEntries(SUBSCRIPTION_BOOKS);" in app
     assert "(SUBSCRIPTION_BOOK_NAMES[s.value] || s.value)" in app
+
+
+def test_web_all_verse_cards_show_next_lines_v0954(client):
+    """v0.95.4：全站诗句卡统一带「接下来的两三句」淡色预览（订阅流也不再只有主句）。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    # poemCard 默认补后续句预览，传 preview 可覆盖
+    pcard = app[app.index("function poemCard("):app.index("// 兼容薄包装")]
+    assert "preview === undefined ? nextLinesPreview(item, 2) : preview" in pcard
+    assert 'class="prev"' in pcard
+    # 订阅流、我遇到的诗、索引、检索卡都显式带预览
+    assert app[app.index("function verseCard("):app.index("// 「我遇到的诗」卡")].count("nextLinesPreview(item, 2)") == 1
+    assert app[app.index("function poemEncounterCard("):app.index("// 诗句后续句预览")].count("nextLinesPreview(item, 2)") == 1
+    assert "nextLinesPreview(item, 2)" in app[app.index("function idxPoemCard("):app.index("function indexHead(")]
+    assert "nextLinesPreview(item, 2)" in app[app.index("function libraryCard("):app.index("/* ---------- 我的 ---------- */")]
+    # 主题页树卡、评论页树卡、诗单列表也统一带后续句预览
+    for fn_name, end_marker in [
+        ("function themeTreeCard(", "/* ---------- 树页"),
+        ("function renderFeedFeatured(", "function renderFeedHighlights("),
+        ("function renderFeedTrees(", "function renderFeedThemes("),
+    ]:
+        body = app[app.index(fn_name):app.index(end_marker)]
+        assert "nextLinesPreview(" in body, fn_name
+        assert 'class="prev"' in body, fn_name
+    col = app[app.index("function openCollectionSheet("):app.index("function libraryCard(")]
+    assert "nextLinesPreview(it, 2)" in col and "col-item-prev" in col
+    # 预览样式覆盖所有卡片容器
+    assert ".poem .prev,.ftree .prev{" in styles and ".col-item-prev{" in styles

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.95.3';
-import { normalizeText } from './variants.js?v=0.95.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.3';
+import { T2S } from './t2s.js?v=0.95.4';
+import { normalizeText } from './variants.js?v=0.95.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.4';
 
 const API = '/api/v1';
 
@@ -1090,8 +1090,11 @@ function pathRecentCard(item) {
 // 在弹层里选句、看评论，再写评论。灵感页、订阅流、检索结果、联想、索引、
 // 我遇到的诗、诗单详情全部走这一个函数。
 function poemCard(item, opt = {}) {
-  const { meta = '', preview = '' } = opt;
+  const { meta = '', preview } = opt;
   const line = fullLine(item);
+  // 全站诗句卡统一：主句下方带「接下来的两三句」淡色预览（与检索结果一致）。
+  // 调用方传 preview 可覆盖预览文案，传空串可关闭。
+  const prevText = preview === undefined ? nextLinesPreview(item, 2) : preview;
   const byline = [item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名';
   const title = item.title || '未题';
   const parts = [disp(title), disp(byline), meta ? disp(meta) : ''].filter(Boolean);
@@ -1107,26 +1110,19 @@ function poemCard(item, opt = {}) {
   return `<article class="node encounter" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">
     <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(item.verse_id || '')}" data-verse-q="${esc(line)}" data-focus="${esc(line)}">${disp(line)}</div>
     <div class="cnt"><span>${parts.join(' · ')}</span>${stats}</div>
-    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
+    ${prevText ? `<div class="prev">${disp(prevText)}</div>` : ''}
   </article>`;
 }
 
 // 兼容薄包装：统一到 poemCard，保留函数名供检索联想/订阅流调用。
 function verseCard(item, index) {
-  return poemCard(item, { index });
+  return poemCard(item, { index, preview: nextLinesPreview(item, 2) });
 }
 
 // 「我遇到的诗」卡：公共树卡版式 + 后续诗句淡色预览。
 function poemEncounterCard(item, index) {
-  const lines = Array.isArray(item.paragraphs) && item.paragraphs.length
-    ? item.paragraphs
-    : [item.content || item.first_line || ''];
-  const seed = item.content || item.first_line || lines[0] || '';
-  const shown = fullLine(item);
-  const rest = lines.filter((l) => !sameLine(l, seed) && !sameLine(l, shown));
-  const preview = rest.slice(0, 2).join('　');
   const meta = item.last_at ? fmtTime(item.last_at) : '';
-  return poemCard(item, { index, meta, preview });
+  return poemCard(item, { index, meta, preview: nextLinesPreview(item, 2) });
 }
 
 // 诗句后续句预览（检索/索引卡补充一联，让卡片有层次但不堆整诗）。
@@ -1208,11 +1204,13 @@ function renderFeedFeatured(tree) {
   if (!tree) { box.innerHTML = ''; return; }
   const root = tree.root || {};
   const shown = completeVerse(root.content || root.title || '', root.paragraphs);
+  const preview = nextLinesPreview({ content: shown, paragraphs: root.paragraphs }, 2);
   const note = tree.last_note;
   const excerpt = note ? note.content.slice(0, 70) + (note.content.length > 70 ? '…' : '') : '';
   box.innerHTML = `<a class="ftree" href="#/tree/${encodeURIComponent(tree.tree_id)}">
     <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
     <div class="ftree-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}</div>
+    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
     ${note ? `<div class="ftree-note">${disp(note.author)}：「${disp(excerpt)}」</div>` : ''}
     <div class="ftree-foot"><span>${fmtNumber(tree.public_nodes)} 条接力</span><span>接着评 ›</span></div>
   </a>`;
@@ -1240,11 +1238,13 @@ function renderFeedTrees(trees) {
   box.innerHTML = trees.map((tree) => {
     const root = tree.root || {};
     const shown = completeVerse(root.content || root.title || '', root.paragraphs);
+    const preview = nextLinesPreview({ content: shown, paragraphs: root.paragraphs }, 2);
     const note = tree.last_note;
     const excerpt = note ? note.content.slice(0, 60) + (note.content.length > 60 ? '…' : '') : '';
     return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
       <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
       <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力</div>
+      ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
       ${note ? `<div class="prev">${disp(note.author)}：${disp(excerpt)}</div>` : ''}
     </a>`;
   }).join('');
@@ -1302,10 +1302,12 @@ async function renderTheme(themeId, myEpoch) {
 function themeTreeCard(tree) {
   const root = tree.root || {};
   const shown = completeVerse(root.content || '', root.paragraphs) || root.content || '';
+  const preview = nextLinesPreview({ content: shown, paragraphs: root.paragraphs }, 2);
   return `<a class="poem" href="#/tree/${encodeURIComponent(tree.tree_id)}">
     <div class="t poem-look" title="查看全诗" data-verse-q="${esc(root.title || shown)}" data-focus="${esc(shown)}">${disp(root.title || '未题')}</div>
     <div class="a">${disp([root.dynasty, root.author].filter(Boolean).join(' · ') || '佚名')}</div>
     <div class="l hi poem-look" title="查看全诗" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown)}</div>
+    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
     <div class="from">
       <span>${fmtNumber(tree.public_nodes)} 条接力 · 最近 ${fmtTime(tree.last_active_at)}</span>
     </div>
@@ -2497,7 +2499,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.95.3`),
+      fetch(`./chronicle_sushi.html?v=0.95.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2544,7 +2546,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.95.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.95.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3265,14 +3267,18 @@ function openCollectionSheet(colId, onDone) {
         <div class="col-foot"><span>已遇 ${data.done} / ${data.total} 首</span><span>${data.remaining ? `还差 ${data.remaining} 首` : '已全部点亮 ✓'}</span></div>
         <button class="btn ${subscribed ? 'ghost' : ''} small" data-col-toggle>${subscribed ? '已订阅 · 取消订阅' : '＋ 订阅并打卡'}</button>
       </div>
-      <div class="col-list">${items.map((it, i) => `
+      <div class="col-list">${items.map((it, i) => {
+        const prev = nextLinesPreview(it, 2);
+        return `
         <div class="col-item${it.done ? ' on' : ''}" data-col-verse="${i}">
           <span class="col-dot">${it.done ? '✓' : '○'}</span>
           <div class="col-item-txt">
             <div class="col-item-line poem-look" data-verse-id="${esc(it.verse_id || '')}" data-focus="${esc(fullLine(it))}">${disp(fullLine(it))}</div>
             <div class="col-item-meta">${disp([it.dynasty, it.author].filter(Boolean).join(' · '))}《${disp(it.title || '未题')}》</div>
+            ${prev ? `<div class="col-item-prev">${disp(prev)}</div>` : ''}
           </div>
-        </div>`).join('')}</div>`;
+        </div>`;
+      }).join('')}</div>`;
     $('[data-col-toggle]', box).onclick = async () => {
       try {
         const s = subscribed ? { kind: colId.startsWith('author:') ? 'poet' : 'collection',
