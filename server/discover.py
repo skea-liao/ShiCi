@@ -321,7 +321,10 @@ def recommendations(
             room = limit - len(items)
             if room > 0:
                 extra_tags = ["月", "思乡", "酒", "春", "送别", "边塞", "山水", "怀古", "相思", "秋"]
-                absorb(_anchored_verses(index, extra_tags, room, set(seen_poems)))
+                # 多取一些候选：已选诗与同诗异文会在 absorb 里被跳过，预留损耗才能填满一屏
+                absorb(_anchored_verses(
+                    index, extra_tags, room + len(seen_poems) + 6, set(seen_poems)
+                ))
 
         # 兜底：锚点全落空（如小样本库 / 冷门订阅）时退回按作者/热门取句
         if not items:

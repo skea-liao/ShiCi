@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.92.5",
+        "date": "2026-12-26",
+        "title": '未订阅首屏铺满八条',
+        "changes": [
+            '冷启动按已选诗数与异文损耗多取候选，去重后仍填满 8 条名篇',
+        ],
+    },
+    {
         "version": "0.92.4",
         "date": "2026-12-26",
         "title": '冷启动不重复同一首诗',
