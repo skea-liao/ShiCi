@@ -2476,6 +2476,7 @@ function initNovelPaging(myEpoch, slug) {
     }
   }
 
+  let scrollLockUntil = 0;
   async function jumpToChapter(n) {
     if (!n || n < 1 || n > TOTAL || epoch !== myEpoch) return;
     lastCh = n;
@@ -2484,6 +2485,15 @@ function initNovelPaging(myEpoch, slug) {
     if (!await fillTo(n) || epoch !== myEpoch) return;
     const el = document.getElementById(`ch${n}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // 平滑滚动途中会经过前一章，锁住进度写入，落位后再钉一次目标章
+    scrollLockUntil = Date.now() + 1200;
+    setTimeout(() => {
+      if (epoch === myEpoch && !jumping) {
+        lastCh = n;
+        saveProgress(n);
+        markToc(n);
+      }
+    }, 900);
   }
 
   more.onclick = (event) => {
@@ -2523,7 +2533,7 @@ function initNovelPaging(myEpoch, slug) {
   let lastTick = 0;
   const onScroll = () => {
     const now = Date.now();
-    if (now - lastTick < 400) return;
+    if (now < scrollLockUntil || now - lastTick < 400) return;
     lastTick = now;
     const ch = currentChapter();
     if (ch !== lastCh) {
