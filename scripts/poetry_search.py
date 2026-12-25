@@ -585,7 +585,7 @@ class VerseIndex:
             rows = self.conn.execute(
                 "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
                 "content, content_simple, normalized_simple, fame FROM verse "
-                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 8",
+                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 300",
                 (f"{like_escape(seed)}%",),
             ).fetchall()
             for row in rows:
@@ -613,10 +613,11 @@ class VerseIndex:
         for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items():
             rows = self.conn.execute(
                 "SELECT poem_id, normalized_simple, author FROM verse "
-                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 8",
+                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 300",
                 (f"{like_escape(seed)}%",),
             ).fetchall()
-            # 同名句子常被后人仿作/集句（「明月几时有」也有王季思的和词），
+            # 同名句子常被后人仿作/集句（「对酒当歌」有 80+ 条仿作、「明月几时有」
+            # 也有王季思的和词），前几条采样很容易漏掉原篇，故放大采样到 300 条；
             # 只认作者与种子作者一致、且能通过 _famous_rank 复核的那条。
             for row in rows:
                 if VerseIndex._famous_rank(
