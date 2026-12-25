@@ -1041,6 +1041,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.95.5`：collections_data 扩容；collections resolver 支持作者别名与同前缀精确优先。
 - `0.95.4`：仅前端展示调整，接口不变
 - `0.95.3`：GET /api/v1/discover 返回结构不变，仅调整混合排序策略
 - `0.95.2`：POST /api/v1/subscriptions 行为不变（kind=poet）

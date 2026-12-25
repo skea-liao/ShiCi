@@ -127,3 +127,55 @@ def test_collection_not_found(client):
     login(client, "查询者")
     r = client.get("/api/v1/collections/no_such_collection")
     assert r.status_code == 404
+
+
+def test_collection_resolve_author_alias(db_file):
+    """作者常用别称（陶渊明/陶潜）也能命中库内署名。"""
+    _add_poem(
+        db_file, "p_tao", "陶潜", "饮酒 其五", ["结庐在人境，而无车马喧。"],
+        [("v_tao", "p_tao", "陶潜", "饮酒 其五", 0, "结庐在人境，而无车马喧。",
+          "结庐在人境而无车马喧", 10, "结庐在人境，而无车马喧。", "结庐在人境而无车马喧")],
+    )
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    members = cols._resolve_def(conn, {"picks": [("陶渊明", "结庐在人境")]})
+    assert len(members) == 1
+    assert members[0]["author"] == "陶潜"
+
+
+def test_collection_anchor_prefers_exact_line(db_file):
+    """同首句前缀冲突时，完全相等的诗行优先（如秦风/唐风《无衣》）。"""
+    _add_poem(
+        db_file, "p_tang", "诗经", "无衣", ["岂曰无衣七兮，不如子之衣。"],
+        [("v_a", "p_tang", "诗经", "无衣", 0, "岂曰无衣七兮，", "岂曰无衣七兮", 6,
+          "岂曰无衣七兮，", "岂曰无衣七兮")],
+    )
+    _add_poem(
+        db_file, "p_qin", "诗经", "无衣", ["岂曰无衣，与子同袍。"],
+        [("v_z", "p_qin", "诗经", "无衣", 0, "岂曰无衣，", "岂曰无衣", 4,
+          "岂曰无衣，", "岂曰无衣")],
+    )
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    members = cols._resolve_def(conn, {"picks": [("诗经", "岂曰无衣")]})
+    assert len(members) == 1
+    assert members[0]["poem_id"] == "p_qin"
+    assert "与子同袍" in members[0]["paragraphs"][0]
+
+
+def test_collection_catalog_is_complete():
+    """六份预置诗单的规模、键格式与去重底线。"""
+    expected = {
+        "tang300": 300,
+        "song300": 300,
+        "yuan300": 300,
+        "primary": 75,
+        "middle": 40,
+        "high": 40,
+    }
+    by_id = {c["id"]: c for c in cols.COLLECTION_DEFS}
+    for cid, minimum in expected.items():
+        picks = by_id[cid]["picks"]
+        assert len(picks) >= minimum
+        assert len({tuple(p) for p in picks}) == len(picks)
+        assert all(len(p) == 2 and p[1] for p in picks)

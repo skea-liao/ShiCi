@@ -18,7 +18,7 @@ import sqlite3
 from pathlib import Path
 
 from server.clues import _poem_paragraphs, clean_title
-from scripts.poetry_search import fold_key, like_escape
+from scripts.poetry_search import AUTHOR_ALIAS_GROUPS, fold_key, like_escape
 
 
 # ── 诗单目录 ────────────────────────────────────────────────────────────
@@ -59,25 +59,30 @@ def _member_fingerprint(paragraphs: list[str]) -> str:
 
 
 _OPENCC_CACHE: dict[str, object] = {}
+_AUTHOR_ALIAS_INDEX = {
+    name: group for group in AUTHOR_ALIAS_GROUPS for name in group
+}
 
 
 def _author_variants(name: str) -> list[str]:
-    """库内作者名繁简并存（骆宾王/駱賓王），查索引时把两种写法都带上。
+    """库内作者名繁简并存、名号并存（陶渊明/陶潜），查索引时把常见写法都带上。
 
     OpenCC 实例构造约 40ms/次，按转换方向缓存复用，避免每个锚点重复加载词典。
     """
     from scripts.poetry_search import OpenCC
 
-    out = [name]
+    base_names = _AUTHOR_ALIAS_INDEX.get(name, (name,))
+    out = list(dict.fromkeys(base_names))
     if OpenCC:
         for conv in ("s2t", "t2s"):
             cc = _OPENCC_CACHE.get(conv)
             if cc is None:
                 cc = OpenCC(conv)
                 _OPENCC_CACHE[conv] = cc
-            v = cc.convert(name)
-            if v and v not in out:
-                out.append(v)
+            for alias in base_names:
+                v = cc.convert(alias)
+                if v and v not in out:
+                    out.append(v)
     return out
 
 
@@ -123,13 +128,14 @@ def _resolve_def(conn: sqlite3.Connection, col: dict, author_limit: int = 60) ->
             ph = ",".join("?" for _ in vs)
             sql = (f"SELECT id, poem_id, dynasty, author, title, content FROM verse "
                    f"WHERE author IN ({ph}) AND normalized_simple LIKE ? ESCAPE '\\' "
-                   f"ORDER BY line_no, id LIMIT 1")
-            params = (*vs, f"{esc}%")
+                   f"ORDER BY (normalized_simple = ?) DESC, line_no, id LIMIT 1")
+            params = (*vs, f"{esc}%", anchor)
         else:
             # 空作者：元曲等作者名写法纷杂，按首句锚点直接定位名篇
             sql = ("SELECT id, poem_id, dynasty, author, title, content FROM verse "
-                   f"WHERE normalized_simple LIKE ? ESCAPE '\\' ORDER BY line_no, id LIMIT 1")
-            params = (f"{esc}%",)
+                   f"WHERE normalized_simple LIKE ? ESCAPE '\\' "
+                   f"ORDER BY (normalized_simple = ?) DESC, line_no, id LIMIT 1")
+            params = (f"{esc}%", anchor)
         row = conn.execute(sql, params).fetchone()
         # 锚点落空即跳过，不回退到该作者首句（否则会塞进无关冷僻诗）
         if row:
