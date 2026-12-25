@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.88.4",
+        "date": "2026-12-25",
+        "title": '顶栏检索文案微调',
+        "changes": [
+            '收短搜索占位文案为「输入诗句、作者或词牌…」，避免与「查诗词」按钮挤在一起',
+        ],
+    },
+    {
         "version": "0.88.3",
         "date": "2026-12-25",
         "title": '顶栏检索更醒目：93 万首诗词，随便查',
