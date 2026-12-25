@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.88.1';
-import { normalizeText } from './variants.js?v=0.88.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.1';
+import { T2S } from './t2s.js?v=0.88.2';
+import { normalizeText } from './variants.js?v=0.88.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.88.2';
 
 const API = '/api/v1';
 
@@ -14,22 +14,44 @@ const toastEl = $('#toast');
 const globalQ = $('#global-q');
 const userChip = $('#user-chip');
 
-// 字号档位：等比系数，整体同比例增减；默认第 2 档 = 1（标准）。
-const FONT_SCALES = [0.85, 0.92, 1, 1.08, 1.16, 1.25];
+// 字号档位：以旧版 116% 为新标准（视觉系数 FONT_BASE = 1.16，老用户字号不跳变），
+// 档位按相对标准 ±10% 等比增减，标准居中；界面百分比也以新标准为 100%。
+const FONT_BASE = 1.16;
+const FONT_SCALES = [0.80, 0.90, 1, 1.10, 1.20, 1.30];
 const FONT_LABELS = ['很小', '偏小', '标准', '偏大', '较大', '很大'];
+const FONT_STEP_KEY = 'shici.fontStepV2';
+const LEGACY_FONT_SCALES = [0.85, 0.92, 1, 1.08, 1.16, 1.25];
+
+function initialFontStep() {
+  const clamp = (n) => Math.max(0, Math.min(FONT_SCALES.length - 1, n));
+  const v2 = parseInt(localStorage.getItem(FONT_STEP_KEY), 10);
+  if (Number.isFinite(v2)) return clamp(v2);
+  // 老用户按旧档位对应的视觉系数迁到最接近的新档：旧 116% 精确落到新标准档
+  const v1 = parseInt(localStorage.getItem('shici.fontStep'), 10);
+  if (Number.isFinite(v1)) {
+    const legacy = LEGACY_FONT_SCALES[clamp(v1)];
+    let best = 2;
+    let diff = Infinity;
+    FONT_SCALES.forEach((s, i) => {
+      const d = Math.abs(FONT_BASE * s - legacy);
+      if (d < diff) { diff = d; best = i; }
+    });
+    localStorage.setItem(FONT_STEP_KEY, String(best));
+    return best;
+  }
+  localStorage.setItem(FONT_STEP_KEY, '2');
+  return 2;
+}
 
 const session = {
   token: localStorage.getItem('shici.token') || '',
   user: readJSON('shici.user'),
   script: localStorage.getItem('shici.script') || 'simplified', // simplified | traditional
-  fontStep: (() => {
-    const n = parseInt(localStorage.getItem('shici.fontStep'), 10);
-    return Number.isFinite(n) ? Math.max(0, Math.min(FONT_SCALES.length - 1, n)) : 2;
-  })(),
+  fontStep: initialFontStep(),
 };
 
 function applyFontScale() {
-  document.documentElement.style.setProperty('--font-scale', FONT_SCALES[session.fontStep]);
+  document.documentElement.style.setProperty('--font-scale', String(FONT_BASE * FONT_SCALES[session.fontStep]));
   const label = $('#font-scale-label');
   if (label) label.textContent = `${FONT_LABELS[session.fontStep]} · ${Math.round(FONT_SCALES[session.fontStep] * 100)}%`;
 }
@@ -41,7 +63,7 @@ function adjustFontScale(delta) {
     return;
   }
   session.fontStep = next;
-  localStorage.setItem('shici.fontStep', String(next));
+  localStorage.setItem(FONT_STEP_KEY, String(next));
   applyFontScale();
 }
 
@@ -2330,7 +2352,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.88.1`),
+      fetch(`./chronicle_sushi.html?v=0.88.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2377,7 +2399,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.88.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.88.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

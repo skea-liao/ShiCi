@@ -375,7 +375,7 @@ def test_web_font_scale_control(client):
     decls = re.findall(r"font-size:([^;}]+)", styles)
     # font-size:inherit 用于弹层诗句分句跟随父级，父级已含缩放系数
     assert decls and all("var(--font-scale)" in d or d.strip() == "inherit" for d in decls)
-    assert "--font-scale:1" in styles
+    assert "--font-scale:1.16" in styles
     # 等比档位与加减控件、本地持久化
     assert "const FONT_SCALES" in app and "const FONT_LABELS" in app
     assert "setProperty('--font-scale'" in app
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.88.1" in chronicle
+    assert "./chronicle_sushi.html?v=0.88.2" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1049,7 +1049,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.88.1" in app
+    assert "./novel_xinqiji/index.html?v=0.88.2" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1108,7 +1108,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.88.1" in app
+    assert "./novel_xinqiji/index.html?v=0.88.2" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1124,3 +1124,19 @@ def test_web_one_poem_one_tree_v0870(client):
     assert "const recentAnchor = nodes.length" in app
     assert "function highlightRootPoemLine(line)" in app
     assert "highlightRootPoemLine(node.anchor.content)" in app
+
+
+def test_web_font_base_116_is_standard_v0882(client):
+    """v0.88.2：以旧版 116% 为新标准字号，视觉不变、标准档显示 100%，增减按 ±10% 重设。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "const FONT_BASE = 1.16;" in app
+    assert "const FONT_SCALES = [0.80, 0.90, 1, 1.10, 1.20, 1.30];" in app
+    assert "const FONT_LABELS = ['很小', '偏小', '标准', '偏大', '较大', '很大'];" in app
+    assert "const FONT_STEP_KEY = 'shici.fontStepV2';" in app
+    assert "const LEGACY_FONT_SCALES = [0.85, 0.92, 1, 1.08, 1.16, 1.25];" in app
+    assert "--font-scale:1.16;" in styles
+    # 标准档在第 3 档（index 2），实际视觉系数 = 1.16 * 1 = 1.16，与旧版 116% 完全一致
+    assert "localStorage.setItem(FONT_STEP_KEY, '2');" in app
+    assert "FONT_BASE * FONT_SCALES[session.fontStep]" in app
+    assert "FONT_LABELS[session.fontStep]} · ${Math.round(FONT_SCALES[session.fontStep] * 100)}%" in app
