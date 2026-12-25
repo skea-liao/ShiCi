@@ -238,14 +238,15 @@ def recommendations(
                             break
                 if len(items) >= limit:
                     break
-            # 锚点不足的订阅诗人，用其作者专题名篇补足（仍属于订阅对象）
+            # 锚点不足的订阅诗人，用其作者专题名篇补足（仍属于订阅对象）。
+            # 各诗人的候选交错合并（round-robin），避免某一位诗人占满全部名额、
+            # 其余订阅对象一首都轮不到。
             room = limit - len(items)
             if room > 0:
                 from server import collections as cols
                 from server.clues import _poem_paragraphs, clean_title as _cl
+                picked_by_poet: list[list[dict]] = []
                 for p in poets:
-                    if room <= 0:
-                        break
                     col_id = f"author:{p}"
                     members = cols.load_collections(index.conn, db_path, [col_id]).get(col_id) or []
                     picked = []
@@ -260,13 +261,23 @@ def recommendations(
                             "content": m.get("content") or (paras[0] if paras else ""),
                             "normalized_simple": paras[0] if paras else "",
                         })
-                    before = len(items)
-                    for m in picked:
-                        if len(items) >= limit:
-                            break
-                        absorb([m], subscribed=True)
-                    room = limit - len(items)
-                    if len(items) == before and p not in AUTHOR_ANCHORS:
+                    picked_by_poet.append(picked)
+                merged: list[dict] = []
+                rounds = max((len(lst) for lst in picked_by_poet), default=0)
+                for idx in range(rounds):
+                    for lst in picked_by_poet:
+                        if idx < len(lst):
+                            merged.append(lst[idx])
+                for m in merged:
+                    if len(items) >= limit:
+                        break
+                    absorb([m], subscribed=True)
+                # 专题也落空且无锚点的诗人，退回按作者直接取句
+                room = limit - len(items)
+                if room > 0:
+                    for p in poets:
+                        if p in AUTHOR_ANCHORS or room <= 0:
+                            continue
                         absorb(index.by_authors([p], per_author=2)[:room], subscribed=True)
                         room = limit - len(items)
 

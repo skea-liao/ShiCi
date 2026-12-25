@@ -239,3 +239,15 @@ def test_discover_offset_refreshes_subscribed_poet(client, db_file):
     assert len(first) == 2 and len(second) == 2
     assert all(it["author"] == "李白" for it in first + second)
     assert not ({it["verse_id"] for it in first} & {it["verse_id"] for it in second}), "换一批不应重复上一批"
+
+
+def test_discover_multi_poet_interleaved(client):
+    """v0.89.2：多位订阅诗人的推荐交错轮转，不会让某一位占满整屏。"""
+    _, headers = login(client, "双订阅")
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "李白"}, headers=headers)
+    client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "测试作者1"}, headers=headers)
+    items = client.get("/api/v1/discover?limit=4&offset=0", headers=headers).json()["items"]
+    assert items, "双订阅应有推荐"
+    authors = {it["author"] for it in items}
+    assert authors == {"李白", "测试作者1"}, f"两位订阅诗人都应出现，实际 {authors}"
+    assert items[0]["author"] != items[1]["author"], "前两条应来自不同诗人"

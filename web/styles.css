@@ -172,9 +172,9 @@ input,textarea{font:inherit;color:inherit}
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);border:1px dashed var(--accent);
   border-radius:15px;padding:4px 9px;white-space:nowrap;flex-shrink:0;
 }
-.feed-refresh{
-  background:none;border:0;padding:0;color:var(--accent);
-  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+.chip-btn.refresh{
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);border:1px dashed var(--accent);
+  border-radius:15px;padding:4px 9px;white-space:nowrap;flex-shrink:0;
 }
 .lib-hint{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.7;text-align:center;margin:14px 4px 2px}
 [hidden]{display:none!important}

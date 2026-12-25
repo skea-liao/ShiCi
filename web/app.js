@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.89.1';
-import { normalizeText } from './variants.js?v=0.89.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.1';
+import { T2S } from './t2s.js?v=0.89.2';
+import { normalizeText } from './variants.js?v=0.89.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.2';
 
 const API = '/api/v1';
 
@@ -1621,11 +1621,13 @@ const SUBSCRIPTION_BOOKS = [
 const SUBSCRIPTION_AUTHORS = ['苏轼', '曹操', '李白', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游', '屈原', '李商隐', '杜牧'];
 
 // 诗库只做「订阅 · 打卡」：订阅标签、订阅精选诗句、打卡挑战诗单同屏呈现，无二级分段。
+// 顶栏：加订阅在左、订阅标签居中、换一批在右；精选流不再带标题行。
 function feedLayout() {
   viewEl.innerHTML = `<section class="page">
     <div id="lib-sub-bar" class="sub-bar">
-      <div class="sub-chips" id="sub-chips"></div>
       <button class="chip-btn add" data-open-subs>＋ 订阅</button>
+      <div class="sub-chips" id="sub-chips"></div>
+      <button type="button" class="chip-btn refresh" data-feed-refresh>↻ 换一批</button>
     </div>
     <div id="feed-body">${loading('为你挑几句好诗…')}</div>
     <div id="challenge-body" class="merge-block"></div>
@@ -1850,13 +1852,9 @@ async function renderLibrary(q, myEpoch, scope) {
       }
       const items = (data.items || []).slice(0, 8);
       setCards(items);
-      // 上方订阅 chip 已展示订阅对象，标题不再重复列来源串
-      const srcHead = `<div class="sec-title"><span>订阅精选</span><button type="button" class="feed-refresh" data-feed-refresh>↻ 换一批</button></div>`;
       body.innerHTML = items.length
-        ? srcHead + items.map((item, i) => verseCard(item, i)).join('')
-        : srcHead + emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
-      const btn = body.querySelector('[data-feed-refresh]');
-      if (btn) btn.addEventListener('click', () => loadFeed(true));
+        ? items.map((item, i) => verseCard(item, i)).join('')
+        : emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
     } catch (error) {
       if (epoch !== myEpoch) return;
       if (body.isConnected) body.innerHTML = errorView(error.message);
@@ -1930,6 +1928,8 @@ async function renderLibrary(q, myEpoch, scope) {
       }
       mode = 'feed';
       feedLayout();
+      const refreshBtn = $('#lib-sub-bar [data-feed-refresh]');
+      if (refreshBtn) refreshBtn.addEventListener('click', () => loadFeed(true));
       await Promise.all([loadSubs(), loadFeed(), loadChallenges()]);
       return;
     }
@@ -2357,7 +2357,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.89.1`),
+      fetch(`./chronicle_sushi.html?v=0.89.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2404,7 +2404,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.89.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.89.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
