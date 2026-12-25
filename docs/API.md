@@ -989,6 +989,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.76.1`：手机端长文长按批注（接口与字段不变）——手机端正文段落禁用原生选词与 `-webkit-touch-callout`、拦 `contextmenu`，长按 480ms 按语义句锚定临时高亮并浮出「✎ 写想法」，避免系统「全选/复制/问问AI/分享」菜单盖住浮钮；锚点仍为 `block_key + start/end + quote`，与后端及既有批注完全兼容；桌面端鼠标划选不变。<br>
 - `0.76.0`：上云前置——登录令牌由 `dev_<user_id>` 改为 `s1.<user_id>.<sig>`（HMAC-SHA256，密钥 `SHICI_TOKEN_SECRET` 或 `<数据库目录>/token_secret`，0600）；`dev_` 仅 `DEV_AUTH=1` 时兼容，生产关闭。响应结构不变，前端零改动。<br>
 - `0.75.0`：弱网首屏提速（接口契约不变，新增 1 个轻量只读接口）——新增 `GET /api/v1/changelog/latest`（仅最新一版，592B，启动检查更新用）；全站 gzip（`GZipMiddleware`，≥1KB）；带当前版本号的 js/css 一年 `immutable` 强缓存，无版本号与入口 HTML 仍 `no-cache` 协商校验；`index.html` 增 `modulepreload` 且 `app.js` 依赖 import 带 `?v=`；前端检索与联想并发、目录类 GET 会话内记忆 2 分钟；修复带查询词直进诗库不渲染结果页（初始 mode 预置 search 跳过布局）的旧 bug。<br>
 - `0.74.0`：搜索性能专项整改（接口与字段不变）——poem 新增 `title_simple`/`author_simple`/`dynasty` 索引，诗名作者精确/前缀走索引、子串交 FTS trigram；短查询不再在 FTS 虚表上 LIKE 全表扫；异文近似改 trigram 分块召回（去掉通配 LIKE 扫 992 万行）；`/trees/suggestions` 与 `top_verses` 改走推荐句池 `verse_pick`；`/authors`、`/dynasties` 排序结果与作者映射缓存；新增 `scripts/build_search_aux.py`（幂等重建句池/索引/作者映射缓存）。<br>

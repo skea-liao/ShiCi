@@ -169,6 +169,12 @@ def test_web_profile_note_contract(client):
     assert "visibleText" in app and "pf-annot-n" in app
     # 点批注里的人名应只跳作者页，不要再冒泡去开批注弹层
     assert "if (person) { navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`); return; }" in app
+    # v0.76.1：手机端长按走自建按句锚定，禁用原生选词/callout 与右键菜单，避免系统菜单盖住浮钮
+    for token in ("touchstart", "caretRangeFromPoint", "sentenceOf", "pf-hold-hl", "contextmenu", "suppressClick"):
+        assert token in app, token
+    assert "@media (hover: none) and (pointer: coarse)" in css
+    assert "-webkit-touch-callout:none" in css and "user-select:none" in css
+    assert ".pf-hold-hl{" in css
 
 
 @pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")

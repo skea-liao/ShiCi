@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.76.0';
-import { normalizeText } from './variants.js?v=0.76.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.76.0';
+import { T2S } from './t2s.js?v=0.76.1';
+import { normalizeText } from './variants.js?v=0.76.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.76.1';
 
 const API = '/api/v1';
 
@@ -2163,7 +2163,8 @@ async function renderProfile(author, myEpoch) {
   bindProfileSelection(author, myEpoch);
 }
 
-// 划选批注：只在正文段落内、同一段、2–80 字时浮出轻量按钮，不干扰点链接。
+// 划选批注：桌面端鼠标划选任意连续片段（2–80 字）浮出「写想法」按钮；
+// 手机端长按按语义句锚定，绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
 // 全局单例：进出错长文页不会重复绑 document 监听或残留浮钮。
 let pfSelState = null;
 function bindProfileSelection(author, myEpoch) {
@@ -2174,17 +2175,182 @@ function bindProfileSelection(author, myEpoch) {
     pop.textContent = '✎ 写想法';
     pop.hidden = true;
     document.body.appendChild(pop);
-    const state = { pop, author: '', epoch: -1, draft: null, range: null };
-    const hide = () => { pop.hidden = true; state.draft = null; state.range = null; };
+    const state = {
+      pop, author: '', epoch: -1, draft: null, range: null,
+      hold: null, holdSpan: null, suppressClick: false,
+    };
+    const cancelHold = () => {
+      if (state.hold) { clearTimeout(state.hold.timer); state.hold = null; }
+    };
+    // 长按高亮只是临时包一层 span，取消时把子节点原样放回，DOM 与锚点偏移都不留痕。
+    const clearHold = () => {
+      const span = state.holdSpan;
+      state.holdSpan = null;
+      if (!span || !span.parentNode) return;
+      const parent = span.parentNode;
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      span.remove();
+    };
+    const hide = () => {
+      cancelHold();
+      pop.hidden = true;
+      state.draft = null;
+      state.range = null;
+      clearHold();
+    };
+    state.hide = hide;
     const place = () => {
       if (!state.range) return;
       const rect = state.range.getBoundingClientRect();
       pop.style.top = `${Math.max(4, Math.min(window.innerHeight - 44, rect.top - 34))}px`;
       pop.style.left = `${Math.min(window.innerWidth - 96, Math.max(8, rect.left))}px`;
     };
-    // 滚动时按选区重新定位，不直接隐藏——移动端划选后的惯性滚动才不会让按钮一闪就没。
+    // 段落内可见文本节点（剔除渲染注入的上标数字），附带段内起始偏移。
+    const textNodes = (p) => {
+      const nodes = [];
+      let offset = 0;
+      const walk = (n) => {
+        if (n.nodeType === 3) {
+          nodes.push({ node: n, start: offset });
+          offset += n.nodeValue.length;
+          return;
+        }
+        if (n.nodeType === 1 && n.classList.contains('pf-annot-n')) return;
+        for (const c of n.childNodes) walk(c);
+      };
+      walk(p);
+      return nodes;
+    };
+    const rangeFor = (nodes, s, e) => {
+      const r = document.createRange();
+      let started = false;
+      for (const { node, start } of nodes) {
+        const end = start + node.nodeValue.length;
+        if (end <= s || start >= e) continue;
+        const a = Math.max(0, s - start), b = Math.min(node.nodeValue.length, e - start);
+        if (!started) { r.setStart(node, a); started = true; }
+        r.setEnd(node, b);
+      }
+      return started ? r : null;
+    };
+    // 触点落在段落的哪个字符位置；caretRangeFromPoint 不可用时按文本节点矩形就近回退。
+    const offsetAt = (p, x, y, nodes) => {
+      let node = null, off = 0;
+      if (document.caretRangeFromPoint) {
+        const cr = document.caretRangeFromPoint(x, y);
+        if (cr) { node = cr.startContainer; off = cr.startOffset; }
+      } else if (document.caretPositionFromPoint) {
+        const cp = document.caretPositionFromPoint(x, y);
+        if (cp) { node = cp.offsetNode; off = cp.offset; }
+      }
+      const hit = nodes.find((n) => n.node === node);
+      if (hit) return hit.start + Math.min(off, node.nodeValue.length);
+      let best = nodes[0] || null, bestDist = Infinity;
+      for (const n of nodes) {
+        const r = document.createRange();
+        r.selectNodeContents(n.node);
+        const rect = r.getBoundingClientRect();
+        if (!rect.width && !rect.height) continue;
+        const dx = Math.max(rect.left - x, 0, x - rect.right);
+        const dy = Math.max(rect.top - y, 0, y - rect.bottom);
+        if (dx + dy < bestDist) { bestDist = dx + dy; best = n; }
+      }
+      return best ? best.start : 0;
+    };
+    // 从触点所在句末标点（。！？；）切出完整语义句；无标点长段退回逗号分句并控在 80 字内。
+    const trimToClause = (text, s, e, idx) => {
+      if (e - s <= 80) return [s, e];
+      let cs = s;
+      for (let i = s + 1; i < e; i++) {
+        if (!/[，,、]/.test(text[i])) continue;
+        const ce = i + 1;
+        if (idx < ce) return [cs, ce];
+        cs = ce;
+      }
+      const c = Math.max(cs, Math.min(e - 1, idx - 40));
+      return [c, Math.min(e, c + 80)];
+    };
+    const sentenceOf = (text, idx) => {
+      const ends = /[。！？；!?;]/;
+      const closer = /[」』”’"'）)]/;
+      let s = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (!ends.test(text[i])) continue;
+        let e = i + 1;
+        while (e < text.length && closer.test(text[e])) e++;
+        if (idx < e) return trimToClause(text, s, e, idx);
+        s = e;
+      }
+      return trimToClause(text, s, text.length, idx);
+    };
+    const fireHold = (p, x, y) => {
+      const nodes = textNodes(p);
+      const text = nodes.map((n) => n.node.nodeValue).join('');
+      if (text.length < 2) return;
+      const idx = Math.min(Math.max(offsetAt(p, x, y, nodes), 0), text.length - 1);
+      const [s, e] = sentenceOf(text, idx);
+      const quote = text.slice(s, e);
+      if (quote.trim().length < 2) return;
+      clearHold();
+      const span = document.createElement('span');
+      span.className = 'pf-hold-hl';
+      const r = rangeFor(nodes, s, e);
+      if (!r) return;
+      try {
+        r.surroundContents(span);
+      } catch (_) {
+        const frag = r.extractContents();
+        span.appendChild(frag);
+        r.insertNode(span);
+      }
+      state.holdSpan = span;
+      const hr = document.createRange();
+      hr.selectNodeContents(span);
+      state.range = hr;
+      state.draft = { block_key: p.dataset.pfBlock, start: s, end: e, quote };
+      place();
+      pop.hidden = false;
+      state.suppressClick = true;
+      setTimeout(() => { state.suppressClick = false; }, 700);
+      if (navigator.vibrate) navigator.vibrate(10);
+    };
+    // 滚动时按选区重新定位，不直接隐藏——移动端的惯性滚动才不会让按钮一闪就没。
     document.addEventListener('scroll', place, true);
     document.addEventListener('pointerdown', (e) => { if (e.target !== pop) hide(); }, true);
+    document.addEventListener('click', (e) => {
+      if (state.suppressClick && e.target !== pop) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.suppressClick = false;
+      }
+    }, true);
+    // 手机端长按只要落在长文正文里，就由自建手势接管，禁止系统原生选择菜单。
+    document.addEventListener('contextmenu', (e) => {
+      if (epoch === state.epoch && e.target.closest('.pf-p[data-pf-block]')) e.preventDefault();
+    });
+    document.addEventListener('touchstart', (e) => {
+      if (epoch !== state.epoch) return;
+      if (e.target === pop) return;  // 点浮钮时别清掉待提交的 draft
+      hide();
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const p = e.target.closest('.pf-p[data-pf-block]');
+      if (!p || !viewEl.contains(p)) return;
+      const hold = { x: t.clientX, y: t.clientY, p, timer: null };
+      state.hold = hold;
+      hold.timer = setTimeout(() => {
+        if (state.hold !== hold) return;
+        state.hold = null;
+        fireHold(hold.p, hold.x, hold.y);
+      }, 480);
+    }, { passive: true });
+    document.addEventListener('touchmove', (e) => {
+      if (!state.hold || !e.touches.length) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - state.hold.x, t.clientY - state.hold.y) > 10) cancelHold();
+    }, { passive: true });
+    document.addEventListener('touchend', cancelHold, { passive: true });
+    document.addEventListener('touchcancel', cancelHold, { passive: true });
     const onSelect = () => {
       if (epoch !== state.epoch) { hide(); return; }
       const sel = window.getSelection();
@@ -2214,8 +2380,7 @@ function bindProfileSelection(author, myEpoch) {
       place();
       pop.hidden = false;
     };
-    document.addEventListener('mouseup', onSelect);
-    document.addEventListener('touchend', () => setTimeout(onSelect, 120));
+    document.addEventListener('mouseup', (e) => { if (e.target !== pop) onSelect(); });
     pop.onclick = () => {
       const d = state.draft;
       hide();
@@ -2226,8 +2391,7 @@ function bindProfileSelection(author, myEpoch) {
   }
   pfSelState.author = author;
   pfSelState.epoch = myEpoch;
-  pfSelState.pop.hidden = true;
-  pfSelState.draft = null;
+  pfSelState.hide();
 }
 
 // 共建批注弹层：顶部引原句、下方看大家的想法并接着写；正文不动，只追加。
