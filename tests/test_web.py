@@ -1104,7 +1104,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert 'id="novel-resume" class="novel-resume"' in app
     assert "function openNovelTocSheet(" in app and "openNovelTocSheet(cur, jumpToChapter)" in app
     assert "async function jumpToChapter(n)" in app and "async function fillTo(n)" in app
-    assert "Promise.all(nums.map(" in app and "el.scrollIntoView({ block: 'start' })" in app
+    assert "Promise.all(nums.map(" in app and "el.scrollIntoView({ behavior: 'instant', block: 'start' })" in app
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css

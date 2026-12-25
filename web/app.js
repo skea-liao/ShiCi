@@ -2486,7 +2486,7 @@ function initNovelPaging(myEpoch, slug) {
     markToc(n);
     if (!await fillTo(n) || epoch !== myEpoch) return;
     const el = document.getElementById(`ch${n}`);
-    if (el) el.scrollIntoView({ block: 'start' });
+    if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
     lastCh = n;
     saveProgress(n);
     markToc(n);
