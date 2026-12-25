@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.82.0';
-import { normalizeText } from './variants.js?v=0.82.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.82.0';
+import { T2S } from './t2s.js?v=0.83.0';
+import { normalizeText } from './variants.js?v=0.83.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.83.0';
 
 const API = '/api/v1';
 
@@ -2261,11 +2261,7 @@ async function renderChronicle(slug, myEpoch) {
   }
   viewEl.innerHTML = `<section class="page chronicle-page">
     <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
-    <header class="chronicle-head">
-      <div class="pf-kicker">人物志 · 年谱</div>
-      <h2>苏轼一生年谱长卷</h2>
-      <p>1036—1101 · 七卷逐年细目 · 原载「若夫水与月」</p>
-    </header>
+    <header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>
     <div id="chronicle-body">${loading('展开年谱长卷…')}</div>
     <div class="pf-read">
       <a class="btn ghost pf-col-btn" href="#/people/%E8%8B%8F%E8%BD%BC">回到苏轼人物志</a>
@@ -2273,7 +2269,7 @@ async function renderChronicle(slug, myEpoch) {
     </div>
   </section>`;
   try {
-    const res = await fetch(`./chronicle_sushi.html?v=0.82.0`);
+    const res = await fetch(`./chronicle_sushi.html?v=0.83.0`);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
     if (epoch !== myEpoch) return;

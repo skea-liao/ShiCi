@@ -925,8 +925,11 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.82.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.83.0" in chronicle
     assert "原载：若夫水与月" in chronicle
+    # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
+    assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
+    assert "人物志 · 年谱" not in chronicle and "七卷逐年细目" not in chronicle
     # 独立样式作用域，不改原有 pf-* 规则
     assert ".chronicle-doc{" in styles
     assert ".chronicle-entry{" in styles

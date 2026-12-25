@@ -357,14 +357,10 @@ input,textarea{font:inherit;color:inherit}
 .chronicle-entry-t{
   font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;color:#2b2620;letter-spacing:.5px;
 }
-.chronicle-head{text-align:center;padding:4px 4px 14px;border-bottom:1px solid var(--line);margin-bottom:12px}
-.chronicle-head .pf-kicker{display:block;margin-bottom:7px}
+.chronicle-head{text-align:center;padding:2px 4px 12px;margin-bottom:8px}
 .chronicle-head h2{
-  font-size:calc(19px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+  font-size:calc(20px * var(--font-scale) * var(--viewport-scale));font-weight:600;
   color:var(--ink);letter-spacing:2px;line-height:1.45;
-}
-.chronicle-head p{
-  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:1px;margin-top:5px;
 }
 .chronicle-doc{
   background:#fff;border-radius:12px;padding:14px 12px;overflow:hidden;
