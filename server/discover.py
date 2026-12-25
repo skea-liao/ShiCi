@@ -414,8 +414,12 @@ def _imagery_candidates(
                 rows = index._rows(
                     "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 30
                 )
+                # 非种子锚点：优先完整整联，同长时按名篇/规整度挑最干净的一句
                 if rows:
-                    row = sorted(rows, key=index._fame_key)[0]
+                    row = sorted(
+                        rows,
+                        key=lambda r: (-len(r["normalized_simple"] or ""), index._fame_key(r)),
+                    )[0]
             if row is not None:
                 _push(row, picked, seen, tag)
         for r in _imagery_cache_rows(index.conn, db_path, tag):
@@ -474,8 +478,12 @@ def _anchored_verses(
                 rows = index._rows(
                     "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 30
                 )
+                # 非种子锚点：优先完整整联，同长时按名篇/规整度挑最干净的一句
                 if rows:
-                    row = sorted(rows, key=index._fame_key)[0]
+                    row = sorted(
+                        rows,
+                        key=lambda r: (-len(r["normalized_simple"] or ""), index._fame_key(r)),
+                    )[0]
             if row is None:
                 continue
             pid = row["poem_id"]

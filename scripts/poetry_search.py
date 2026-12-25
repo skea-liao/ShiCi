@@ -601,6 +601,27 @@ class VerseIndex:
                     len(clean_title(r["title"] or "")),
                 ))
                 found = matched[0]
+                # 有些刻本把一联拆成两行（《短歌行》「对酒当歌，」+「人生几何！」）：
+                # 命中半句时补上同诗下一句，卡片展示整联。
+                content = found["content"] or ""
+                if content.endswith(("，", ",", "、", "；", ";")):
+                    nxt = self.conn.execute(
+                        "SELECT content, content_simple, normalized_simple FROM verse "
+                        "WHERE poem_id = ? AND line_no = ?",
+                        (found["poem_id"], found["line_no"] + 1),
+                    ).fetchone()
+                    if nxt is not None:
+                        data = dict(found)
+                        data["content"] = content + (nxt["content"] or "")
+                        data["content_simple"] = (
+                            (found["content_simple"] or content)
+                            + (nxt["content_simple"] or nxt["content"] or "")
+                        )
+                        data["normalized_simple"] = (
+                            (found["normalized_simple"] or "")
+                            + (nxt["normalized_simple"] or "")
+                        )
+                        found = data
                 break
         if len(VerseIndex._ANCHOR_ROW_CACHE) >= 128:
             VerseIndex._ANCHOR_ROW_CACHE.clear()

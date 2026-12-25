@@ -389,3 +389,52 @@ def test_anchored_imagery_moon_uses_wang_changling_chusai(db_file):
     assert hit[0]["poem_id"] == "p_chusai_full"
     assert hit[0]["author"] in ("王昌齡", "王昌龄")
     assert hit[0]["title"].startswith("出塞")
+
+
+def test_famous_seed_completes_half_line_couplet(db_file):
+    """v0.92.3：半句拆行刻本（曹操《短歌行》「对酒当歌，」）补全成整联。"""
+    from scripts.poetry_search import VerseIndex
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        _insert_poem(
+            conn, "p_duange", "曹操", "短歌行",
+            ["对酒当歌，", "人生几何！", "譬如朝露，", "去日苦多。"],
+        )
+    finally:
+        conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        row = index.famous_seed_row("对酒当歌")
+        assert row is not None
+        assert row["poem_id"] == "p_duange"
+        assert row["content"] == "对酒当歌，人生几何！"
+    finally:
+        index.close()
+
+
+def test_non_seed_anchor_prefers_complete_couplet(db_file):
+    """v0.92.3：无种子锚点（举杯邀明月）取李白整联，不被冷门半句挤掉。"""
+    from server.discover import _anchored_verses
+    from scripts.poetry_search import VerseIndex, fold_key
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        _insert_poem(
+            conn, "p_yuexia", "李白", "月下独酌四首 一",
+            ["花间一壶酒，独酌无相亲。", "举杯邀明月，对影成三人。"],
+        )
+        _insert_poem(conn, "p_zuige", "蒲寿宬", "醉歌", ["举杯邀明月，"])
+    finally:
+        conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        rows = _anchored_verses(index, ["月"], 10)
+    finally:
+        index.close()
+    hit = [r for r in rows if "举杯邀明月" in fold_key(r["content"] or "")]
+    assert hit
+    assert hit[0]["poem_id"] == "p_yuexia"
+    assert hit[0]["author"] == "李白"
