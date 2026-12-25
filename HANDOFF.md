@@ -1108,7 +1108,7 @@ curl http://127.0.0.1:8000/api/v1/health
 **服务器**：腾讯云轻量应用服务器 `lhins-9t6artia`（Ubuntu 24.04，上海五区，4C/4G/40G/3Mbps，到期 2027-12-20），公网 `101.34.205.36`，内网 10.0.0.11。同机跑进销存 Docker（`jxc-app` / `jxc-nginx` / `jxc-postgres`），**不要动**。根分区现约 13G/40G 已用（2026-12-25 已清掉 Docker 旧版 jinxiaocun-server 镜像 25 个 + 全部构建缓存，回收 10.68GB；基础镜像 nginx:1.27-alpine、postgres:18-bookworm、node:22-bookworm-slim 保留）。另一条纪律：宿主机解包用 `ssh ... 'tar -x -C /opt/shici'`，**绝不能把 tar 管道喂给 `bash -s`**（曾误生成 `/root/⚠️` 已删）。
 
 **诗词服务**：
-- 代码 `/opt/shici`（v0.76.0，`git archive` 上传）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
+- 代码 `/opt/shici`（v0.76.1，`git archive` 上传）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
 - systemd：`shici.service`（enabled；`uvicorn server.main:app --host 0.0.0.0 --port 8100 --workers 1`；MemoryHigh=512M / MemoryMax=768M；ProtectSystem=strict，ReadWritePaths=/opt/shici/data）。重启：`systemctl restart shici`，日志 `journalctl -u shici`。
 - 库 `/opt/shici/data/poetry.db`（932029 首 / 9928214 句）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
 - 自动备份：`/etc/cron.d/shici-backup`，每日 03:00 `scripts/backup_db.py --keep 2` → `/opt/shici/data/backups/`；03:05 备份 `token_secret`。日志 `/opt/shici/data/backups/cron.log`。
