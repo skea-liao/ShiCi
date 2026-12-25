@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js';
-import { normalizeText } from './variants.js';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js';
+import { T2S } from './t2s.js?v=0.75.0';
+import { normalizeText } from './variants.js?v=0.75.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.75.0';
 
 const API = '/api/v1';
 
@@ -370,7 +370,32 @@ const MATCH_LABEL = {
 
 /* ---------- 接口 ---------- */
 
+// 网关单次往返约 240ms，目录类只读 GET（作者页/朝代页/意象页/线索/人物志列表）
+// 短时间内反复进入不应重复等待：会话内记忆 2 分钟，命中直接返回，0 往返。
+// 只缓公共只读目录；长文详情（含批注标记）、我的数据、版本记录不在此列。
+const API_MEMO_TTL = 120000;
+const apiMemo = new Map();
+const MEMO_PATH = /^\/(authors|dynasties|imagery|clues)(\/|\?|$)|^\/profiles(\?|$)/;
+function memoRead(path) {
+  const hit = apiMemo.get(path);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > API_MEMO_TTL) {
+    apiMemo.delete(path);
+    return undefined;
+  }
+  return hit.json;
+}
+function memoWrite(path, data) {
+  if (apiMemo.size >= 40) apiMemo.delete(apiMemo.keys().next().value);
+  apiMemo.set(path, { at: Date.now(), json: JSON.stringify(data) });
+}
+
 async function api(path, { method = 'GET', body, token = session.token, timeout = 8000 } = {}) {
+  const memoKey = method === 'GET' && MEMO_PATH.test(path) ? path : null;
+  if (memoKey) {
+    const cached = memoRead(memoKey);
+    if (cached !== undefined) return JSON.parse(cached);
+  }
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -454,6 +479,7 @@ async function api(path, { method = 'GET', body, token = session.token, timeout 
     error.code = data && data.error ? data.error.code : undefined;
     throw error;
   }
+  if (memoKey && data !== null) memoWrite(memoKey, data);
   return data;
 }
 
@@ -1840,6 +1866,11 @@ async function renderLibrary(q, myEpoch, scope) {
     count.textContent = '检索中…';
     body.innerHTML = loading('检索诗词库…');
     if (assocBody) assocBody.innerHTML = loading('正在联想…');
+    // 检索与意念联想互不依赖：两道请求同时发出，联想不再排在检索之后多等一次往返。
+    const assocPromise = assocBody
+      ? api('/verses/associate', { method: 'POST', body: { text: query, limit: 6 } })
+        .then((value) => ({ ok: true, value }), () => ({ ok: false }))
+      : null;
     try {
       const data = await api('/verses/search', {
         method: 'POST',
@@ -1859,22 +1890,20 @@ async function renderLibrary(q, myEpoch, scope) {
       body.innerHTML = uniq.length
         ? uniq.map((item, i) => libraryCard(item, i)).join('')
         : emptyState({ title: '没找到这首诗', text: '别急，下面也许有相通的诗。' });
-      // 意念相合：把同一段输入当作想法去联想（无需第二个输入框）
-      if (assocBody) {
-        try {
-          const a = await api('/verses/associate', { method: 'POST', body: { text: query, limit: 6 } });
-          if (epoch !== myEpoch || !assocBody.isConnected) return;
-          const list = (a.items || []).filter((it) => !seen.has(it.poem_id)).slice(0, 6);
-          if (!list.length) {
-            assocBody.innerHTML = `<div class="empty">暂时没想到相关的诗，换个说法试试</div>`;
-          } else {
-            const start = cardItems.length;
-            list.forEach((it) => cardItems.push(it));
-            libraryResults = cardItems;
-            assocBody.innerHTML = list.map((it, i) => verseCard(it, start + i)).join('');
-          }
-        } catch {
-          if (assocBody.isConnected) assocBody.innerHTML = '';
+      // 意念相合：与检索同时发出的联想请求，此处只兑现已返回的结果。
+      if (assocBody && assocPromise) {
+        const result = await assocPromise;
+        if (epoch !== myEpoch || !assocBody.isConnected) return;
+        if (!result.ok) { assocBody.innerHTML = ''; return; }
+        const a = result.value;
+        const list = (a.items || []).filter((it) => !seen.has(it.poem_id)).slice(0, 6);
+        if (!list.length) {
+          assocBody.innerHTML = `<div class="empty">暂时没想到相关的诗，换个说法试试</div>`;
+        } else {
+          const start = cardItems.length;
+          list.forEach((it) => cardItems.push(it));
+          libraryResults = cardItems;
+          assocBody.innerHTML = list.map((it, i) => verseCard(it, start + i)).join('');
         }
       }
     } catch (error) {
@@ -2849,10 +2878,11 @@ async function promptNewVersionOnLaunch() {
   const seen = localStorage.getItem('shici.seenVersion') || '';
   if (!seen) return; // 首次安装：checkForUpdate 会记当前版本，不打扰
   try {
-    const info = await api('/changelog', { token: '' });
+    // 只取最新一版（几百字节）：完整 /changelog 约 56KB，启动时没必要全量拉。
+    const info = await api('/changelog/latest', { token: '' });
     const latest = info.latest_version || info.current_version;
     if (!latest || seen === latest) return;
-    const rel = (info.releases || []).find((r) => r.version === latest) || {};
+    const rel = { title: info.title, changes: info.changes };
     const changes = (rel.changes || []).slice(0, 3).map((c) => `<li>${disp(c)}</li>`).join('');
     const { el } = openSheet(`<div class="ver-sheet">
       <div class="ver-badge">发现新版本</div>

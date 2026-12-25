@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
 from scripts.poetry_search import VerseIndex, prologue_for
 from server import accounts
@@ -110,23 +111,40 @@ app = FastAPI(title="诗词互联 API", version=app_version(), lifespan=lifespan
 if WEB_DIR.is_dir():
     app.mount("/app", StaticFiles(directory=str(WEB_DIR), html=True), name="web")
 
+# 网关每次往返约 240ms，响应体大小直接决定弱网首屏快慢：
+# 文本资源（JS/CSS/HTML/JSON）统一 gzip，app.js 166KB → 49KB、样式 63KB → 13KB、
+# 更新日志 56KB → 8KB。小于 1KB 的不压（压了反而多字节）；压缩级别 5 兼顾 CPU 与体积。
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+
 
 @app.middleware("http")
-async def no_cache_static(request, call_next):
-    """静态前端资源强制重新校验，避免移动端/内置浏览器启发式缓存旧版 JS/CSS。
+async def static_cache_policy(request, call_next):
+    """静态资源缓存策略：带版本号的可长期强缓存，其余每次重新校验。
 
-    曾导致用户长期看到旧版界面（如组诗分段、版本记录不更新）：app.js 无版本号、
-    响应又只有 etag/last-modified，浏览器在新鲜期内直接用缓存不再校验。
-    这里只对 /app/ 静态资源加 no-cache（配合 etag 命中返回 304，不浪费流量），
-    API 响应不受影响。
+    历史教训（v0.37.2）：app.js 无版本号、只靠启发式缓存，用户长期看到旧界面，
+    于是曾一刀切加 no-store。但 no-store 让浏览器每次打开都重新下载 287KB 静态资源，
+    在网关 240ms 往返下首屏要多花数秒。
+    现在分层：
+    - URL 带 `?v=<当前版本>` 的 js/css：内容随版本变化，可 `immutable` 缓存一年，
+      发新版时 index.html 里版本号一起改，自然换 URL；
+    - 其它 /app/ 资源（index.html、manifest、sw.js、图标、旧链接）：`no-cache`
+      每次协商校验（etag 命中 304，不重新下载正文），保证版本更新即时可见。
+    API 响应不在此列，各自用 no-store 保证数据实时。
     """
     response = await call_next(request)
     path = request.url.path
     if path.startswith("/app/") or path == "/app":
-        # 只处理静态资源（js/css/html/manifest/json 图标配置），api 路径不走这里
-        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-        response.headers["Pragma"] = "no-cache"
-        response.headers["Expires"] = "0"
+        v = request.query_params.get("v", "")
+        versioned = bool(v) and v == app_version() and path.endswith((".js", ".css"))
+        if versioned:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            for header in ("Pragma", "Expires"):
+                if header in response.headers:
+                    del response.headers[header]
+        else:
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
     return response
 
 
@@ -458,6 +476,25 @@ def changelog(response: Response):
         "current_version": app_version(),
         "latest_version": latest_version(),
         "releases": CHANGELOG_RELEASES,
+    }
+
+
+@app.get("/api/v1/changelog/latest")
+def changelog_latest(response: Response):
+    """只返回最新一版（标题 + 前 3 条变更）：启动时检查更新用。
+
+    完整 /changelog 含全部历史版本约 56KB，每次启动都拉一遍是首屏主要流量之一；
+    这里只发几百字节，版本记录页仍走完整接口。
+    """
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    latest = latest_version()
+    rel = next((r for r in CHANGELOG_RELEASES if r.get("version") == latest), {})
+    return {
+        "current_version": app_version(),
+        "latest_version": latest,
+        "date": rel.get("date", ""),
+        "title": rel.get("title", ""),
+        "changes": list(rel.get("changes") or [])[:3],
     }
 
 

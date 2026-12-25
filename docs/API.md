@@ -257,6 +257,7 @@
 | 1c | POST | `/api/v1/auth/bind` | 已登录账号绑定手机号+密码 |
 | 1d | GET | `/api/v1/me/account` | 当前账号绑定状态 |
 | 1e | GET | `/api/v1/changelog` | 内置版本记录与最新版本 |
+| 1f | GET | `/api/v1/changelog/latest` | 仅最新一版（启动检查更新用，约 600B） |
 | 2 | GET | `/api/v1/me` | 当前用户 |
 | 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者 / 朝代 / 整诗全文检索（跨句、标点不敏感） |
 | 3b | POST | `/api/v1/verses/detect` | 文字内诗句识别：一段话里逐句溯源全诗（带位置） |
@@ -370,6 +371,18 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 ```
 
 数据源为 `server/changelog_data.py`，发版时追加一条并同步 `VERSION`。检查更新：客户端用本地记录的已读版本对比 `latest_version`。该接口与 `/health` 均返回 `Cache-Control: no-store`，避免移动端浏览器缓存导致版本记录停留在旧版。
+
+#### GET `/api/v1/changelog/latest`
+
+同理免登录、`Cache-Control: no-store`，只返回最新一版，供启动时检查更新（完整 `/changelog` 约 56KB，启动无需全量拉）：
+
+```json
+{ "current_version": "0.75.0", "latest_version": "0.75.0", "date": "2026-12-25", "title": "...", "changes": ["前 3 条"] }
+```
+
+#### 静态资源缓存策略（v0.75.0）
+
+`/app/` 下带 `?v=<当前 VERSION>` 的 js/css 返回 `Cache-Control: public, max-age=31536000, immutable`（发版改版本号即换 URL）；入口 HTML、manifest、sw.js、图标及无版本号/旧版本号资源返回 `no-cache, must-revalidate`（ETag 协商 304）。全站响应经 gzip 压缩（≥1KB 的文本/JSON）。
 
 #### GET `/api/v1/me`
 
@@ -971,6 +984,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.75.0`：弱网首屏提速（接口契约不变，新增 1 个轻量只读接口）——新增 `GET /api/v1/changelog/latest`（仅最新一版，592B，启动检查更新用）；全站 gzip（`GZipMiddleware`，≥1KB）；带当前版本号的 js/css 一年 `immutable` 强缓存，无版本号与入口 HTML 仍 `no-cache` 协商校验；`index.html` 增 `modulepreload` 且 `app.js` 依赖 import 带 `?v=`；前端检索与联想并发、目录类 GET 会话内记忆 2 分钟。<br>
 - `0.74.0`：搜索性能专项整改（接口与字段不变）——poem 新增 `title_simple`/`author_simple`/`dynasty` 索引，诗名作者精确/前缀走索引、子串交 FTS trigram；短查询不再在 FTS 虚表上 LIKE 全表扫；异文近似改 trigram 分块召回（去掉通配 LIKE 扫 992 万行）；`/trees/suggestions` 与 `top_verses` 改走推荐句池 `verse_pick`；`/authors`、`/dynasties` 排序结果与作者映射缓存；新增 `scripts/build_search_aux.py`（幂等重建句池/索引/作者映射缓存）。<br>
 - `0.73.1`：批注稳定性与效率（接口与字段不变）——`_resolve_anchor` 去标点兜底映射回原文真实区间、不再退化为整段；`DELETE /profiles/{author}/notes/{note_id}` 校验批注所属长文与 URL 一致；`profile_note` 增 `anchor_key` 列与索引（详情按索引直查）；`GET /readings` 的 total/participants 改为截断前统计；`load_profile` 的 `reading_counts` 改为一次批量统计，不再对每张引诗卡各调一次。<br>
 - `0.73.0`：苏轼长文共建批注（新增 4 个接口 + `profile_note` 表，策展正文只读不变）——`GET /profiles/{author}/notes` 锚点汇总、`GET /profiles/{author}/notes/{anchor_key}` 某句想法列表、`POST /profiles/{author}/notes` 追加想法（需登录，走 detect 挂诗）、`DELETE /profiles/{author}/notes/{note_id}` 作者自删；`/profiles/{author}` 增 `note_anchors` 字段；共读池按诗汇入批注中识别到的想法。<br>

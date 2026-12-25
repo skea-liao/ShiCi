@@ -506,6 +506,79 @@ def test_assets_have_version_query(client):
     assert re.search(r'styles\.css\?v=\d+\.\d+\.\d+', html)
 
 
+def test_static_cache_policy_versioned_immutable(client):
+    """v0.75.0：带当前版本号的 js/css 可强缓存一年，其余静态资源仍每次协商校验。"""
+    from pathlib import Path
+
+    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    for path in (f"/app/app.js?v={version}", f"/app/styles.css?v={version}"):
+        cc = client.get(path).headers.get("cache-control", "").lower()
+        assert "immutable" in cc and "max-age=31536000" in cc, (path, cc)
+    # 无版本号、旧版本号、入口 HTML 一律不加强缓存；入口仍须重新校验（no-cache/no-store）
+    for path in ("/app/", "/app/index.html", "/app/app.js", "/app/app.js?v=0.0.1"):
+        cc = client.get(path).headers.get("cache-control", "").lower()
+        assert "immutable" not in cc and ("no-cache" in cc or "no-store" in cc), (path, cc)
+
+
+def test_gzip_compression_for_assets_and_api(client):
+    """v0.75.0：网关单次往返约 240ms，静态资源与 JSON 走 gzip 压缩传输。"""
+    headers = {"Accept-Encoding": "gzip"}
+    app = client.get("/app/app.js", headers=headers)
+    assert app.headers.get("content-encoding") == "gzip"
+    assert any("Accept-Encoding" in v for k, v in app.headers.items() if k.lower() == "vary")
+    assert int(app.headers.get("content-length", "0")) < 80000  # 166KB → 约 49KB
+    styles = client.get("/app/styles.css", headers=headers)
+    assert styles.headers.get("content-encoding") == "gzip"
+    # 接口 JSON 同样压缩（更新日志 56KB → 约 23KB）；小响应不压
+    changelog = client.get("/api/v1/changelog", headers=headers)
+    assert changelog.headers.get("content-encoding") == "gzip"
+    assert int(changelog.headers.get("content-length", "0")) < 40000
+    health = client.get("/api/v1/health", headers=headers)
+    assert health.headers.get("content-encoding") is None
+
+
+def test_module_preload_and_versioned_imports(client):
+    """v0.75.0：入口预加载依赖模块，import 指定带版本号，消除 app.js→t2s.js 串行等待。"""
+    from pathlib import Path
+
+    version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
+    html = client.get("/app/").text
+    for mod in ("t2s.js", "variants.js", "pwa.js"):
+        assert f'rel="modulepreload" href="./{mod}?v={version}"' in html, mod
+    app = client.get("/app/app.js").text
+    for mod in ("t2s.js", "variants.js", "pwa.js"):
+        assert f"from './{mod}?v={version}'" in app, mod
+
+
+def test_changelog_latest_light_endpoint(client):
+    """v0.75.0：启动检查更新只取最新一版（几百字节），不再拉 56KB 全量历史。"""
+    resp = client.get("/api/v1/changelog/latest")
+    assert resp.status_code == 200
+    assert "no-store" in resp.headers.get("cache-control", "")
+    data = resp.json()
+    assert data["latest_version"] == data["current_version"] or data["latest_version"]
+    assert "releases" not in data  # 不带历史列表
+    assert isinstance(data["changes"], list) and len(data["changes"]) <= 3
+    assert len(resp.content) < 2048
+
+
+def test_web_startup_and_search_latency_guards(client):
+    """v0.75.0：版本检查走轻量接口；检索与联想并发；目录类 GET 会话内短缓存。"""
+    app = client.get("/app/app.js").text
+    start = app.index("async function promptNewVersionOnLaunch")
+    prompt_fn = app[start:app.index("async function fillHealth", start)]
+    assert "api('/changelog/latest', { token: '' })" in prompt_fn
+    assert "api('/changelog', { token: '' })" not in prompt_fn  # 启动提醒不再拉全量历史
+    # 联想请求在等待检索结果之前已发出
+    assoc_at = app.index("const assocPromise = assocBody")
+    search_at = app.index("await api('/verses/search'")
+    assert assoc_at < search_at
+    # 目录类只读 GET 记忆缓存（作者/朝代/意象/线索/人物志列表）
+    assert "const apiMemo = new Map();" in app
+    assert "MEMO_PATH" in app
+    assert "(authors|dynasties|imagery|clues)" in app
+
+
 def test_web_write_first_refactor(client):
     """v0.38.0 以写为核心重构：写一句居中 tab + 统一写作内核 + 挂诗机制 + 发现独立页。"""
     html = client.get("/app/").text
