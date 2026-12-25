@@ -1692,7 +1692,9 @@ async function renderImageryIndex(value, myEpoch) {
 async function renderLibrary(q, myEpoch, scope) {
   // scope=mine：从首页数字「诗词」进入，直接展示「我遇到的诗」。
   // 否则诗库首屏 = 「我的订阅 / 打卡挑战」两个分段，顶栏一搜即切回检索。
-  let mode = String(q || '').trim() ? 'search' : (scope === 'mine' ? 'mine' : 'feed');
+  // 初态先记为 feed/mine，由 doSearch(q) 统一切到 search 并铺 searchLayout；
+  // 若这里直接置 'search'，doSearch 会跳过布局，导致从首页/直链带 q 进入时整页不刷新。
+  let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';
   let cardItems = [];
 
   function setCards(items) {

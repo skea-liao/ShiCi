@@ -562,6 +562,17 @@ def test_changelog_latest_light_endpoint(client):
     assert len(resp.content) < 2048
 
 
+def test_web_library_direct_query_renders(client):
+    """v0.75.0 修复：带查询词直接进入诗库（首页/直链/刷新）时先切 search 布局再检索。
+
+    原先 renderLibrary 初始 mode 就置 'search'，doSearch 判定无需切布局而跳过 searchLayout，
+    找不到 #lib-body 直接静默返回——从首页搜索时页面停在首页不刷新。
+    """
+    app = client.get("/app/app.js").text
+    assert "let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';" in app
+    assert "String(q || '').trim() ? 'search'" not in app
+
+
 def test_web_startup_and_search_latency_guards(client):
     """v0.75.0：版本检查走轻量接口；检索与联想并发；目录类 GET 会话内短缓存。"""
     app = client.get("/app/app.js").text

@@ -3,7 +3,7 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.75.0，主分支 main，测试 253 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.75.0，主分支 main，测试 254 例全过、自带临时数据夹具，跑测试不需要重建诗词库。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
@@ -39,8 +39,9 @@ v0.74.0 后本地接口已到毫秒级，但线上仍普遍 0.1–0.5s。逐段�
 - **入口并行**：`index.html` 加 `modulepreload` 预取 t2s/variants/pwa，`app.js` 的 import 路径带 `?v=`（与预加载同 URL、也命中强缓存）。**发版时需同步更新 `web/index.html` 与 `web/app.js` 顶部 3 个 import 的版本号**，测试 `test_module_preload_and_versioned_imports` 会校验。
 - **启动检查更新轻量化**：新增 `GET /api/v1/changelog/latest`（只回最新一版、前 3 条变更，592B，no-store），`promptNewVersionOnLaunch` 改用它；完整 `/changelog` 仅版本记录页与「检查更新」卡片使用。
 - **搜索少等一次往返**：`doSearch` 中 `/verses/search` 与 `/verses/associate` 同时发出，结果到达顺序不变但总耗时从两次往返降到一次。
+- **顺带修复旧 bug**：`renderLibrary` 初态原直接置 `mode='search'`，`doSearch` 因此跳过 `searchLayout()`，带查询词从首页/直链/刷新进诗库时找不到 `#lib-body` 静默返回、页面停在上一个视图；改为初态 `feed/mine`，统一由 `doSearch` 切 search 并铺布局（已浏览器验证首页搜索→结果→清空回订阅流正常）。
 - **目录类 GET 会话记忆**：`api()` 对 `/authors|/dynasties|/imagery|/clues` 与 `/profiles` 列表做 2 分钟内存缓存（≤40 条），返回作者/朝代等页面 0 往返；长文详情（含批注）、个人数据、版本记录、健康检查不缓存。
-- **测试**：新增 5 例（强缓存分层、gzip 压缩、modulepreload+版本化 import、`/changelog/latest`、启动/搜索延迟守卫），全套 **253 例**通过；真实浏览器实测本地首屏 0 控制台错误、二次加载静态资源不再请求服务、作者页回访无请求。
+- **测试**：新增 6 例（强缓存分层、gzip 压缩、modulepreload+版本化 import、`/changelog/latest`、启动/搜索延迟守卫、直链搜索渲染），全套 **254 例**通过；真实浏览器实测本地首屏 0 控制台错误、二次加载静态资源不再请求服务、作者页回访无请求。
 
 ### v0.74.0（搜索性能专项整改 · 全链路去全表扫描，后端+数据+测试）
 
