@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.79.0';
-import { normalizeText } from './variants.js?v=0.79.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.79.0';
+import { T2S } from './t2s.js?v=0.80.0';
+import { normalizeText } from './variants.js?v=0.80.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.80.0';
 
 const API = '/api/v1';
 
@@ -50,6 +50,9 @@ applyFontScale();
 
 // 单独收录的年谱长卷（原样排版静态片段），按作者映射到路由 slug
 const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
+// 人物志自定义素材扩展位：某位人物另有专题/图文/影像等资料时，按作者名登记
+// { kind, title, sub, cta, href }，renderPerson 会与长文、年谱、全部诗作一并展示。
+const PEOPLE_EXTRA_MATERIALS = {};
 
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
 function toSimple(text) {
@@ -75,7 +78,7 @@ let headerTimer = 0;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
-let libSegment = 'sub'; // 'sub' | 'challenge'：诗库页分段
+let libSegment = 'sub'; // 'sub' | 'people'：诗库两栏目（订阅 · 打卡 / 人物志）
 
 /* ---------- 基础工具 ---------- */
 
@@ -714,7 +717,7 @@ function navigate(path) {
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
     ? 'home'
-    : path.startsWith('/library') || path.startsWith('/profile/') || path.startsWith('/chronicle/') || path === '/new'
+    : path.startsWith('/library') || path.startsWith('/people') || path.startsWith('/profile/') || path.startsWith('/chronicle/') || path === '/new'
       ? 'library'
       : path === '/discover' || path.startsWith('/theme/')
         ? 'discover'
@@ -757,6 +760,10 @@ async function route(options = {}) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
+    } else if (path === '/people') {
+      await renderPeople(myEpoch);
+    } else if (path.startsWith('/people/')) {
+      await renderPerson(decodeURIComponent(path.slice('/people/'.length)), myEpoch);
     } else if (path.startsWith('/profile/')) {
       await renderProfile(decodeURIComponent(path.slice('/profile/'.length)), myEpoch);
     } else if (path.startsWith('/chronicle/')) {
@@ -1520,19 +1527,31 @@ const SUBSCRIPTION_BOOKS = [
 ];
 const SUBSCRIPTION_AUTHORS = ['苏轼', '曹操', '李白', '杜甫', '白居易', '王维', '辛弃疾', '李清照', '陆游', '屈原', '李商隐', '杜牧'];
 
+// 诗库两栏目：订阅 · 打卡 / 人物志
+function libSegbar(segment) {
+  return `<div class="segbar" role="tablist" aria-label="诗库栏目">
+    <button class="seg${segment === 'sub' ? ' on' : ''}" data-lib-seg="sub" role="tab">订阅 · 打卡</button>
+    <button class="seg${segment === 'people' ? ' on' : ''}" data-lib-seg="people" role="tab">人物志</button>
+  </div>`;
+}
+
+// 订阅与打卡合一：订阅标签、订阅精选诗句、打卡挑战诗单同屏呈现，不再二级切换。
 function feedLayout(segment = 'sub') {
   viewEl.innerHTML = `<section class="page">
-    <div class="segbar" role="tablist" aria-label="诗库分段">
-      <button class="seg${segment === 'sub' ? ' on' : ''}" data-lib-seg="sub" role="tab">我的订阅</button>
-      <button class="seg${segment === 'challenge' ? ' on' : ''}" data-lib-seg="challenge" role="tab">打卡挑战</button>
-    </div>
-    <div id="profile-entry" class="pf-zone"></div>
-    <div id="lib-sub-bar" class="sub-bar" ${segment === 'sub' ? '' : 'hidden'}>
+    ${libSegbar(segment)}
+    <div id="lib-sub-bar" class="sub-bar">
       <div class="sub-chips" id="sub-chips"></div>
       <button class="chip-btn add" data-open-subs>＋ 订阅</button>
     </div>
-    <div id="feed-body" ${segment === 'sub' ? '' : 'hidden'}>${loading('为你挑几句好诗…')}</div>
-    <div id="challenge-body" ${segment === 'challenge' ? '' : 'hidden'}></div>
+    <div id="feed-body">${loading('为你挑几句好诗…')}</div>
+    <div id="challenge-body" class="merge-block"></div>
+  </section>`;
+}
+
+function peopleLayout() {
+  viewEl.innerHTML = `<section class="page">
+    ${libSegbar('people')}
+    <div id="people-body">${loading('整理人物志…')}</div>
   </section>`;
 }
 
@@ -1600,23 +1619,19 @@ async function renderAuthorIndex(author, myEpoch) {
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
-    ${prof ? `<article class="pf-entry author-profile-entry" data-open-profile="${esc(prof.author)}">
-      <div class="pf-entry-kicker">人物志 · 读${disp(prof.author)}</div>
+    ${prof ? `<article class="pf-entry author-profile-entry" data-open-person="${esc(prof.author)}">
+      <div class="pf-entry-kicker">人物志 · ${disp(prof.author)}</div>
       <div class="pf-entry-title">${disp(prof.title)}</div>
       <div class="pf-entry-sub">${disp(prof.subtitle)}</div>
-      ${CHRONICLE_SLUGS[prof.author] ? `<a class="pf-entry-chronicle" data-open-chronicle href="#/chronicle/${esc(CHRONICLE_SLUGS[prof.author])}">年谱长卷 · 1036—1101 →</a>` : ''}
-      <div class="pf-entry-go">读这篇 →</div>
+      <div class="pf-entry-go">长文 · 年谱 · 全部诗作 →</div>
     </article>` : ''}
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
     <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
   </section>`;
 
-  const profEntry = $('[data-open-profile]', viewEl);
-  if (profEntry) profEntry.onclick = (event) => {
-    if (event.target.closest('[data-open-chronicle]')) return;
-    navigate(`/profile/${encodeURIComponent(profEntry.dataset.openProfile)}`);
-  };
+  const profEntry = $('[data-open-person]', viewEl);
+  if (profEntry) profEntry.onclick = () => navigate(`/people/${encodeURIComponent(profEntry.dataset.openPerson)}`);
   const listEl = $('#author-list');
   const moreEl = $('#author-more');
   const moreBtn = $('[data-author-more]', viewEl);
@@ -1698,9 +1713,10 @@ async function renderImageryIndex(value, myEpoch) {
 
 async function renderLibrary(q, myEpoch, scope) {
   // scope=mine：从首页数字「诗词」进入，直接展示「我遇到的诗」。
-  // 否则诗库首屏 = 「我的订阅 / 打卡挑战」两个分段，顶栏一搜即切回检索。
+  // 否则诗库首屏 = 「订阅 · 打卡」栏目（订阅精选 + 打卡挑战同屏），顶栏一搜即切回检索。
   // 初态先记为 feed/mine，由 doSearch(q) 统一切到 search 并铺 searchLayout；
   // 若这里直接置 'search'，doSearch 会跳过布局，导致从首页/直链带 q 进入时整页不刷新。
+  libSegment = 'sub';
   let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';
   let cardItems = [];
 
@@ -1737,51 +1753,19 @@ async function renderLibrary(q, myEpoch, scope) {
     }
   }
 
-  // 「人物志」：面向所有读者的独立入口，不依赖订阅；订阅了该诗人的，只加一枚「已订阅」小标提醒。
-  async function loadProfileEntry() {
-    const box = $('#profile-entry');
-    if (!box) return;
-    try {
-      const [pdata, sdata] = await Promise.all([
-        api('/profiles', { token: '' }),
-        session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
-      ]);
-      if (epoch !== myEpoch || !box.isConnected) return;
-      const profs = pdata.items || [];
-      const subs = sdata.items || [];
-      const followed = new Set([
-        ...subs.filter((s) => s.kind === 'poet').map((s) => s.value),
-        ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
-          .map((s) => s.value.slice(7)),
-      ]);
-      box.innerHTML = profs.length
-        ? `<div class="sec-title"><span>人物志</span><em>先读人，再读诗</em></div>`
-          + profs.map((p) => `<article class="pf-entry" data-open-profile="${esc(p.author)}">
-        <div class="pf-entry-kicker">人物长文 · ${disp(p.dynasty)} · ${disp(p.author)}${followed.has(p.author) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
-        <div class="pf-entry-title">${disp(p.title)}</div>
-        <div class="pf-entry-sub">${disp(p.subtitle)}</div>
-        <div class="pf-entry-go">读这篇 →</div>
-      </article>`).join('')
-        : '';
-    } catch {
-      if (box.isConnected) box.innerHTML = '';
-    }
-  }
-
   async function loadFeed() {
     const body = $('#feed-body');
     if (!body) return;
-    loadProfileEntry();
     try {
       const data = await api('/discover');
       if (epoch !== myEpoch || !body.isConnected) return;
       const items = (data.items || []).slice(0, 8);
       setCards(items);
       const src = (data.sources || []).filter(Boolean).join(' · ');
-      const srcHead = src ? `<div class="sec-title"><span>${disp(src)}</span></div>` : '';
+      const srcHead = `<div class="sec-title"><span>${disp(src || '订阅精选')}</span>${src ? '' : '<em>从订阅里挑几句</em>'}</div>`;
       body.innerHTML = items.length
         ? srcHead + items.map((item, i) => verseCard(item, i)).join('')
-        : emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
+        : srcHead + emptyState({ title: '还没有精选诗句', text: '点上方「＋ 订阅」挑喜欢的诗词' });
     } catch (error) {
       if (epoch !== myEpoch) return;
       if (body.isConnected) body.innerHTML = errorView(error.message);
@@ -1790,15 +1774,15 @@ async function renderLibrary(q, myEpoch, scope) {
 
   // 打卡挑战：已订阅的诗单显示进度，未订阅的作为可选挑战；点卡片看诗单详情。
   async function loadChallenges() {
-    loadProfileEntry();
     const body = $('#challenge-body');
     if (!body) return;
+    const head = `<div class="sec-title"><span>打卡挑战</span><em>写评论即自动点亮</em></div>`;
     if (!session.token) {
-      body.innerHTML = loginCard('登录后开启打卡挑战', '订阅想读的诗单，写评论时牵涉到哪首，就自动点亮哪首。');
+      body.innerHTML = head + loginCard('登录后开启打卡挑战', '订阅想读的诗单，写评论时牵涉到哪首，就自动点亮哪首。');
       bindLoginForm(() => route());
       return;
     }
-    body.innerHTML = loading('整理你的打卡进度…');
+    body.innerHTML = head + loading('整理你的打卡进度…');
     try {
       const data = await api('/collections');
       if (epoch !== myEpoch || !body.isConnected) return;
@@ -1813,11 +1797,11 @@ async function renderLibrary(q, myEpoch, scope) {
       const big = (arr) => arr.map(card).join('');
       body.innerHTML = `
         ${subscribed.length ? `<div class="sec-title"><span>我的挑战</span><em>${subscribed.length} 个</em></div>${big(subscribed)}` : ''}
-        <div class="sec-title"><span>选一个开始</span><em>写评论即自动点亮</em></div>
+        <div class="sec-title"><span>选一个开始</span></div>
         ${catalog.length ? big(catalog) : '<div class="empty">诗单载入中，稍后再看</div>'}`;
     } catch (error) {
       if (epoch !== myEpoch) return;
-      if (body.isConnected) body.innerHTML = errorView(error.message);
+      if (body.isConnected) body.innerHTML = head + errorView(error.message);
     }
   }
 
@@ -1854,10 +1838,9 @@ async function renderLibrary(q, myEpoch, scope) {
         return;
       }
       mode = 'feed';
-      feedLayout(libSegment);
-      await loadSubs();
-      if (libSegment === 'challenge') await loadChallenges();
-      else await loadFeed();
+      libSegment = 'sub';
+      feedLayout('sub');
+      await Promise.all([loadSubs(), loadFeed(), loadChallenges()]);
       return;
     }
     if (mode !== 'search') {
@@ -1900,24 +1883,12 @@ async function renderLibrary(q, myEpoch, scope) {
 
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
-    // 分段切换：我的订阅 / 打卡挑战
-    const seg = event.target.closest('[data-lib-seg]');
-    if (seg) {
-      libSegment = seg.dataset.libSeg;
-      $$('[data-lib-seg]', viewEl).forEach((b) => b.classList.toggle('on', b === seg));
-      $('#lib-sub-bar').hidden = libSegment !== 'sub';
-      $('#feed-body').hidden = libSegment !== 'sub';
-      $('#challenge-body').hidden = libSegment !== 'challenge';
-      if (libSegment === 'challenge') loadChallenges();
-      else loadFeed();
-      return;
-    }
     if (event.target.closest('[data-open-subs]')) {
       openSubscriptionSheet(() => {
         loadSubs();
         if (mode === 'feed') {
-          if (libSegment === 'challenge') loadChallenges();
-          else loadFeed();
+          loadFeed();
+          loadChallenges();
         }
       });
       return;
@@ -1930,17 +1901,11 @@ async function renderLibrary(q, myEpoch, scope) {
         .then(() => {
           loadSubs();
           if (mode === 'feed') {
-            if (libSegment === 'challenge') loadChallenges();
-            else loadFeed();
+            loadFeed();
+            loadChallenges();
           }
         })
         .catch((e) => toast(e.message));
-      return;
-    }
-    // 人物长文入口卡 → 生平串诗阅读页
-    const profCard = event.target.closest('[data-open-profile]');
-    if (profCard) {
-      navigate(`/profile/${encodeURIComponent(profCard.dataset.openProfile)}`);
       return;
     }
     // 挑战卡 → 打开诗单详情（全部诗词 + 点亮状态）
@@ -1948,8 +1913,8 @@ async function renderLibrary(q, myEpoch, scope) {
     if (colCard) {
       openCollectionSheet(colCard.dataset.openCollection, () => {
         loadSubs();
-        if (libSegment === 'challenge') loadChallenges();
-        else loadFeed();
+        loadFeed();
+        loadChallenges();
       });
       return;
     }
@@ -1967,6 +1932,124 @@ async function renderLibrary(q, myEpoch, scope) {
   } else {
     await doSearch(q);
   }
+}
+
+// 人物志栏目页：独立于订阅，列出已上架人物；素材多寡由人物主页决定。
+async function renderPeople(myEpoch) {
+  libSegment = 'people';
+  peopleLayout();
+  let profs = [], subs = [];
+  try {
+    const [pdata, sdata] = await Promise.all([
+      api('/profiles', { token: '' }),
+      session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
+    ]);
+    if (epoch !== myEpoch) return;
+    profs = Array.isArray(pdata.items) ? pdata.items : [];
+    subs = sdata.items || [];
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const body = $('#people-body');
+    if (body) body.innerHTML = errorView(error.message);
+    return;
+  }
+  const body = $('#people-body');
+  if (!body || !body.isConnected) return;
+  const followed = new Set([
+    ...subs.filter((s) => s.kind === 'poet').map((s) => s.value),
+    ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
+      .map((s) => s.value.slice(7)),
+  ]);
+  body.innerHTML = profs.length
+    ? `<div class="page-head"><h2>人物志</h2><p class="page-sub">先读人，再读诗 · 长文、年谱与全部诗作</p></div>`
+      + profs.map((p) => `<article class="pf-entry people-card" data-open-person="${esc(p.author)}">
+        <div class="pf-entry-kicker">${disp(p.dynasty)} · ${disp(p.author)}${followed.has(p.author) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
+        <div class="pf-entry-title">${disp(p.title)}</div>
+        <div class="pf-entry-sub">${disp(p.subtitle)}</div>
+        <div class="pf-entry-go">进入人物志 →</div>
+      </article>`).join('')
+    : emptyState({ title: '人物志还在整理中', text: '先去订阅与打卡，读几首好诗。', cta: '去订阅 · 打卡', href: '#/library' });
+  viewEl.onclick = (event) => {
+    const card = event.target.closest('[data-open-person]');
+    if (card) navigate(`/people/${encodeURIComponent(card.dataset.openPerson)}`);
+  };
+}
+
+// 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）。
+// 不同人物提供的素材不一样：有长文才有长文卡，有年谱才有年谱卡，全部诗作始终有；
+// 后续新增陶渊明、李白、杜甫、辛弃疾等，只需补 /profiles、CHRONICLE_SLUGS 或 PEOPLE_EXTRA_MATERIALS。
+async function renderPerson(author, myEpoch) {
+  const key = String(author || '').trim();
+  peopleLayout();
+  let prof = null, total = 0, followed = false;
+  try {
+    const [pdata, adata, sdata] = await Promise.all([
+      api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+      api(`/authors/${encodeURIComponent(key)}?offset=0&limit=1`).catch(() => ({ total: 0 })),
+      session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
+    ]);
+    if (epoch !== myEpoch) return;
+    const profs = Array.isArray(pdata.items) ? pdata.items : [];
+    prof = profs.find((p) => p.author === key || p.id === key) || null;
+    total = adata.total || 0;
+    const subs = sdata.items || [];
+    followed = subs.some((s) =>
+      (s.kind === 'poet' && s.value === key) ||
+      (s.kind === 'collection' && s.value === `author:${key}`));
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const body = $('#people-body');
+    if (body) body.innerHTML = errorView(error.message);
+    return;
+  }
+  const body = $('#people-body');
+  if (!body || !body.isConnected) return;
+
+  const slug = CHRONICLE_SLUGS[key];
+  const materials = [];
+  if (prof) materials.push({
+    kind: '长文', title: prof.title, sub: prof.subtitle,
+    cta: '读长文 →', href: `#/profile/${encodeURIComponent(prof.author)}`,
+  });
+  if (slug) materials.push({
+    kind: '年谱', title: '苏轼一生年谱长卷',
+    sub: '1036—1101 · 七卷逐年细目 · 原载「若夫水与月」',
+    cta: '展卷 →', href: `#/chronicle/${esc(slug)}`,
+  });
+  materials.push({
+    kind: '全部诗作', title: `${key}的全部诗作`,
+    sub: total ? `共 ${total} 首 · 名篇优先` : '按名篇优先排列',
+    cta: '看诗作 →', href: `#/author/${encodeURIComponent(key)}`,
+  });
+  for (const extra of (PEOPLE_EXTRA_MATERIALS[key] || [])) materials.push(extra);
+
+  const dynasty = (prof && prof.dynasty) || '';
+  body.innerHTML = `
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <header class="pm-head">
+      <div class="pf-kicker">人物志 · ${disp(dynasty || '读人读诗')}${followed ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
+      <h2 class="pm-title">${disp(key)}</h2>
+      <div class="pf-sub">${disp((prof && prof.subtitle) || '长文、年谱与全部诗作')}</div>
+    </header>
+    <div class="sec-title"><span>资料</span><em>${materials.length} 项</em></div>
+    <div class="pm-list">
+      ${materials.map((m) => `<a class="pm-card" href="${esc(m.href)}">
+        <div class="pm-kicker">${disp(m.kind)}</div>
+        <div class="pm-card-title">${disp(m.title)}</div>
+        <div class="pm-sub">${disp(m.sub)}</div>
+        <div class="pm-go">${disp(m.cta)}</div>
+      </a>`).join('')}
+      <button class="pm-card pm-col" data-person-collection="${esc('author:' + key)}">
+        <div class="pm-kicker">诗单打卡</div>
+        <div class="pm-card-title">读${disp(key)}诗单</div>
+        <div class="pm-sub">写评论牵涉到哪首，就自动点亮哪首</div>
+        <div class="pm-go">进入打卡 →</div>
+      </button>
+    </div>`;
+  viewEl.onclick = (event) => {
+    const col = event.target.closest('[data-person-collection]');
+    if (col) openCollectionSheet(col.dataset.personCollection);
+  };
 }
 
 // 人物串诗长文阅读页：以生平为骨、名句为肉，文中每句引诗可点开全诗。
@@ -2100,9 +2183,9 @@ async function renderProfile(author, myEpoch) {
   };
 
   viewEl.innerHTML = `<section class="page pf-page">
-    <div class="pf-back-row"><button class="pf-back" data-back>‹ 返回诗库</button></div>
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people/${encodeURIComponent(data.author)}">‹ 返回${disp(data.author)}</button></div>
     <header class="pf-head">
-      <div class="pf-kicker">${disp(data.dynasty)} · ${disp(data.author)}</div>
+      <div class="pf-kicker">人物志 · 长文 · ${disp(data.dynasty)} · ${disp(data.author)}</div>
       <h2 class="pf-title">${disp(data.title)}</h2>
       <div class="pf-sub">${disp(data.subtitle)}</div>
     </header>
@@ -2157,24 +2240,25 @@ async function renderChronicle(slug, myEpoch) {
   if (slug !== 'sushi') {
     viewEl.innerHTML = `<section class="page">${emptyState({
       title: '页面不存在', text: '这份年谱暂时没有收录。',
-      cta: '回到苏轼生平', href: '#/profile/%E8%8B%8F%E8%BD%BC',
+      cta: '回到苏轼人物志', href: '#/people/%E8%8B%8F%E8%BD%BC',
     })}</section>`;
     return;
   }
   viewEl.innerHTML = `<section class="page chronicle-page">
-    <div class="pf-back-row"><button class="pf-back" data-back>‹ 返回</button></div>
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people/%E8%8B%8F%E8%BD%BC">‹ 返回苏轼</button></div>
     <header class="chronicle-head">
+      <div class="pf-kicker">人物志 · 年谱</div>
       <h2>苏轼一生年谱长卷</h2>
       <p>1036—1101 · 七卷逐年细目 · 原载「若夫水与月」</p>
     </header>
     <div id="chronicle-body">${loading('展开年谱长卷…')}</div>
     <div class="pf-read">
-      <a class="btn ghost pf-col-btn" href="#/profile/%E8%8B%8F%E8%BD%BC">回到苏轼生平</a>
+      <a class="btn ghost pf-col-btn" href="#/people/%E8%8B%8F%E8%BD%BC">回到苏轼人物志</a>
       <a class="btn pf-col-btn" href="#/author/%E8%8B%8F%E8%BD%BC">看苏轼全部诗作</a>
     </div>
   </section>`;
   try {
-    const res = await fetch(`./chronicle_sushi.html?v=0.79.0`);
+    const res = await fetch(`./chronicle_sushi.html?v=0.80.0`);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
     if (epoch !== myEpoch) return;
@@ -4056,9 +4140,19 @@ document.addEventListener('click', (event) => {
 }, true);
 
 document.addEventListener('click', (event) => {
+  // 诗库两栏目切换（订阅 · 打卡 / 人物志）
+  const seg = event.target.closest('[data-lib-seg]');
+  if (seg) {
+    event.preventDefault();
+    libSegment = seg.dataset.libSeg;
+    navigate(libSegment === 'people' ? '/people' : '/library');
+    return;
+  }
   if (event.target.closest('[data-back]')) {
     event.preventDefault();
-    goBack();
+    const dest = event.target.closest('[data-back]').dataset.backTo;
+    if (dest) navigate(dest);
+    else goBack();
     return;
   }
   if (event.target.closest('[data-retry]')) {

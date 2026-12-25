@@ -225,8 +225,10 @@ def test_web_profile_rendering_contract(client):
     app = client.get("/app/app.js").text
     assert "path.startsWith('/profile/')" in app
     assert "await renderProfile(" in app
-    assert 'id="profile-entry"' in app
-    assert "data-open-profile=" in app
+    assert "path === '/people'" in app
+    assert "async function renderPeople(" in app
+    assert "async function renderPerson(" in app
+    assert "data-open-person=" in app
     assert "const followed = new Set([" in app
     # 人物志入口对所有读者可见（不再按订阅过滤）；订阅者只在卡上加「已订阅」小标
     assert "profs.filter((p) => followed.has(p.author))" not in app
@@ -255,7 +257,7 @@ def test_web_profile_rendering_contract(client):
     assert "看${disp(data.author)}全部诗作" in app
     assert "data-profile-collection=" in app
     assert "openCollectionSheet(colBtn.dataset.profileCollection)" in app
-    # 作者页也挂人物志入口（从搜索/索引进作者页即可读到长文）
+    # 作者页也挂人物志入口（从搜索/索引进作者页即可进入人物志主页）
     assert "author-profile-entry" in app
-    assert "api('/profiles').catch" in app
-    assert "data-open-profile" in app
+    assert "api('/profiles', { token: '' }).catch" in app
+    assert "data-open-person" in app

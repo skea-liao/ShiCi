@@ -307,6 +307,24 @@ input,textarea{font:inherit;color:inherit}
 .pf-read .pf-col-btn{flex:1;min-width:140px;margin-top:0}
 .author-profile-entry{margin-top:10px}
 
+/* ── 诗库两栏目：订阅 · 打卡合一 & 人物志 ── */
+.merge-block{margin-top:18px}
+.people-card{margin-top:10px}
+.pm-head{text-align:center;padding:10px 4px 16px;border-bottom:1px solid var(--line);margin-bottom:16px}
+.pm-title{font-size:calc(24px * var(--font-scale) * var(--viewport-scale));font-weight:600;color:var(--accent);letter-spacing:3px;margin:8px 0 5px}
+.pm-list{display:flex;flex-direction:column;gap:10px}
+.pm-card{
+  display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+  border-left:3px solid var(--accent);border-radius:12px;padding:12px 14px;
+  box-shadow:var(--shadow);cursor:pointer;text-decoration:none;-webkit-tap-highlight-color:transparent;
+}
+.pm-card:active{background:var(--accent-soft)}
+.pm-kicker{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);letter-spacing:1.5px}
+.pm-card-title{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));font-weight:600;color:var(--ink);margin-top:4px;letter-spacing:.5px}
+.pm-sub{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:3px;line-height:1.6}
+.pm-go{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);margin-top:9px;text-align:right}
+.pm-col{border-left-color:var(--line)}
+
 /* ── 苏轼一生年谱长卷：独立静态片段，内联排版原样保留，样式只作用于本页 ── */
 .pf-entry-chronicle{
   display:inline-block;margin-top:9px;padding:4px 9px;border:1px solid var(--accent);
@@ -326,6 +344,7 @@ input,textarea{font:inherit;color:inherit}
   font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;color:#2b2620;letter-spacing:.5px;
 }
 .chronicle-head{text-align:center;padding:4px 4px 14px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.chronicle-head .pf-kicker{display:block;margin-bottom:7px}
 .chronicle-head h2{
   font-size:calc(19px * var(--font-scale) * var(--viewport-scale));font-weight:600;
   color:var(--ink);letter-spacing:2px;line-height:1.45;

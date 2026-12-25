@@ -902,7 +902,7 @@ def test_web_library_subscription_unified_v0660(client):
     assert "poets.has(s.value.slice(7))" in app
     # 订阅流顶部显示归属来源
     assert "const src = (data.sources || []).filter(Boolean).join(' · ');" in app
-    assert 'const srcHead = src ? `<div class="sec-title"><span>${disp(src)}</span></div>`' in app
+    assert 'const srcHead = `<div class="sec-title"><span>${disp(src || \'订阅精选\')}</span>' in app
     # 未订阅诗单不显示「还差 X 首」（只有已订阅才谈还差）
     assert "${c.subscribed ? `<span>${c.remaining ? `还差 ${c.remaining} 首`" in app
     assert '<span class="chal-tag">已订阅</span>' in app
@@ -915,16 +915,17 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     doc = client.get("/app/chronicle_sushi.html").text
     cover = client.get("/app/chronicle_sushi_cover.jpg")
     assert cover.status_code == 200 and cover.content[:2] == b"\xff\xd8"
-    # 独立路由与两处入口（苏轼人物志页、作者索引页）
+    # 独立路由与入口（苏轼人物主页的资料卡、长文页底部）
     assert "const CHRONICLE_SLUGS = { '苏轼': 'sushi' };" in app
     assert "path.startsWith('/chronicle/')" in app
     assert "await renderChronicle(" in app
     assert 'href="#/chronicle/${esc(CHRONICLE_SLUGS[data.author])}"' in app
-    assert 'class="pf-entry-chronicle" data-open-chronicle href="#/chronicle/' in app
+    assert "kind: '年谱', title: '苏轼一生年谱长卷'" in app
+    assert "href: `#/chronicle/${esc(slug)}`" in app
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.79.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.80.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # 独立样式作用域，不改原有 pf-* 规则
     assert ".chronicle-doc{" in styles
@@ -938,3 +939,36 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     assert "阅读原文" not in doc
     assert "关于本号" not in doc
     assert "在看" not in doc
+
+
+def test_web_library_two_columns_and_people_v0800(client):
+    """v0.80.0：诗库分「订阅 · 打卡」「人物志」两栏目；订阅与打卡同屏，人物志独立成页。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    assert "function libSegbar(" in app
+    assert 'data-lib-seg="sub" role="tab">订阅 · 打卡<' in app
+    assert 'data-lib-seg="people" role="tab">人物志<' in app
+    # 订阅与打卡合一：不再有「我的订阅 / 打卡挑战」二级分段，也不再在订阅页塞人物卡
+    assert 'data-lib-seg="challenge"' not in app
+    assert 'id="profile-entry"' not in app
+    assert 'id="lib-sub-bar" class="sub-bar"' in app
+    assert 'id="feed-body"' in app and 'id="challenge-body" class="merge-block"' in app
+    assert "await Promise.all([loadSubs(), loadFeed(), loadChallenges()])" in app
+    # 人物志独立路由与人物主页
+    assert "path === '/people'" in app and "await renderPeople(" in app
+    assert "path.startsWith('/people/')" in app and "await renderPerson(" in app
+    assert "async function renderPeople(" in app and "async function renderPerson(" in app
+    assert "const PEOPLE_EXTRA_MATERIALS = {};" in app
+    # 人物主页按人聚合素材：长文/年谱/全部诗作按需出现，诗单打卡常驻
+    person = app[app.index("async function renderPerson("):app.index("// 人物串诗长文阅读页")]
+    assert "if (prof) materials.push({" in person
+    assert "if (slug) materials.push({" in person
+    assert "kind: '全部诗作'" in person
+    assert "PEOPLE_EXTRA_MATERIALS[key]" in person
+    assert 'data-person-collection="${esc(\'author:\' + key)}"' in person
+    # 返回路径收敛到人物志；长文、年谱、作者页入口统一指向人物主页
+    assert 'data-back-to="#/people/${encodeURIComponent(data.author)}"' in app
+    assert 'data-back-to="#/people/%E8%8B%8F%E8%BD%BC"' in app
+    assert 'data-open-person="${esc(prof.author)}"' in app
+    assert "navigate(`/people/${encodeURIComponent(card.dataset.openPerson)}`)" in app
+    assert ".pm-card{" in styles and ".merge-block{" in styles
