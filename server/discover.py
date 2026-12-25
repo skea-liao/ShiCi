@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import json
 import re
+import threading
+from pathlib import Path
 
 from scripts.poetry_search import VerseIndex, clean_title, fold_key
 
@@ -281,11 +284,11 @@ def recommendations(
                         absorb(index.by_authors([p], per_author=2)[:room], subscribed=True)
                         room = limit - len(items)
 
-        # 意象订阅：经典锚点（泛匹配易出生僻句，故发现流不用它）
+        # 意象订阅：经典锚点 + 泛匹配名篇大池，池子够大才能换一批翻看其他名篇
         if imageries:
             room = limit - len(items)
             if room > 0:
-                absorb(_anchored_verses(index, imageries, room, set(seen_poems)), subscribed=True)
+                absorb(_imagery_candidates(index, str(db_path), imageries, room), subscribed=True)
 
         # 无任何订阅：默认名家名篇 + 经典意象兜底
         if not poets and not imageries and not collections:
@@ -314,6 +317,129 @@ def recommendations(
             "items": items[offset:offset + page_size],
             "sources": source_names or ["为你精选"],
         }
+    finally:
+        index.close()
+
+
+# ---------- 意象候选池：泛匹配名篇 + 落盘缓存（支持换一批翻看其他名篇） ----------
+
+IMAGERY_POOL_KEEP = 300        # 每个意象标签保留的名篇句数（足够换几十批）
+IMAGERY_POOL_SCAN_CAP = 6000   # 泛匹配扫描采样上限（按库内行序取样后按名篇排序）
+_imagery_cache_lock = threading.Lock()
+
+
+def _imagery_cache_sig(db_path: str) -> str:
+    st = Path(db_path).stat()
+    return f"{st.st_size}|{int(st.st_mtime)}|v1"
+
+
+def _imagery_cache_rows(conn, db_path: str, tag: str) -> list[dict]:
+    """某个意象标签的泛匹配名篇池，落盘缓存 <db>.imagery.json，按库指纹失效。
+
+    首次构建对 verse 表做一次 LIKE 全表扫描（线上约 1~3s），之后毫秒级；
+    启动预热提前算好，用户首次进订阅流不等待。
+    """
+    cache = Path(str(db_path) + ".imagery.json")
+    sig = _imagery_cache_sig(db_path)
+    with _imagery_cache_lock:
+        try:
+            raw = json.loads(cache.read_text(encoding="utf-8"))
+            if raw.get("sig") != sig:
+                raw = {"sig": sig, "data": {}}
+        except (OSError, ValueError):
+            raw = {"sig": sig, "data": {}}
+        data = raw.setdefault("data", {})
+        if tag in data:
+            return data[tag]
+        esc = tag.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        rows = conn.execute(
+            "SELECT id, poem_id, dynasty, author, title, line_no, content, content_simple, "
+            "normalized_simple, fame FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT ?",
+            (f"%{esc}%", IMAGERY_POOL_SCAN_CAP),
+        ).fetchall()
+        ranked = sorted(rows, key=VerseIndex._fame_key)[:IMAGERY_POOL_KEEP]
+        out = [
+            {
+                "verse_id": r["id"], "poem_id": r["poem_id"], "dynasty": r["dynasty"],
+                "author": r["author"], "title": clean_title(r["title"]),
+                "line_no": r["line_no"], "content": r["content"],
+                "content_simple": r["content_simple"],
+                "normalized_simple": r["normalized_simple"],
+                "fame": r["fame"] or 0.0,
+            }
+            for r in ranked
+        ]
+        data[tag] = out
+        try:
+            cache.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        return out
+
+
+def _imagery_candidates(
+    index: VerseIndex, db_path: str, tags: list[str], max_items: int
+) -> list[dict]:
+    """意象订阅候选池：经典锚点排最前，泛匹配名篇补足；跨标签交错合并。
+
+    池子规模远超一屏，配合 offset 即可「换一批」翻看订阅意象的其他名篇。
+    """
+    from scripts.poetry_search import like_escape
+
+    by_tag: list[list[dict]] = []
+    for tag in tags:
+        picked: list[dict] = []
+        seen: set[str] = set()
+
+        def _push(row, pool: list[dict], seen: set[str], tag: str) -> None:
+            if row["poem_id"] in seen:
+                return
+            seen.add(row["poem_id"])
+            pool.append({
+                "verse_id": row["id"], "poem_id": row["poem_id"], "dynasty": row["dynasty"],
+                "author": row["author"], "title": clean_title(row["title"]),
+                "line_no": row["line_no"], "content": row["content"],
+                "content_simple": row["content_simple"],
+                "normalized_simple": row["normalized_simple"],
+                "fame": row["fame"] or 0.0,
+                "score": 950, "match": "imagery", "reason": tag,
+            })
+
+        for anchor in IMAGERY_ANCHORS.get(tag, []):
+            esc = like_escape(anchor)
+            rows = index._rows("normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 6)
+            for row in sorted(rows, key=lambda r: -len(r["normalized_simple"] or ""))[:1]:
+                _push(row, picked, seen, tag)
+        for r in _imagery_cache_rows(index.conn, db_path, tag):
+            if r["poem_id"] in seen:
+                continue
+            seen.add(r["poem_id"])
+            item = dict(r)
+            item.update({"score": 950, "match": "imagery", "reason": tag})
+            picked.append(item)
+        by_tag.append(picked)
+
+    merged: list[dict] = []
+    rounds = max((len(x) for x in by_tag), default=0)
+    for idx in range(rounds):
+        for lst in by_tag:
+            if idx < len(lst):
+                merged.append(lst[idx])
+    return merged[:max_items]
+
+
+def warm_imagery_pools(db_path: str) -> None:
+    """启动预热：把常用意象标签的候选池提前算好（缓存命中时毫秒级）。"""
+    try:
+        index = VerseIndex(db_path)
+    except Exception:
+        return
+    try:
+        for tag in sorted(set(IMAGERY_LEXICON.values()) | set(IMAGERY_ANCHORS)):
+            try:
+                _imagery_cache_rows(index.conn, db_path, tag)
+            except Exception:
+                continue
     finally:
         index.close()
 

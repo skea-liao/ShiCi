@@ -123,6 +123,12 @@ async def lifespan(_: FastAPI):
             c.close()
 
     threading.Thread(target=_warm_collections, daemon=True).start()
+
+    # 后台预热意象候选池：订阅「酒 / 月」等意象的换一批需要大池子，
+    # 每个标签首次构建一次 LIKE 扫描（约 1~3s），提前算好落盘缓存。
+    from server.discover import warm_imagery_pools
+
+    threading.Thread(target=warm_imagery_pools, args=(str(db_path()),), daemon=True).start()
     yield
 
 

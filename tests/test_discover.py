@@ -251,3 +251,37 @@ def test_discover_multi_poet_interleaved(client):
     authors = {it["author"] for it in items}
     assert authors == {"李白", "测试作者1"}, f"两位订阅诗人都应出现，实际 {authors}"
     assert items[0]["author"] != items[1]["author"], "前两条应来自不同诗人"
+
+
+def test_discover_imagery_subscription_refreshable(client, db_file):
+    """v0.89.3：订阅意象（酒）走泛匹配名篇大池，换一批能翻到其他含该意象的诗。"""
+    import json as _json
+    import re as _re
+    import sqlite3 as _sqlite3
+
+    conn = _sqlite3.connect(db_file)
+    for i in range(1, 6):
+        pid = f"p_jiu_{i}"
+        line = f"酒入愁肠{i}，化作相思泪。"
+        norm = _re.sub(r"[，。！？、；：\s]", "", line)
+        conn.execute(
+            "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+            "VALUES (?, '宋', 'ci', '测试酒仙', ?, ?, '测试酒仙', ?, 0.4)",
+            (pid, f"酒诗{i}", _json.dumps([line], ensure_ascii=False), f"酒诗{i}"),
+        )
+        conn.execute(
+            "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, content, normalized, "
+            "char_len, content_simple, normalized_simple, fame) "
+            "VALUES (?, ?, '宋', 'ci', '测试酒仙', ?, 0, ?, ?, ?, ?, ?, 0.4)",
+            (f"v_jiu_{i}", pid, f"酒诗{i}", line, norm, len(norm), line, norm),
+        )
+    conn.commit()
+    conn.close()
+
+    _, headers = login(client, "酒客")
+    client.post("/api/v1/subscriptions", json={"kind": "imagery", "value": "酒"}, headers=headers)
+    first = client.get("/api/v1/discover?limit=2&offset=0", headers=headers).json()["items"]
+    second = client.get("/api/v1/discover?limit=2&offset=2", headers=headers).json()["items"]
+    assert first and second
+    assert not ({it["verse_id"] for it in first} & {it["verse_id"] for it in second}), "换一批不应重复上一批"
+    assert all("酒" in (it.get("normalized_simple") or "") for it in first + second), "订阅酒的流里应是含酒诗句"
