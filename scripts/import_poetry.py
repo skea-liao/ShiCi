@@ -79,6 +79,9 @@ CREATE INDEX IF NOT EXISTS idx_verse_author ON verse(author);
 CREATE INDEX IF NOT EXISTS idx_verse_title ON verse(title);
 CREATE INDEX IF NOT EXISTS idx_verse_dynasty_kind ON verse(dynasty, kind);
 CREATE INDEX IF NOT EXISTS idx_poem_author ON poem(author);
+CREATE INDEX IF NOT EXISTS idx_poem_author_simple ON poem(author_simple);
+CREATE INDEX IF NOT EXISTS idx_poem_title_simple ON poem(title_simple);
+CREATE INDEX IF NOT EXISTS idx_poem_dynasty ON poem(dynasty);
 """
 
 PUNCT = re.compile(r"[\s\u3000]")

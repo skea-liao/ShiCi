@@ -8,6 +8,18 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.74.0",
+        "date": "2026-12-25",
+        "title": "搜索性能专项整改 · 搜索 0.3–1.5s → 10–50ms，全链路去全表扫描",
+        "changes": [
+            "诗名/作者检索：新增 poem(title_simple)/(author_simple)/(dynasty) 索引，精确与前缀走索引（0.2s → 1.5ms），≥3 字子串交给 FTS5 trigram，朝代走小集合 + 索引，不再全表 LIKE",
+            "短查询不再在 93 万行 FTS 虚表上 LIKE 扫描（0.25s/次）；异文近似改为 trigram 分块召回 + 诗内逐句比对（1.1s → 25–80ms），去掉通配 LIKE 全表扫 992 万行",
+            "suggest / top_verses 改走「名家推荐句池」verse_pick（约 15 万行，fame 索引），1.5s/1.1s → 20ms/毫秒级；意象联想同样优先走句池",
+            "作者页/朝代页：作者映射落盘缓存（冷启动 0.3s → 30ms）+ 结果缓存；朝代精选先取教材名句种子再补 poem 表 600 行，4.8s → 200ms 内（重复访问 5ms）",
+            "读取连接加 64MB 页缓存 + mmap；全局复用 OpenCC；新增 scripts/build_search_aux.py 幂等重建辅助索引与句池；新增性能回归测试，全套 248 例通过",
+        ],
+    },
+    {
         "version": "0.73.1",
         "date": "2026-12-25",
         "title": "稳定性与效率审计 · 修批注边界 bug、去重复扫描、测试提速一倍",

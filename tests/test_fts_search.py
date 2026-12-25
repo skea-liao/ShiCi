@@ -140,22 +140,82 @@ def test_cross_line_carrier_is_relevant_not_first_line(db_file):
 
 
 def test_fts_uses_match_for_speed():
-    """v0.36.0 性能修复：FTS 检索走 MATCH 索引而非 LIKE 全表扫描。
+    """性能回归（v0.36.0 + v0.74.0）：搜索全程不得有全表 LIKE / 通配扫描。
 
-    992 万行的库上 `column LIKE '%q%'` 是 1.1s 全表扫，`MATCH` 是毫秒级。
-    这里做源码级断言，防止未来误改回 LIKE 导致搜索再次变慢。
+    - FTS 检索用 MATCH 走 trigram 索引，短查询不再回退 FTS 虚表 LIKE；
+    - 诗名/作者精确与前缀走 poem 索引，子串交给 FTS；
+    - 异文近似走 trigram 分块召回，不再用 `%pattern%` 全表扫 992 万行；
+    - suggest/top_verses 优先走推荐句池 verse_pick。
     """
-    from scripts.poetry_search import VerseIndex
     import inspect
+    from scripts.poetry_search import VerseIndex
 
-    src = inspect.getsource(VerseIndex._fts_rows)
-    assert "MATCH ?" in src, "FTS 检索必须用 MATCH 走 trigram 索引"
-    assert "len(q) < 3" in src, "短查询需识别 trigram 无法匹配的边界"
-    assert "dynasty" in src, "单字朝代需保留 LIKE 回退（trigram 不索引 <3 字）"
+    fts_src = inspect.getsource(VerseIndex._fts_rows)
+    assert "MATCH ?" in fts_src, "FTS 检索必须用 MATCH 走 trigram 索引"
+    assert "len(q) < 3" in fts_src, "短查询需识别 trigram 无法匹配的边界"
+    assert "LIKE ?" not in fts_src, "不得在 FTS 虚表上做 LIKE 全表扫描"
 
-    # 搜索主流程：模糊变体限流（有 FTS 只跑 1 轮），避免冷启动 57s
+    poem_src = inspect.getsource(VerseIndex._poem_index_rows)
+    assert "title_simple = ?" in poem_src and "LIKE ? ESCAPE" in poem_src
+    assert "%{" not in poem_src, "诗名/作者不得用前导通配 LIKE 全表扫描"
+
+    variant_src = inspect.getsource(VerseIndex._add_variant_fts)
+    assert "MATCH ?" in variant_src and "ORDER BY rank" in variant_src
     search_src = inspect.getsource(VerseIndex.search)
-    assert "rounds = 1 if self._fts_table else 3" in search_src
+    assert "_add_variant_fts" in search_src, "有 FTS 时异文走 trigram 召回"
+    assert "_poem_index_rows" in search_src and "_dynasty_poem_rows" in search_src
+
+    suggest_src = inspect.getsource(VerseIndex.suggest)
+    top_src = inspect.getsource(VerseIndex.top_verses)
+    assert "self._pick_table" in suggest_src and "self._pick_table" in top_src
+
+
+def test_variant_search_via_trigram(db_file):
+    """v0.74.0：异文/错一字查询走 FTS trigram 分块召回，不再通配 LIKE 全表扫描。"""
+    from scripts.poetry_search import VerseIndex
+
+    _build_fts(db_file)
+    index = VerseIndex(db_file)
+    try:
+        # 与「床前明月光疑是地上霜」仅差一字，且不是前缀/精确命中
+        hits = index.search("床前明月光疑是地上雪", limit=3)
+        assert hits, "差一字应经 trigram 近似召回"
+        assert hits[0]["match"] == "variant"
+        assert hits[0]["poem_id"] == "p_test_jingyesi"
+    finally:
+        index.close()
+
+
+def test_suggest_and_top_use_pick_pool(db_file):
+    """v0.74.0：有 verse_pick 推荐句池时，suggest/top_verses 走小表而非扫 verse。"""
+    import sqlite3
+    from scripts.poetry_search import VerseIndex
+
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """CREATE TABLE verse_pick (
+            id TEXT PRIMARY KEY, poem_id TEXT NOT NULL, dynasty TEXT NOT NULL,
+            author TEXT NOT NULL, title TEXT NOT NULL, line_no INTEGER NOT NULL,
+            content TEXT NOT NULL, content_simple TEXT NOT NULL DEFAULT '',
+            normalized_simple TEXT NOT NULL DEFAULT '', fame REAL NOT NULL DEFAULT 0
+        )"""
+    )
+    conn.execute(
+        "INSERT INTO verse_pick VALUES (?,?,?,?,?,?,?,?,?,?)",
+        ("v_pick", "p_pick", "宋", "苏轼", "水调歌头", 0, "明月几时有，", "明月几时有，", "明月几时有", 0.5),
+    )
+    conn.commit()
+    conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        items, matched = index.suggest(["明月"], limit=2)
+        assert items and items[0]["verse_id"] == "v_pick"
+        assert matched == ["明月"]
+        top = index.top_verses(2)
+        assert top and top[0]["verse_id"] == "v_pick"
+    finally:
+        index.close()
 
 
 def test_health_db_counts_cached():

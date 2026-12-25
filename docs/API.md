@@ -971,6 +971,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.74.0`：搜索性能专项整改（接口与字段不变）——poem 新增 `title_simple`/`author_simple`/`dynasty` 索引，诗名作者精确/前缀走索引、子串交 FTS trigram；短查询不再在 FTS 虚表上 LIKE 全表扫；异文近似改 trigram 分块召回（去掉通配 LIKE 扫 992 万行）；`/trees/suggestions` 与 `top_verses` 改走推荐句池 `verse_pick`；`/authors`、`/dynasties` 排序结果与作者映射缓存；新增 `scripts/build_search_aux.py`（幂等重建句池/索引/作者映射缓存）。<br>
 - `0.73.1`：批注稳定性与效率（接口与字段不变）——`_resolve_anchor` 去标点兜底映射回原文真实区间、不再退化为整段；`DELETE /profiles/{author}/notes/{note_id}` 校验批注所属长文与 URL 一致；`profile_note` 增 `anchor_key` 列与索引（详情按索引直查）；`GET /readings` 的 total/participants 改为截断前统计；`load_profile` 的 `reading_counts` 改为一次批量统计，不再对每张引诗卡各调一次。<br>
 - `0.73.0`：苏轼长文共建批注（新增 4 个接口 + `profile_note` 表，策展正文只读不变）——`GET /profiles/{author}/notes` 锚点汇总、`GET /profiles/{author}/notes/{anchor_key}` 某句想法列表、`POST /profiles/{author}/notes` 追加想法（需登录，走 detect 挂诗）、`DELETE /profiles/{author}/notes/{note_id}` 作者自删；`/profiles/{author}` 增 `note_anchors` 字段；共读池按诗汇入批注中识别到的想法。<br>
 - `0.72.6`：苏轼长文关键年份补虚岁刻度（接口与字段不变）——22/44/50/59 岁标在人生转折处，与原有「时年四十」「年六十六」同口径，新增测试钉住年份与岁数对应。<br>

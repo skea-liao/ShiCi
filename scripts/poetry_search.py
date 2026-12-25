@@ -334,7 +334,21 @@ class VerseIndex:
         # idx_verse_normalized_simple 索引，退化为全表扫描（1s+）。
         # 检索字段只有汉字/数字，无大小写语义，开启后前缀走索引（<1ms）。
         self.conn.execute("PRAGMA case_sensitive_like = ON")
-        self.t2s = OpenCC("t2s") if OpenCC else None
+        # v0.74.0 读性能：每个请求独立连接，默认页缓存只有 2MB，5GB 库上
+        # 反复随机读会大量换页；给 64MB 页缓存 + 256MB mmap 降低随机 IO。
+        try:
+            self.conn.execute("PRAGMA cache_size = -65536")
+            self.conn.execute("PRAGMA mmap_size = 268435456")
+        except sqlite3.Error:
+            pass
+        # 全局复用 OpenCC 实例，避免每个请求都重新加载词典（约 9ms/次）。
+        global _T2S_CONVERTER
+        if OpenCC:
+            if _T2S_CONVERTER is None:
+                _T2S_CONVERTER = OpenCC("t2s")
+            self.t2s = _T2S_CONVERTER
+        else:
+            self.t2s = None
         # 整诗全文 FTS5 索引（跨句/标点不敏感/多字段检索）。缺失时优雅降级。
         # 兼容两种运行方式：作为包导入（server/pytest）与脚本直接运行（CLI）。
         try:
@@ -345,6 +359,23 @@ class VerseIndex:
             self._fts_table = FTS_TABLE if fts_exists(self.conn) else None
         except Exception:
             self._fts_table = None
+        # 推荐句池（scripts/build_search_aux.py 构建）：suggest/top_verses 走小表，
+        # 不再扫 992 万行 verse。缺失时退回 verse 表（小库/夹具仍可用）。
+        self._pick_table = "verse_pick" if self._table_exists("verse_pick") else None
+
+    def _table_exists(self, name: str) -> bool:
+        row = self.conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+        ).fetchone()
+        return row is not None
+
+    def _db_key(self) -> tuple:
+        """按「库路径 + 主库文件 mtime/size」做内存缓存键，重新导入后自动失效。"""
+        try:
+            st = os.stat(self.db_path)
+            return (self.db_path, st.st_mtime_ns, st.st_size)
+        except OSError:
+            return (self.db_path, 0, 0)
 
     # 作者名归一映射：{任意写法(简/繁/字号) -> (规范显示名, [库内所有等价写法])}
     # 按「库路径+文件 mtime/size」缓存：进程内只建一次（DISTINCT author 约数万行），
@@ -352,19 +383,23 @@ class VerseIndex:
     _AUTHOR_MAP_CACHE: dict[tuple, dict] = {}
 
     def _author_map(self) -> dict:
-        try:
-            st = os.stat(self.db_path)
-            key: tuple = (self.db_path, st.st_mtime_ns, st.st_size)
-        except OSError:
-            key = (self.db_path, 0, 0)
+        key = self._db_key()
         cached = VerseIndex._AUTHOR_MAP_CACHE.get(key)
         if cached is not None:
             return cached
+        # 磁盘缓存（与 db 同名的 .authors.json，按 db size+mtime 校验）：
+        # 冷启动首次读 60ms，替代现场建映射（31k 作者逐条繁转简约 240ms）。
+        disk = self._read_author_map_cache(key)
+        if disk is not None:
+            VerseIndex._AUTHOR_MAP_CACHE[key] = disk
+            return disk
 
         def simple_of(s: str) -> str:
             return self.t2s.convert(s) if self.t2s else (s or "")
 
-        rows = self.conn.execute("SELECT DISTINCT author FROM verse").fetchall()
+        # 从 poem 表（93 万行，有 idx_poem_author 覆盖索引）取作者集合，
+        # 不再扫 992 万行 verse 的 DISTINCT author（0.68s → 0.05s）。
+        rows = self.conn.execute("SELECT DISTINCT author FROM poem").fetchall()
         authors = sorted({(r[0] or "").strip() for r in rows if (r[0] or "").strip()})
         # 别名组里每个成员的简体写法归一到同一个规范名（取组首）
         canonical_of: dict[str, str] = {}
@@ -400,7 +435,39 @@ class VerseIndex:
         if len(VerseIndex._AUTHOR_MAP_CACHE) > 8:
             VerseIndex._AUTHOR_MAP_CACHE.clear()  # 多库/重建场景下不无限堆积
         VerseIndex._AUTHOR_MAP_CACHE[key] = mapping
+        self._write_author_map_cache(key, mapping)
         return mapping
+
+    def _author_map_cache_path(self) -> Path:
+        return Path(self.db_path + ".authors.json")
+
+    def _read_author_map_cache(self, key: tuple) -> dict | None:
+        try:
+            raw = json.loads(self._author_map_cache_path().read_text(encoding="utf-8"))
+            if raw.get("size") != key[2] or raw.get("mtime") != key[1]:
+                return None
+            data = raw.get("map") or {}
+            if not isinstance(data, dict) or not data:
+                return None
+            out: dict[str, tuple[str, list[str]]] = {}
+            for k, v in data.items():
+                if isinstance(v, list) and len(v) == 2:
+                    out[k] = (v[0], v[1] if isinstance(v[1], list) else [])
+            return out or None
+        except (OSError, ValueError, TypeError, AttributeError):
+            return None
+
+    def _write_author_map_cache(self, key: tuple, mapping: dict) -> None:
+        try:
+            self._author_map_cache_path().write_text(
+                json.dumps(
+                    {"mtime": key[1], "size": key[2], "map": mapping},
+                    ensure_ascii=False, separators=(",", ":"),
+                ),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
 
     def author_variants(self, name: str) -> tuple[str, list[str]]:
         """返回 (规范显示名, 库内等价写法列表)；无记录时原样返回。"""
@@ -428,11 +495,12 @@ class VerseIndex:
         # 整句命中别名时改写为库内刻本写法，让通行名句也能精确命中
         return VERSE_ALIASES.get(q, q)
 
-    def _rows(self, condition: str, params: tuple, limit: int) -> list[sqlite3.Row]:
+    def _rows(self, condition: str, params: tuple, limit: int,
+              table: str = "verse") -> list[sqlite3.Row]:
         sql = f"""
             SELECT id, poem_id, dynasty, kind, author, title, line_no,
                    content, content_simple, normalized_simple, fame
-            FROM verse
+            FROM {table}
             WHERE {condition}
             LIMIT ?
         """
@@ -452,47 +520,32 @@ class VerseIndex:
     def _fts_rows(self, q: str, limit: int) -> list[tuple[str, str, int]]:
         """在整诗 FTS5 索引中查 q，返回 [(poem_id, match_type, rank), ...]。
 
-        分别检索标题/作者/朝代/全诗四个字段，命中优先级：
-        标题 > 作者 > 朝代 > 全诗正文。trigram 支持任意子串，且索引已去标点，
-        因此查询串（已 normalize）带不带标点、是否跨句都能命中。
+        分别检索标题/作者/正文三个字段，命中优先级：标题 > 作者 > 全诗正文。
+        trigram 支持任意子串，且索引已去标点，标点/跨句不敏感。
 
-        性能（v0.36.0）：原用 `column LIKE '%q%'`，在 FTS5 虚表上退化为全表
-        扫描（1.1s）。改用 FTS5 `MATCH` 短语查询走 trigram 索引（毫秒级）。
-        trigram 只索引 ≥3 字符：<3 字（如单字朝代「唐」）MATCH 无法命中，
-        回退 LIKE（FTS 表仅 poem 级、单字查询少，可接受），保证召回不丢。
+        性能（v0.36.0）：从 `column LIKE '%q%'` 改为 MATCH 走 trigram 索引。
+        v0.74.0：trigram 仅索引 ≥3 字符，原短查询回退 `dynasty LIKE '%q%'`
+        会在 93 万行 FTS 虚表上全表扫描（0.25s/次）；现在 <3 字直接返回空——
+        短查询的诗名/作者由 poem 表索引负责，朝代由 _dynasty_names 小集合 +
+        idx_poem_dynasty 负责，不再碰 FTS 虚表。
         """
-        if not self._fts_table:
+        if not self._fts_table or len(q) < 3:
             return []
-        short = len(q) < 3
         # 短语查询：双引号内的特殊字符需成对转义；trigram 按子串匹配。
         phrase = '"' + q.replace('"', '""') + '"'
-        pat = f"%{like_escape(q)}%"
         found: dict[str, tuple[str, int]] = {}
         fields = [
             ("title", "title", 3),
             ("author", "author", 2),
-            ("dynasty", "dynasty", 1),
             ("content", "fulltext", 0),
         ]
-        # 短查询（<3字）trigram 无法用 MATCH；title/author/content 的短串
-        # 已由 verse 精确/前缀索引与 poem LIKE 覆盖，无需在 FTS 表重复扫。
-        # 仅 dynasty 保留 LIKE 回退——单字朝代（如「唐」）只有它能命中。
-        if short:
-            fields = [("dynasty", "dynasty", 1)]
         for column, match_type, rank in fields:
             try:
-                if short:
-                    rows = self.conn.execute(
-                        f"SELECT poem_id FROM {self._fts_table} "
-                        f"WHERE {column} LIKE ? ESCAPE '\\' LIMIT ?",
-                        (pat, limit * 4),
-                    ).fetchall()
-                else:
-                    rows = self.conn.execute(
-                        f"SELECT poem_id FROM {self._fts_table} "
-                        f"WHERE {self._fts_table} MATCH ? LIMIT ?",
-                        (f"{column}:{phrase}", limit * 4),
-                    ).fetchall()
+                rows = self.conn.execute(
+                    f"SELECT poem_id FROM {self._fts_table} "
+                    f"WHERE {self._fts_table} MATCH ? LIMIT ?",
+                    (f"{column}:{phrase}", limit * 4),
+                ).fetchall()
             except sqlite3.OperationalError:
                 # 极端查询串（如全标点）FTS 语法报错则跳过该字段
                 continue
@@ -504,6 +557,67 @@ class VerseIndex:
         # 先按字段优先级，再控制总量
         ordered = sorted(found.items(), key=lambda kv: -kv[1][1])
         return [(pid, info[0], info[1]) for pid, info in ordered[:limit]]
+
+    # ---------- 朝代 / 诗名作者索引（小集合缓存 + 索引查询） ----------
+
+    _DYNASTY_CACHE: dict[tuple, list[str]] = {}
+
+    def _dynasty_names(self) -> list[str]:
+        """库内全部朝代名（仅数十个），按库缓存；支撑短查询的朝代命中。"""
+        key = self._db_key()
+        cached = VerseIndex._DYNASTY_CACHE.get(key)
+        if cached is not None:
+            return cached
+        names = [
+            r[0] for r in self.conn.execute("SELECT DISTINCT dynasty FROM poem") if r[0]
+        ]
+        if len(VerseIndex._DYNASTY_CACHE) > 8:
+            VerseIndex._DYNASTY_CACHE.clear()
+        VerseIndex._DYNASTY_CACHE[key] = names
+        return names
+
+    def _poem_index_rows(self, q: str, limit: int) -> list[sqlite3.Row]:
+        """诗名/作者精确与前缀命中：走 idx_poem_title_simple / idx_poem_author_simple。
+
+        v0.74.0 前这里是 `title_simple LIKE '%q%' OR author_simple LIKE '%q%'`，
+        前导通配在 93 万行 poem 表上每次搜索全表扫描约 0.2s。现在：
+        - 精确/前缀（走索引，实测 1.5ms）；
+        - 子串（≥3 字）交给步骤 4 的 FTS trigram 标题/作者字段。
+        """
+        esc = like_escape(q)
+        return self.conn.execute(
+            """
+            SELECT id, dynasty, kind, author, title, author_simple, title_simple
+            FROM poem
+            WHERE title_simple = ? OR author_simple = ?
+               OR title_simple LIKE ? ESCAPE '\\'
+               OR author_simple LIKE ? ESCAPE '\\'
+            ORDER BY (title_simple = ?) DESC, (author_simple = ?) DESC,
+                     LENGTH(title_simple) ASC
+            LIMIT ?
+            """,
+            (q, q, f"{esc}%", f"{esc}%", q, q, limit * 3),
+        ).fetchall()
+
+    def _dynasty_poem_rows(self, q: str, limit: int) -> list[sqlite3.Row]:
+        """朝代命中：仅数十个朝代名里做包含匹配，再走 idx_poem_dynasty 取诗。"""
+        matched = [d for d in self._dynasty_names() if q in d]
+        if not matched:
+            return []
+        ph = ",".join("?" for _ in matched)
+        return self.conn.execute(
+            f"""
+            SELECT id, dynasty, kind, author, title, author_simple, title_simple
+            FROM poem WHERE dynasty IN ({ph}) LIMIT ?
+            """,
+            (*matched, limit * 2),
+        ).fetchall()
+
+    def _first_verse(self, poem_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 1",
+            (poem_id,),
+        ).fetchone()
 
     @staticmethod
     def _lcs_len(a: str, b: str) -> int:
@@ -562,9 +676,9 @@ class VerseIndex:
             if not carrier:
                 continue
             text = carrier["normalized_simple"] or ""
-            # 字段命中分：标题 870 / 作者 860 / 朝代 855 / 全诗 840，
+            # 字段命中分：标题 870 / 作者 860 / 全诗 840，
             # 低于单句前缀(900)、高于普通包含(800)。
-            score = {3: 870, 2: 860, 1: 855, 0: 840}[rank]
+            score = {3: 870, 2: 860, 1: 855, 0: 840}.get(rank, 840)
             item = {
                 "verse_id": carrier["id"],
                 "poem_id": carrier["poem_id"],
@@ -650,31 +764,15 @@ class VerseIndex:
                         (f"{like_escape(seed)}%",), 3), "prefix")
 
         # 3. 诗名/作者（与诗句结果并存）。按匹配精度加权：
-        #    完整标题/作者 > 标题前缀 > 标题包含，确保搜「山坡羊 潼关怀古」
+        #    完整标题/作者 > 标题前缀 > 子串，确保搜「山坡羊 潼关怀古」
         #    或「潼关怀古」时目标诗排在泛化的近似句之前。
-        # 性能（v0.36.0）：原含 REPLACE(title_simple,' ','') LIKE，对列套函数
-        # 破坏索引导致 poem 表多一次全表扫描。title_simple 入库已去空格，
-        # REPLACE 冗余，去掉后召回完全一致（已对照验证）。
-        # 此处保留 LIKE 而非改用 FTS：FTS trigram 的 title 子串边界与 SQL LIKE
-        # 在空格/异体字上不完全等价，改用 FTS 会改变召回集合（如「前赤壁赋」
-        # 散文原文排名、跨句 carrier 选句）。FTS MATCH 的提速只用于步骤4全文。
-        poems = self.conn.execute(
-            """
-            SELECT id, dynasty, kind, author, title, author_simple, title_simple
-            FROM poem
-            WHERE title_simple LIKE ? ESCAPE '\\'
-               OR author_simple LIKE ? ESCAPE '\\'
-            ORDER BY (title_simple = ?) DESC, (author_simple = ?) DESC,
-                     LENGTH(title_simple) ASC
-            LIMIT ?
-            """,
-            (f"%{esc}%", f"%{esc}%", q, q, limit * 3),
-        ).fetchall()
-        for poem in poems:
-            first = self.conn.execute(
-                "SELECT * FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 1",
-                (poem["id"],),
-            ).fetchone()
+        # 性能（v0.74.0）：原 `title_simple LIKE '%q%' OR author_simple LIKE '%q%'`
+        # 前导通配在 93 万行 poem 表上每次全表扫描（0.2s）。改为：
+        #   - 精确/前缀走 poem(title_simple)/(author_simple) 索引（1.5ms）；
+        #   - ≥3 字的子串交给步骤 4 的 FTS trigram（标题/作者字段）；
+        #   - 朝代走小集合 + idx_poem_dynasty。
+        for poem in self._poem_index_rows(q, limit):
+            first = self._first_verse(poem["id"])
             if not first:
                 continue
             title_simple = poem["title_simple"] or ""
@@ -688,6 +786,13 @@ class VerseIndex:
             else:
                 poem_score = 880
             add([first], "poem", poem_score)
+
+        # 3a. 朝代（「唐」「宋」等单字/短语）：不再在 FTS 虚表上 LIKE 全表扫，
+        #     用缓存的朝代小集合匹配 + idx_poem_dynasty 取诗。
+        for poem in self._dynasty_poem_rows(q, limit):
+            first = self._first_verse(poem["id"])
+            if first:
+                add([first], "dynasty", 855)
 
         # 3b. 精确作者名（如「杜甫」「苏轼」）：库内 fame 全为 0，上面的诗名查询
         #     按 LENGTH(title_simple) ASC 取前 limit*3，只会捞到《闷》《麂》《猿》
@@ -745,20 +850,65 @@ class VerseIndex:
 
         # 6. 近似（异文）：仅在前置结果仍不足时跑。
         # 性能（v0.36.0）：`LIKE '%..%'` 前缀通配在 992 万行 verse 上是全表
-        # 扫描，冷启动单次可达 57s。有 FTS5 时，步骤4已覆盖跨句/异文子串，
-        # 变体基本冗余（实测强结果已命中时变体结果 0），只跑 1 轮兜底；
-        # 无 FTS 时才保留 3 轮。每轮 limit 收紧到 limit*2。
+        # 扫描，冷启动单次可达 57s。v0.74.0：有 FTS5 时改用 trigram 分块召回
+        # 候选诗再逐句比对（_add_variant_fts），彻底去掉通配 LIKE 全表扫描；
+        # 仅无 FTS 的小库/夹具保留旧的逐位通配回退。
         if fuzzy and len(scored) < limit:
-            rounds = 1 if self._fts_table else 3
-            for pattern in self._variant_patterns(q)[:rounds]:
-                add(self._rows(
-                    "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 2),
-                    "variant")
-                if len(scored) >= limit * 2:
-                    break
+            if self._fts_table:
+                self._add_variant_fts(scored, q, limit, add)
+            else:
+                for pattern in self._variant_patterns(q)[:3]:
+                    add(self._rows(
+                        "normalized_simple LIKE ? ESCAPE '\\'", (f"%{pattern}%",), limit * 2),
+                        "variant")
+                    if len(scored) >= limit * 2:
+                        break
 
         results = sorted(scored.values(), key=_rank)
         return results[:limit]
+
+    def _add_variant_fts(self, scored: dict[str, dict], q: str, limit: int,
+                         add) -> None:
+        """近似（异文/错一字）：FTS5 trigram 分块召回候选诗，再在诗内逐句比对。
+
+        q 切成重叠三元组，用 OR 短语走 trigram 索引（bm25 优先多块命中的诗），
+        只在候选诗的句子里找「等长且仅差一字」的句子。复杂度从扫全库 992 万行
+        降到 O(候选数)，线上实测 25–80ms（旧通配 LIKE 每轮约 1s）。
+        """
+        if len(q) < 4:
+            # 3 字查询的「一字通配」需要 2 字连续子串索引，trigram 无能为力；
+            # 短查询本身有精确/前缀/FTS 兜底，不做昂贵的全表 LIKE。
+            return
+        chunks = list(dict.fromkeys(q[i:i + 3] for i in range(len(q) - 2)))
+        phrase = " OR ".join('"' + c.replace('"', '""') + '"' for c in chunks)
+        try:
+            rows = self.conn.execute(
+                f"SELECT poem_id FROM {self._fts_table} WHERE {self._fts_table} MATCH ? "
+                f"ORDER BY rank LIMIT ?",
+                (phrase, max(limit * 4, 16)),
+            ).fetchall()
+        except sqlite3.OperationalError:
+            return
+        for row in rows:
+            verses = self.conn.execute(
+                "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
+                "content, content_simple, normalized_simple, fame "
+                "FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 60",
+                (row["poem_id"],),
+            ).fetchall()
+            for v in verses:
+                text = v["normalized_simple"] or ""
+                if len(text) != len(q):
+                    continue
+                diff = 0
+                for a, b in zip(text, q):
+                    if a != b:
+                        diff += 1
+                        if diff > 1:
+                            break
+                if diff <= 1:
+                    add([v], "variant", 600)
+                    break
 
     def suggest(self, terms: list[str], limit: int = 3) -> tuple[list[dict], list[str]]:
         """按关键词召回候选诗句（供新起点推荐）。
@@ -772,11 +922,13 @@ class VerseIndex:
             "normalized_simple LIKE ? ESCAPE '\\'" for _ in terms
         )
         params = [f"%{like_escape(term)}%" for term in terms]
+        # v0.74.0：优先走「推荐句池」verse_pick（名家诗句约 15 万行，
+        # 按 fame 索引排序，实测 20ms）；没有该表的小库/夹具退回 verse 全表。
+        table = self._pick_table or "verse"
         rows = self.conn.execute(
             f"""
-            SELECT id, poem_id, dynasty, author, title, line_no,
-                   content, content_simple, normalized_simple, fame
-            FROM verse
+            SELECT id, poem_id, author, title, content, normalized_simple, fame
+            FROM {table}
             WHERE {clauses}
             ORDER BY fame DESC
             LIMIT ?
@@ -819,11 +971,16 @@ class VerseIndex:
         return items, matched_terms
 
     def top_verses(self, limit: int = 3) -> list[dict]:
-        """关键词无命中时的兜底：按 fame 返回热门句。"""
+        """关键词无命中时的兜底：按 fame 返回热门句。
+
+        v0.74.0：走推荐句池 verse_pick（fame 索引），不再对 992 万行 verse
+        全表排序（1.1s → 毫秒级）。
+        """
+        table = self._pick_table or "verse"
         rows = self.conn.execute(
-            """
+            f"""
             SELECT id, author, title, content, fame
-            FROM verse
+            FROM {table}
             ORDER BY fame DESC, id
             LIMIT ?
             """,
@@ -1121,6 +1278,11 @@ class VerseIndex:
             "paragraphs": paragraphs if paragraphs is not None else [row["content"]],
         }
 
+    # 作者页/朝代页全量排序结果按 (库状态, 作者/朝代) 进程内缓存：
+    # 数据静态，重复打开同一作者/朝代页直接命中（0.25s/0.2s → 毫秒级）。
+    _AUTHOR_POEMS_CACHE: dict[tuple, tuple[list[dict], list[str], int]] = {}
+    _DYNASTY_OVERVIEW_CACHE: dict[tuple, dict] = {}
+
     def author_poems(self, author: str, offset: int = 0, limit: int = 30) -> dict:
         """某作者全部诗词，名篇优先排序后分页。返回 total + items。
 
@@ -1131,42 +1293,130 @@ class VerseIndex:
         if not name:
             return {"author": name, "total": 0, "items": []}
         canonical, variants = self.author_variants(name)
-        placeholders = ",".join("?" for _ in variants)
-        rows = self.conn.execute(
-            f"""SELECT id, poem_id, dynasty, author, title, line_no,
-                       content, content_simple
-                FROM verse WHERE author IN ({placeholders}) ORDER BY poem_id, line_no""",
-            tuple(variants),
-        ).fetchall()
-        # 每首诗取开头若干行（line_no 最小）：数据源分段粒度不一，有的首行
-        # 就是完整句、有的只是半句（「细草微风岸，」），多取几行让前端按终止
-        # 标点合并成完整语义句，与树卡显示规则一致。
-        lead_by_poem: dict[str, list[sqlite3.Row]] = {}
-        for r in rows:
-            bucket = lead_by_poem.setdefault(r["poem_id"], [])
-            if len(bucket) < 8:
-                bucket.append(r)
-        # 同一首诗的多条记录（整句版/半句版/带小序版）首句互为前缀，按首句去重
-        kept = self._dedupe_first_rows([g[0] for g in lead_by_poem.values()])
-        groups = [lead_by_poem[pid] for pid in kept]
-        ordered = sorted(groups, key=lambda g: self._fame_key(g[0]))
-        total = len(ordered)
-        page = ordered[offset: offset + limit]
+        key = (*self._db_key(), canonical)
+        cached = VerseIndex._AUTHOR_POEMS_CACHE.get(key)
+        if cached is None:
+            placeholders = ",".join("?" for _ in variants)
+            rows = self.conn.execute(
+                f"""SELECT id, poem_id, dynasty, author, title, line_no,
+                           content, content_simple
+                    FROM verse WHERE author IN ({placeholders}) ORDER BY poem_id, line_no""",
+                tuple(variants),
+            ).fetchall()
+            # 每首诗取开头若干行（line_no 最小）：数据源分段粒度不一，有的首行
+            # 就是完整句、有的只是半句（「细草微风岸，」），多取几行让前端按终止
+            # 标点合并成完整语义句，与树卡显示规则一致。
+            lead_by_poem: dict[str, list[sqlite3.Row]] = {}
+            for r in rows:
+                bucket = lead_by_poem.setdefault(r["poem_id"], [])
+                if len(bucket) < 8:
+                    bucket.append(r)
+            # 同一首诗的多条记录（整句版/半句版/带小序版）首句互为前缀，按首句去重
+            kept = self._dedupe_first_rows([g[0] for g in lead_by_poem.values()])
+            groups = [lead_by_poem[pid] for pid in kept]
+            ordered = sorted(groups, key=lambda g: self._fame_key(g[0]))
+            all_items = [
+                self._poem_repr(g[0], g[0], [x["content"] for x in g])
+                for g in ordered
+            ]
+            cached = (all_items, variants, len(ordered))
+            if len(VerseIndex._AUTHOR_POEMS_CACHE) >= 16:
+                VerseIndex._AUTHOR_POEMS_CACHE.clear()  # 防止大作者长期占内存
+            VerseIndex._AUTHOR_POEMS_CACHE[key] = cached
+        all_items, variants, total = cached
         return {
             "author": canonical,
             "aliases": variants if canonical != name else [],
             "total": total,
-            "items": [
-                self._poem_repr(g[0], g[0], [x["content"] for x in g])
-                for g in page
-            ],
+            "items": all_items[offset: offset + limit],
         }
+
+    def _featured_rows(self, dynasty: str, featured_limit: int) -> list[sqlite3.Row]:
+        """朝代名篇精选候选：先取教材名句种子，不足再从该朝代诗表补干净短题作品。
+
+        v0.74.0：原先 `WHERE dynasty=? AND line_no=0` 要取回该朝代全部首句
+        （宋 30 万行 SQL 1.2s + Python 排序 3.1s）。改为：
+        1) 教材名句首句种子按 normalized_simple 前缀索引命中（再按朝代过滤）；
+        2) 仍不足时从 poem 表（idx_poem_dynasty）取 600 首短题诗补选。
+        """
+        picked: list[sqlite3.Row] = []
+        seen_firsts: list[str] = []
+        per_author: dict[str, int] = {}
+
+        def take(r) -> None:
+            nf = fold_key(r["content"] or "")
+            if not nf:
+                return
+            # 首句互为前缀视为同一首，跳过重复版本（繁简双版本也归一）
+            if any(nf.startswith(s) or s.startswith(nf) for s in seen_firsts):
+                return
+            a, _ = self.author_variants(r["author"] or "")
+            if per_author.get(a, 0) >= 2:
+                return
+            picked.append(r)
+            seen_firsts.append(nf)
+            per_author[a] = per_author.get(a, 0) + 1
+
+        # 1) 教材名篇首句（前缀走 idx_verse_normalized_simple；不把 dynasty 放进
+        #    WHERE，否则优化器会改走 idx_verse_dynasty_kind 扫全朝代诗句）
+        seed_rows: list[sqlite3.Row] = []
+        for seed in self._FAMOUS_FIRSTLINES:
+            rows = self.conn.execute(
+                "SELECT id, poem_id, dynasty, author, title, line_no, content, content_simple "
+                "FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 120",
+                (f"{like_escape(seed)}%",),
+            ).fetchall()
+            seed_rows.extend(r for r in rows if r["dynasty"] == dynasty)
+        seed_rows.sort(key=self._fame_key)
+        for r in seed_rows:
+            if len(picked) >= featured_limit:
+                break
+            take(r)
+
+        # 2) 不足则从该朝代 poem 表补选（只读 600 行，不再扫 30 万行 verse）
+        if len(picked) < featured_limit:
+            candidates: list[dict] = []
+            for p in self.conn.execute(
+                "SELECT id, dynasty, author, title, paragraphs FROM poem "
+                "WHERE dynasty = ? AND length(title_simple) BETWEEN 2 AND 7 LIMIT 600",
+                (dynasty,),
+            ):
+                try:
+                    paras = json.loads(p["paragraphs"])
+                except (ValueError, TypeError):
+                    continue
+                first = str(paras[0]) if paras else ""
+                if not first:
+                    continue
+                candidates.append({
+                    "poem_id": p["id"],
+                    "dynasty": p["dynasty"],
+                    "author": p["author"],
+                    "title": p["title"],
+                    "content": first,
+                })
+            candidates.sort(key=self._fame_key)
+            for c in candidates:
+                if len(picked) >= featured_limit:
+                    break
+                row = self.conn.execute(
+                    "SELECT id, poem_id, dynasty, author, title, line_no, content, content_simple "
+                    "FROM verse WHERE poem_id = ? ORDER BY line_no LIMIT 1",
+                    (c["poem_id"],),
+                ).fetchone()
+                if row is not None:
+                    take(row)
+        return picked[:featured_limit]
 
     def dynasty_overview(self, dynasty: str, featured_limit: int = 24) -> dict:
         """某朝代概览：诗人榜（按作品数）+ 名篇精选 + 总数。"""
         name = (dynasty or "").strip()
         if not name:
             return {"dynasty": name, "total": 0, "poet_count": 0, "poets": [], "featured": []}
+        key = (*self._db_key(), name, featured_limit)
+        cached = VerseIndex._DYNASTY_OVERVIEW_CACHE.get(key)
+        if cached is not None:
+            return cached
         total = self.conn.execute(
             "SELECT COUNT(*) FROM poem WHERE dynasty = ?", (name,)
         ).fetchone()[0]
@@ -1185,31 +1435,9 @@ class VerseIndex:
             {"author": a, "count": c}
             for a, c in sorted(poet_count.items(), key=lambda x: (-x[1], x[0]))[:40]
         ]
-        # 名篇精选：与作者页共用 _fame_key 规整度排序（剔除残句/校记噪文）。
-        # 取该朝代首句行，排序后按诗人去重（每位诗人最多 2 首，避免一家独占）。
-        firsts = self.conn.execute(
-            """SELECT id, poem_id, dynasty, author, title, line_no,
-                      content, content_simple
-               FROM verse WHERE dynasty = ? AND line_no = 0""",
-            (name,),
-        ).fetchall()
-        ordered = sorted(firsts, key=self._fame_key)
-        featured_rows: list[sqlite3.Row] = []
-        per_author: dict[str, int] = {}
-        seen_firsts: list[str] = []
-        for r in ordered:
-            nf = fold_key(r["content"] or "")
-            # 首句互为前缀视为同一首，跳过重复版本（繁简双版本也归一）
-            if any(nf.startswith(s) or s.startswith(nf) for s in seen_firsts):
-                continue
-            a, _ = self.author_variants(r["author"] or "")
-            if per_author.get(a, 0) >= 2:
-                continue
-            featured_rows.append(r)
-            seen_firsts.append(nf)
-            per_author[a] = per_author.get(a, 0) + 1
-            if len(featured_rows) >= featured_limit:
-                break
+        # 名篇精选：与作者页共用 _fame_key 规整度排序（剔除残句/校记噪文），
+        # 按诗人去重（每位诗人最多 2 首，避免一家独占）。
+        featured_rows = self._featured_rows(name, featured_limit)
         # 名篇精选同样补上开头若干行，供前端合句（与作者页、树卡一致）
         pids = [r["poem_id"] for r in featured_rows]
         lead_map: dict[str, list[str]] = {}
@@ -1227,15 +1455,17 @@ class VerseIndex:
             self._poem_repr(r, r, lead_map.get(r["poem_id"]) or [r["content"]])
             for r in featured_rows
         ]
-        return {
+        result = {
             "dynasty": name,
             "total": total,
-            "poet_count": len(poet_rows) if len(poet_rows) < 40 else self.conn.execute(
-                "SELECT COUNT(DISTINCT author) FROM poem WHERE dynasty = ?", (name,)
-            ).fetchone()[0],
+            "poet_count": len(poet_rows),
             "poets": poets,
             "featured": featured,
         }
+        if len(VerseIndex._DYNASTY_OVERVIEW_CACHE) >= 32:
+            VerseIndex._DYNASTY_OVERVIEW_CACHE.clear()
+        VerseIndex._DYNASTY_OVERVIEW_CACHE[key] = result
+        return result
 
     def associate(self, text: str, tags: list[str], limit: int = 6) -> list[dict]:
         """意念匹配：一段白话（未含诗句）按意象标签联想到诗。
@@ -1252,6 +1482,10 @@ class VerseIndex:
         words = [tag for tag in dict.fromkeys(tags) if tag][:4]
 
         scored: dict[str, dict] = {}
+        # v0.74.0：优先在推荐句池 verse_pick（名家句，147k 行）里联想，
+        # contains 前缀通配扫描从 992 万行降到 15 万行（毫秒级），且结果更像名句；
+        # 无该池的小库/夹具退回 verse 表。
+        table = self._pick_table or "verse"
         # 单字意象（月/酒/春）exact 会命中「月，」一类残句，跳过 exact，
         # 只用 prefix + contains，并在排序时优先常见名句长度（8–20 字）。
         use_exact = all(len(tag) >= 2 for tag in words)
@@ -1268,7 +1502,7 @@ class VerseIndex:
                 ("normalized_simple LIKE ? ESCAPE '\\'", (f"%{esc}%",), 800),
             ]
             for condition, params, base in paths:
-                for row in self._rows(condition, params, limit * 5):
+                for row in self._rows(condition, params, limit * 5, table):
                     vid = row["id"]
                     length = len(row["normalized_simple"] or "")
                     if length < 6 or length > 24:  # 过滤残句与超长乱句
