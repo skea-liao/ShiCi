@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 import pytest
@@ -75,6 +76,27 @@ VERSES = [
 ]
 
 
+# v0.87.0「一首诗 = 一棵树」后，测试里需要多首互不相同的诗来各自建树。
+# 生成 40 首低热度测试诗，保留《静夜思》作为默认首树，不影响检索/识别断言。
+EXTRA_POEMS = []
+EXTRA_VERSES = []
+for _i in range(1, 41):
+    _pid = f"p_extra_{_i}"
+    _author = f"测试作者{_i}"
+    _title = f"测试诗{_i}"
+    _lines = [f"测试诗句{_i}之一，明月照窗前。", f"测试诗句{_i}之二，清风拂案头。"]
+    EXTRA_POEMS.append((
+        _pid, "唐", "shi", _author, _title,
+        json.dumps(_lines, ensure_ascii=False), _author, _title, 0.01,
+    ))
+    for _n, _line in enumerate(_lines):
+        _norm = re.sub(r"[，。！？、；：\s]", "", _line)
+        EXTRA_VERSES.append((
+            f"v_extra_{_i}_{_n + 1}", _pid, "唐", "shi", _author, _title,
+            _n, _line, _norm, len(_norm), _line, _norm, 0.01,
+        ))
+
+
 @pytest.fixture()
 def db_file(tmp_path, monkeypatch):
     path = tmp_path / "poetry.db"
@@ -100,15 +122,26 @@ def db_file(tmp_path, monkeypatch):
     )
     conn.executemany(
         """
+        INSERT INTO poem (id, dynasty, kind, author, title, paragraphs,
+                          author_simple, title_simple, fame)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        EXTRA_POEMS,
+    )
+    conn.executemany(
+        """
         INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no,
                            content, normalized, char_len, content_simple,
                            normalized_simple, fame)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        VERSES,
+        VERSES + EXTRA_VERSES,
     )
     conn.commit()
     conn.close()
+    from tests.helpers import reset_verse_pool
+
+    reset_verse_pool()
     monkeypatch.setenv("SHICI_DB", str(path))
     monkeypatch.setenv("DEV_AUTH", "1")
     return path

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.86.0';
-import { normalizeText } from './variants.js?v=0.86.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.86.0';
+import { T2S } from './t2s.js?v=0.87.0';
+import { normalizeText } from './variants.js?v=0.87.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.87.0';
 
 const API = '/api/v1';
 
@@ -1308,7 +1308,12 @@ function drawTree(tree, viewMode) {
   const nodes = Array.isArray(tree.nodes) ? tree.nodes : [];
   const canReply = Boolean(tree.permissions && tree.permissions.can_reply);
 
-  const quote = (rootVerse && rootVerse.content)
+  // 一诗一树：默认高亮最近一次接力所锚的诗句，而非建树时那一句
+  const recentAnchor = nodes.length
+    ? ((nodes[nodes.length - 1].anchor || {}).content || '')
+    : '';
+  const quote = recentAnchor
+    || (rootVerse && rootVerse.content)
     || root.content
     || paragraphs[0]
     || root.title
@@ -1509,10 +1514,29 @@ function leafCard(node, tree) {
   </article>`;
 }
 
+// 点某条接力时，把全诗卡的高亮句切到这条接力所选的那一句
+function highlightRootPoemLine(line) {
+  if (!line) return;
+  const rootPoem = viewEl.querySelector('.root-poem');
+  if (!rootPoem) return;
+  rootPoem.querySelectorAll('.s').forEach((el) => {
+    el.classList.toggle('hi', sameLine(el.textContent, line));
+  });
+  const title = viewEl.querySelector('.root-card .poem-title');
+  if (title) title.dataset.focus = line;
+}
+
 function bindTreeActions(tree, viewMode) {
   viewEl.onclick = async (event) => {
     const btn = event.target.closest('[data-act]');
-    if (!btn) return;
+    if (!btn) {
+      const card = event.target.closest('.cmt[data-node]');
+      if (card) {
+        const node = (tree.nodes || []).find((item) => item.id === card.dataset.node);
+        if (node && node.anchor && node.anchor.content) highlightRootPoemLine(node.anchor.content);
+      }
+      return;
+    }
 
     const act = btn.dataset.act;
     const nodeId = btn.dataset.id;
@@ -2306,7 +2330,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.86.0`),
+      fetch(`./chronicle_sushi.html?v=0.87.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2353,7 +2377,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.86.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.87.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3975,7 +3999,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     </div>
     <div class="suggest-box" data-suggest hidden></div>
     <div class="anchor-note" data-anchor-note></div>
-    <button class="btn" data-submit>${editNode ? '保存修改' : mode === 'branch' ? '写下并挂回原树' : (mode === 'reply' ? '接到树上' : '写下')}</button>`);
+    <button class="btn" data-submit>${editNode ? '保存修改' : '接到树上'}</button>`);
 
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
@@ -3996,7 +4020,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       ? completeVerse(anchor.content, anchor.paragraphs || []) || anchor.content
       : '';
     const quote = shown ? `「${esc(shown)}」` : esc(anchor.title || '');
-    const label = mode === 'branch' ? '新树根' : (st.explicit ? '已挂' : '承接');
+    const label = st.explicit ? '所选句' : '承接';
     anchorNoteEl.innerHTML = `${label} <b>${quote}</b>${st.explicit && mode !== 'branch' ? '<button data-reset>取消</button>' : ''}`;
   }
 
@@ -4012,7 +4036,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     $('[data-clear-parent]', el).onclick = () => {
       st.parentId = null;
       st.anchor = rootAnchor;
-      if (mode !== 'branch') st.explicit = null; // 分枝模式保留选中句作新树根
+      st.explicit = null; // 一诗一树，改挂诗根时同样清掉选中句
       replyToEl.remove();
       renderAnchor();
     };
@@ -4294,7 +4318,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
           toast('挑一句诗作为新树的根');
           st.busy = false;
           button.disabled = false;
-          button.textContent = '写下并挂回原树';
+          button.textContent = '接到树上';
           return;
         }
         const res = await api(`/trees/${encodeURIComponent(tree.id)}/branches`, {
@@ -4309,7 +4333,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
           },
         });
         close();
-        toast('已写下 · 新树已挂到原树');
+        toast('已接到树上');
         navigate(`/tree/${encodeURIComponent(res.tree.id)}?view=owner`);
         return;
       } else {
@@ -4362,31 +4386,31 @@ function openStartTreeSheet(item) {
 
   const st = { busy: false };
 
-  const { el, close } = openSheet(`<div class="sheet-head"><b>以此句起树</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+  const { el, close } = openSheet(`<div class="sheet-head"><b>以此句入树</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="picked-poem">「${disp(fullLine(item))}」
       <div class="by">${disp([item.dynasty, item.author].filter(Boolean).join(' · ') || '佚名')}《${disp(item.title)}》</div>
     </div>
-    <button class="btn" data-create>以此起树</button>`);
+    <button class="btn" data-create>进入这首诗</button>`);
 
   $('[data-create]', el).onclick = async () => {
     if (st.busy) return;
     const button = $('[data-create]', el);
     st.busy = true;
     button.disabled = true;
-    button.textContent = '种树中…';
+    button.textContent = '打开中…';
     try {
       const tree = await api('/trees', {
         method: 'POST',
         body: { root_verse_id: item.verse_id, visibility: 'public' },
       });
       close();
-      toast('树已种下');
+      toast('已打开这首诗的树');
       navigate(`/tree/${encodeURIComponent(tree.id)}?view=owner`);
     } catch (error) {
       toast(error.message);
       st.busy = false;
       button.disabled = false;
-      button.textContent = '以此起树';
+      button.textContent = '进入这首诗';
     }
   };
 }

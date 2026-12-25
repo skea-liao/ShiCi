@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -50,6 +51,7 @@ from server.db import (
     init_schema,
     insert_account,
     list_subscriptions,
+    poem_identity,
     remove_subscription,
 )
 from server import collections as collections_mod
@@ -941,16 +943,43 @@ def create_tree(
         raise ApiError(
             "VALIDATION_ERROR", 400, "root_verse_id 不存在", {"root_verse_id": root_verse_id}
         )
+    key = poem_identity(conn, root_verse_id)
+    # v0.87.0：一首诗 = 一棵树。公开树按诗的归一身份复用，选了另一句也不会再起新树。
+    if body.visibility == "public":
+        existing = conn.execute(
+            "SELECT * FROM tree WHERE poem_key = ? AND visibility = 'public' "
+            "ORDER BY created_at, id LIMIT 1",
+            (key,),
+        ).fetchone()
+        if existing is not None:
+            data = serialize_tree(conn, existing, user["id"])
+            data["nodes"] = []
+            return JSONResponse(status_code=200, content=data)
+
     tree_id = new_id("tre_")
     timestamp = now_iso()
-    conn.execute(
-        """
-        INSERT INTO tree (id, owner_id, root_verse_id, visibility, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (tree_id, user["id"], root_verse_id, body.visibility, timestamp, timestamp),
-    )
-    conn.commit()
+    try:
+        conn.execute(
+            """
+            INSERT INTO tree (id, owner_id, root_verse_id, poem_key, visibility, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (tree_id, user["id"], root_verse_id, key, body.visibility, timestamp, timestamp),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        # 并发下另一请求先种下同一首诗，回查复用，绝不建第二棵公开树
+        conn.rollback()
+        existing = conn.execute(
+            "SELECT * FROM tree WHERE poem_key = ? AND visibility = 'public' "
+            "ORDER BY created_at, id LIMIT 1",
+            (key,),
+        ).fetchone()
+        if existing is None:
+            raise
+        data = serialize_tree(conn, existing, user["id"])
+        data["nodes"] = []
+        return JSONResponse(status_code=200, content=data)
     tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
     data = serialize_tree(conn, tree, user["id"])
     data["nodes"] = []
@@ -1166,11 +1195,10 @@ def create_branch(
     user=Depends(require_user),
     conn=Depends(get_db),
 ):
-    """v0.50.0：选一句写评论时，既以该句新起一棵公开树，又作为分支挂回原树。
+    """v0.87.0：选句写评论不再另起新树，改为在当前树内以所选句为锚点接力/回复。
 
-    一次事务落地：新树（root=选中句，source_tree_id=原树）+ 新树首节点（用户评论）
-    + 原树挂接节点（linked_tree_id=新树，挂在被点节点下）。两棵树都能独立显示，
-    且通过 source / linked_tree 双向可点到达。
+    一首诗只对应一棵树；root_verse_id 决定本条接力的锚点与标红，
+    不再决定树的归属。保留路由与 tree+node 返回结构以兼容前端。
     """
     tree = tree_or_404(conn, tree_id)
     if tree["visibility"] == "private" and user["id"] != tree["owner_id"]:
@@ -1194,8 +1222,7 @@ def create_branch(
             raise ApiError("VALIDATION_ERROR", 400, "parent_id 已删除")
 
     root_verse_id = body.root_verse_id.strip()
-    root_verse = conn.execute("SELECT * FROM verse WHERE id = ?", (root_verse_id,)).fetchone()
-    if root_verse is None:
+    if conn.execute("SELECT 1 FROM verse WHERE id = ?", (root_verse_id,)).fetchone() is None:
         raise ApiError("VALIDATION_ERROR", 400, "root_verse_id 不存在", {"root_verse_id": root_verse_id})
 
     anchor_verse_id = body.anchor_verse_id or root_verse_id
@@ -1205,67 +1232,40 @@ def create_branch(
     idem_key = body.client_token or idempotency_key
     if idem_key:
         existing = conn.execute(
-            "SELECT * FROM node WHERE tree_id = ? AND client_token = ? AND linked_tree_id IS NOT NULL",
+            "SELECT * FROM node WHERE tree_id = ? AND client_token = ?",
             (tree_id, idem_key),
         ).fetchone()
         if existing is not None:
-            new_tree = conn.execute("SELECT * FROM tree WHERE id = ?", (existing["linked_tree_id"],)).fetchone()
             return JSONResponse(
                 status_code=200,
                 content={
-                    "tree": serialize_tree(conn, new_tree, user["id"]),
+                    "tree": serialize_tree(conn, tree, user["id"]),
                     "node": node_payload(conn, tree, user["id"], existing["id"]),
                 },
             )
 
+    node_id = new_id("nod_")
     timestamp = now_iso()
-    new_tree_id = new_id("tre_")
-    conn.execute(
-        """
-        INSERT INTO tree (id, owner_id, root_verse_id, visibility, source_tree_id, created_at, updated_at)
-        VALUES (?, ?, ?, 'public', ?, ?, ?)
-        """,
-        (new_tree_id, user["id"], root_verse_id, tree_id, timestamp, timestamp),
-    )
     verse_links = sanitize_verse_links(conn, body.verse_links, content)
     conn.execute(
         """
         INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
                           type, content, verse_links, status, client_token, created_at)
-        VALUES (?, ?, NULL, ?, ?, ?, ?, ?, 'visible', NULL, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
         """,
         (
-            new_id("nod_"), new_tree_id, user["id"], anchor_verse_id,
-            body.type, content, json.dumps(verse_links, ensure_ascii=False), timestamp,
+            node_id, tree_id, body.parent_id, user["id"], anchor_verse_id,
+            body.type, content, json.dumps(verse_links, ensure_ascii=False), idem_key, timestamp,
         ),
     )
-    link_id = new_id("nod_")
-    link_anchor = parent["anchor_verse_id"] if parent else tree["root_verse_id"]
-    # 挂接节点即这条评论本身：直接显示评论正文（含诗句标红），末尾再附进新树的入口，
-    # 而非显示成「另起一树 · 诗名 / 根诗句」的引用卡片。
-    conn.execute(
-        """
-        INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
-                          type, content, verse_links, linked_tree_id, status, client_token, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
-        """,
-        (
-            link_id, tree_id, body.parent_id, user["id"], link_anchor,
-            body.type, content, json.dumps(verse_links, ensure_ascii=False),
-            new_tree_id, idem_key, timestamp,
-        ),
-    )
-    notify_content = content or f"以「{root_verse['content']}」另起一树"
-    notify_for_node(conn, tree, parent, link_id, user, notify_content, timestamp)
-    conn.execute("UPDATE tree SET updated_at = ? WHERE id IN (?, ?)", (timestamp, tree_id, new_tree_id))
+    notify_for_node(conn, tree, parent, node_id, user, content, timestamp)
+    conn.execute("UPDATE tree SET updated_at = ? WHERE id = ?", (timestamp, tree_id))
     conn.commit()
-
-    new_tree = conn.execute("SELECT * FROM tree WHERE id = ?", (new_tree_id,)).fetchone()
     return JSONResponse(
         status_code=201,
         content={
-            "tree": serialize_tree(conn, new_tree, user["id"]),
-            "node": node_payload(conn, tree, user["id"], link_id),
+            "tree": serialize_tree(conn, tree, user["id"]),
+            "node": node_payload(conn, tree, user["id"], node_id),
         },
     )
 

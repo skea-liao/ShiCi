@@ -15,13 +15,18 @@ REAL_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
 
 def test_readings_aggregate_across_trees_and_users(client):
-    """不同用户各起一棵树评同一首诗，共读按 poem_id 聚到一起，匿名可读。"""
+    """v0.87.0：不同用户选同一首诗的不同诗句，共用一棵树，共读按 poem_id 聚到一起。"""
     u1, h1 = login(client, "阿岚")
     u2, h2 = login(client, "老廖")
     t1 = create_tree(client, h1, verse="v_test_1")
-    t2 = create_tree(client, h2, verse="v_test_2")  # 同属《静夜思》，另一句为根
-    post_node(client, h1, t1["id"], type="note", content="读出了故乡的月")
-    post_node(client, h2, t2["id"], type="note", content="举头那一瞬最动人")
+    t2_resp = client.post(
+        "/api/v1/trees", json={"root_verse_id": "v_test_2", "visibility": "public"}, headers=h2
+    )  # 同属《静夜思》，复用同一棵树
+    assert t2_resp.status_code == 200, t2_resp.text
+    t2 = t2_resp.json()
+    assert t2["id"] == t1["id"]
+    post_node(client, h1, t1["id"], type="note", content="读出了故乡的月", anchor_verse_id="v_test_1")
+    post_node(client, h2, t1["id"], type="note", content="举头那一瞬最动人", anchor_verse_id="v_test_2")
 
     res = client.get("/api/v1/readings", params={"poem_id": "p_test_jingyesi"})
     assert res.status_code == 200
@@ -35,7 +40,7 @@ def test_readings_aggregate_across_trees_and_users(client):
     assert {it["author"]["nickname"] for it in data["items"]} == {"阿岚", "老廖"}
     # 每条都带锚点诗句与所属树，可点开全诗 / 进整棵树
     for it in data["items"]:
-        assert it["tree_id"] in (t1["id"], t2["id"])
+        assert it["tree_id"] == t1["id"]
         assert it["node_id"].startswith("nod_")
         assert it["anchor"]["verse_id"] in ("v_test_1", "v_test_2")
         assert it["anchor"]["content"]
@@ -59,8 +64,8 @@ def test_readings_respect_visibility(client):
         client, h2, pub["id"], type="note", content="删掉的解读"
     ).json()["node"]
     client.delete(f"/api/v1/nodes/{n_deleted['id']}", headers=h2)
-    # 另一棵树里正文提到本诗（verse_links）也算共读
-    other = create_tree(client, h2, verse="v_test_1")
+    # 另一首诗的树里正文提到本诗（verse_links）也算共读
+    other = create_tree(client, h2, verse="v_extra_1_1")
     post_node(
         client, h2, other["id"], type="note", content="顺带提到静夜思",
         verse_links=[{
@@ -118,7 +123,12 @@ def test_readings_limit_keeps_true_totals(client):
     _, h1 = login(client, "阿岚")
     _, h2 = login(client, "老廖")
     t1 = create_tree(client, h1, verse="v_test_1")
-    t2 = create_tree(client, h2, verse="v_test_2")
+    t2_resp = client.post(
+        "/api/v1/trees", json={"root_verse_id": "v_test_2", "visibility": "public"}, headers=h2
+    )
+    assert t2_resp.status_code == 200, t2_resp.text
+    t2 = t2_resp.json()
+    assert t2["id"] == t1["id"]
     post_node(client, h1, t1["id"], type="note", content="第一条解读")
     post_node(client, h2, t2["id"], type="note", content="第二条解读")
 

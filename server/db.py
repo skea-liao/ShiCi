@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS tree (
     id              TEXT PRIMARY KEY,
     owner_id        TEXT NOT NULL,
     root_verse_id   TEXT NOT NULL,
+    poem_key        TEXT NOT NULL DEFAULT '',
     visibility      TEXT NOT NULL DEFAULT 'public',
     source_tree_id  TEXT,
     created_at      TEXT NOT NULL,
@@ -230,7 +231,89 @@ def init_schema(conn: sqlite3.Connection) -> None:
           )
         """
     )
+    # v0.87.0：「一首诗 = 一棵树」，按诗的归一身份归并历史同诗多树。幂等。
+    _migrate_tree_poem_identity(conn)
     conn.commit()
+
+
+def poem_identity(conn: sqlite3.Connection, verse_id: str) -> str:
+    """诗的归一身份：规范作者 + 诗文开头归一化指纹。
+
+    复用 scripts.poetry_search.fold_key（繁转简 + NFKC + 去标点空白）与作者别名表，
+    口径与作者页、诗单、意象页一致：繁简双版本、整句版/半句版、带小序版
+    都归到同一首诗，不再因选了不同诗句而各长一棵树。
+    找不到对应诗时退回 verse_id，保证建树仍可用。
+    """
+    from scripts.poetry_search import AUTHOR_ALIAS_GROUPS, fold_key
+
+    row = conn.execute(
+        "SELECT v.author, v.content, p.paragraphs FROM verse v "
+        "LEFT JOIN poem p ON p.id = v.poem_id WHERE v.id = ?",
+        (verse_id,),
+    ).fetchone()
+    if row is None:
+        return ""
+    author = fold_key(row["author"] or "")
+    for group in AUTHOR_ALIAS_GROUPS:
+        if any(fold_key(alias) == author for alias in group):
+            author = fold_key(group[0])
+            break
+    raw = ""
+    if row["paragraphs"]:
+        try:
+            parsed = json.loads(row["paragraphs"])
+            raw = "".join(parsed) if isinstance(parsed, list) else str(parsed)
+        except (ValueError, TypeError):
+            raw = ""
+    if not raw:
+        raw = row["content"] or ""
+    opening = fold_key(raw)[:14]
+    return f"{author}|{opening}" if opening else f"{author}|{verse_id}"
+
+
+def _migrate_tree_poem_identity(conn: sqlite3.Connection) -> None:
+    """回填 poem_key 并把同诗的公开树合并为一棵；私密树不参与公开唯一约束。"""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(tree)")}
+    if "poem_key" not in columns:
+        conn.execute("ALTER TABLE tree ADD COLUMN poem_key TEXT NOT NULL DEFAULT ''")
+    # 回填与合并期间先摘掉唯一索引，避免历史同诗树在回填阶段撞约束；末尾重建。
+    conn.execute("DROP INDEX IF EXISTS idx_tree_public_poem_key")
+    for row in conn.execute("SELECT id, root_verse_id, poem_key FROM tree").fetchall():
+        key = poem_identity(conn, row["root_verse_id"])
+        if key != row["poem_key"]:
+            conn.execute("UPDATE tree SET poem_key = ? WHERE id = ?", (key, row["id"]))
+    groups: dict[str, list[str]] = {}
+    for row in conn.execute(
+        "SELECT id, poem_key FROM tree "
+        "WHERE visibility = 'public' AND poem_key != '' ORDER BY created_at, id"
+    ).fetchall():
+        groups.setdefault(row["poem_key"], []).append(row["id"])
+    for ids in groups.values():
+        keep, *dups = ids
+        for old in dups:
+            # 合并后同一棵树内 client_token 不能撞唯一索引
+            conn.execute(
+                "UPDATE node SET client_token = NULL WHERE tree_id = ? AND client_token IS NOT NULL "
+                "AND client_token IN (SELECT client_token FROM node WHERE tree_id = ?)",
+                (old, keep),
+            )
+            conn.execute("UPDATE node SET tree_id = ? WHERE tree_id = ?", (keep, old))
+            conn.execute("UPDATE node SET linked_tree_id = ? WHERE linked_tree_id = ?", (keep, old))
+            conn.execute("UPDATE tree SET source_tree_id = ? WHERE source_tree_id = ?", (keep, old))
+            conn.execute("UPDATE notification SET tree_id = ? WHERE tree_id = ?", (keep, old))
+            for theme_row in conn.execute(
+                "SELECT theme_id, weight FROM theme_tree WHERE tree_id = ?", (old,)
+            ).fetchall():
+                conn.execute(
+                    "INSERT OR IGNORE INTO theme_tree (theme_id, tree_id, weight) VALUES (?, ?, ?)",
+                    (theme_row["theme_id"], keep, theme_row["weight"]),
+                )
+            conn.execute("DELETE FROM theme_tree WHERE tree_id = ?", (old,))
+            conn.execute("DELETE FROM tree WHERE id = ?", (old,))
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_tree_public_poem_key "
+        "ON tree(poem_key) WHERE visibility = 'public' AND poem_key != ''"
+    )
 
 
 def get_db():

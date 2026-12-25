@@ -106,8 +106,7 @@ def test_public_trees_lists_all_public_hides_private(client):
     assert item["owner"]["nickname"] == "种树人"
     assert item["root"]["content"]
     # v0.47.0 返回整诗段落，供前端把半句补成完整语义句（不再「秦时明月汉时关，」）
-    from tests.conftest import PARAGRAPHS
-    assert item["root"]["paragraphs"] == PARAGRAPHS
+    assert item["root"]["paragraphs"] and item["root"]["paragraphs"] == t2["root"]["paragraphs"]
     assert item["public_nodes"] >= 1
 
 

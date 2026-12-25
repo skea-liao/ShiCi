@@ -1,4 +1,4 @@
-"""v0.50.0 分枝测试：选句写评论既起新树、又挂回原树，双向可链接。"""
+"""v0.87.0 分枝语义：选句写评论只在同一棵树内以所选句为锚点接力，不再另起新树。"""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ def _branch(client, headers, tree_id, **payload):
     )
 
 
-def test_branch_creates_new_tree_and_link_on_old_tree(client):
+def test_branch_stays_in_same_tree_and_anchors_selected_verse(client):
     owner, owner_h = login(client, "树主")
     visitor, visitor_h = login(client, "访客")
     tree = create_tree(client, owner_h)
@@ -31,41 +31,35 @@ def test_branch_creates_new_tree_and_link_on_old_tree(client):
     )
     assert resp.status_code == 201, resp.text
     data = resp.json()
-    new_tree = data["tree"]
-    link_node = data["node"]
+    assert data["tree"]["id"] == tree["id"]  # 一首诗一棵树，绝不另起新树
+    node = data["node"]
+    assert node["parent_id"] == old_node["id"]
+    assert node["type"] == "note"
+    assert "异乡看月亮" in node["content"]
+    assert node["anchor"]["verse_id"] == "v_test_2"
+    assert not node.get("linked_tree")
 
-    # 新树以选中句为根，并记住来源树
-    assert new_tree["id"] != tree["id"]
-    assert new_tree["visibility"] == "public"
-    assert new_tree["root"]["verse_id"] == "v_test_2"
-    assert new_tree["source"]["tree_id"] == tree["id"]
-    assert new_tree["source"]["title"] == "静夜思"
-
-    # 原树上多了一个挂接节点：挂在被点节点下、直接显示评论正文、可点进新树
-    assert link_node["parent_id"] == old_node["id"]
-    assert link_node["type"] == "note"
-    assert "异乡看月亮" in link_node["content"]
-    assert link_node["linked_tree"]["tree_id"] == new_tree["id"]
-    assert link_node["linked_tree"]["content"] == "举头望明月，低头思故乡。"
-
-    # 新树独立显示，首节点即用户的评论
-    new_detail = get_tree(client, new_tree["id"], headers=visitor_h, view="owner").json()
-    assert len(new_detail["nodes"]) == 1
-    assert "异乡看月亮" in new_detail["nodes"][0]["content"]
-    assert new_detail["source"]["tree_id"] == tree["id"]
-
-    # 原树公共视图可见这个分支入口
+    # 原树公共视图直接多了这条接力，树总数仍为 1
     old_detail = get_tree(client, tree["id"]).json()
-    links = [n for n in old_detail["nodes"] if n.get("linked_tree")]
-    assert len(links) == 1
-    assert links[0]["linked_tree"]["tree_id"] == new_tree["id"]
+    assert len(old_detail["nodes"]) == 2
+    assert {n["id"] for n in old_detail["nodes"]} == {old_node["id"], node["id"]}
+    assert client.get("/api/v1/public/trees").json()["total"] == 1
+
+    # 从同一首诗的另一句建树，也复用同一棵树
+    again_tree = client.post(
+        "/api/v1/trees",
+        json={"root_verse_id": "v_test_2", "visibility": "public"},
+        headers=visitor_h,
+    )
+    assert again_tree.status_code == 200, again_tree.text
+    assert again_tree.json()["id"] == tree["id"]
 
     # 树主收到提醒
     notifs = client.get("/api/v1/notifications", headers=owner_h).json()
     assert notifs["unread_count"] == 1
-    assert notifs["items"][0]["node_id"] == link_node["id"]
+    assert notifs["items"][0]["node_id"] == node["id"]
 
-    # 幂等：同一 client_token 不重复建树/挂接
+    # 幂等：同一 client_token 不重复接力
     again = _branch(
         client,
         visitor_h,
@@ -77,8 +71,7 @@ def test_branch_creates_new_tree_and_link_on_old_tree(client):
         client_token="c_branch_1",
     )
     assert again.status_code == 200, again.text
-    assert again.json()["tree"]["id"] == new_tree["id"]
-    assert again.json()["node"]["id"] == link_node["id"]
+    assert again.json()["node"]["id"] == node["id"]
     assert len(get_tree(client, tree["id"]).json()["nodes"]) == 2
 
 

@@ -10,7 +10,22 @@ def login(client, nickname: str):
     return payload["user"], {"Authorization": f"Bearer {payload['token']}"}
 
 
-def create_tree(client, headers, visibility: str = "public", verse: str = "v_test_1"):
+# v0.87.0：一首诗只对应一棵公开树。未显式指定诗句时按诗池顺序分配，
+# 让同一测试里多次 create_tree 各得独立树，同时保持首棵仍是《静夜思》。
+_VERSE_POOL = ["v_test_1"] + [f"v_extra_{i}_1" for i in range(1, 41)]
+_VERSE_SEQ = 0
+
+
+def reset_verse_pool():
+    global _VERSE_SEQ
+    _VERSE_SEQ = 0
+
+
+def create_tree(client, headers, visibility: str = "public", verse: str | None = None):
+    global _VERSE_SEQ
+    if verse is None:
+        verse = _VERSE_POOL[_VERSE_SEQ % len(_VERSE_POOL)]
+        _VERSE_SEQ += 1
     response = client.post(
         "/api/v1/trees",
         json={"root_verse_id": verse, "visibility": visibility},

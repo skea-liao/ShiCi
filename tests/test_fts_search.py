@@ -240,7 +240,7 @@ def test_health_counts_disk_cache_survives_restart(db_file, monkeypatch):
     # 先真实算一次，落盘
     main._db_counts.cache_clear()
     counts = main._db_counts(path)
-    assert counts == (1, 2)
+    assert counts == (41, 82)
     cache_file = main._count_cache_path(path)
     assert cache_file.exists(), "计数应落盘"
 
@@ -262,7 +262,7 @@ def test_health_counts_disk_cache_invalidated_on_size_change(db_file, monkeypatc
 
     path = str(db_file)
     main._db_counts.cache_clear()
-    assert main._db_counts(path) == (1, 2)
+    assert main._db_counts(path) == (41, 82)
     cache_file = main._count_cache_path(path)
     raw = __import__("json").loads(cache_file.read_text(encoding="utf-8"))
     assert raw["size"] == __import__("os").path.getsize(path)
@@ -273,4 +273,4 @@ def test_health_counts_disk_cache_invalidated_on_size_change(db_file, monkeypatc
     main._db_counts.cache_clear()
 
     # 失效后必须重新 COUNT（这里 sqlite3.connect 恢复真实实现）
-    assert main._db_counts(path) == (1, 2)
+    assert main._db_counts(path) == (41, 82)

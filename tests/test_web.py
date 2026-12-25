@@ -224,7 +224,7 @@ def test_web_library_entry_hall(client):
     assert 'class="node encounter"' in app
     assert "意念相合" not in app
     assert "assoc-body" not in app
-    assert "以此起树" in app
+    assert "以此句入树" in app
     # 卡片上的提示信息全部移除
     assert "今日为你而选" not in app
     assert "大家在聊" not in app
@@ -809,10 +809,10 @@ def test_web_poem_sheet_pick_sentence_and_branch_v0500(client):
     # 委托只在树页带上下文，避免首页误带残留 activeTree
     assert r"/^#\/tree\//.test(location.hash) && activeTree" in app
     assert "openPoemSheet({ verseId, q, focus: link.dataset.focus || '', tree: inTree ? activeTree : null, parent });" in app
-    # 有树上下文 → mode:'branch' 既起新树又挂回原树；选句作新树根
+    # v0.87.0 一诗一树：mode:'branch' 仍以选中句为锚点，但只在同一棵树内接力
     assert "openWriteSheet({ mode: 'branch', tree, parent: parent || null, anchorVerse: chosen," in app
     assert "/branches`" in app
-    assert "写下并挂回原树" in app
+    assert "已接到树上" in app
     assert "anchorVerse = null" in app
     assert "explicit: pickedAnchor ||" in app
     # 双向可链接：原树节点显示分支入口，新树顶部显示来源
@@ -860,7 +860,7 @@ def test_web_full_line_everywhere_v0560(client):
     # 全站诗句卡统一走 poemCard：整句补全打头 + 虚线 + 署名
     assert "const line = fullLine(item);" in app
     assert 'data-focus="${esc(line)}">${disp(line)}</div>' in app
-    # 主题页树卡、手动关联命中、联想推荐、以此句起树弹层
+    # 主题页树卡、手动关联命中、联想推荐、以此句入树弹层
     assert "const shown = completeVerse(root.content || '', root.paragraphs)" in app
     assert "<b>${disp(fullLine(item))}</b>" in app
     assert "<b>${disp(fullLine(it))}</b>" in app
@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.86.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.87.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1049,7 +1049,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.86.0" in app
+    assert "./novel_xinqiji/index.html?v=0.87.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1108,4 +1108,19 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.86.0" in app
+    assert "./novel_xinqiji/index.html?v=0.87.0" in app
+
+
+def test_web_one_poem_one_tree_v0870(client):
+    """v0.87.0：一诗一树，选句接力不再另起树；树卡高亮随最近/点选的接力切换。"""
+    app = client.get("/app/app.js").text
+    # 选句写评论留在原树，文案不再提新树
+    assert "已接到树上" in app and "新树已挂到原树" not in app
+    assert "以此句入树" in app and "以此起树" not in app
+    assert "const label = st.explicit ? '所选句' : '承接';" in app
+    assert "mode === 'branch' ? '写下并挂回原树'" not in app
+    # 树卡：默认高亮最近一条接力的锚点句，点某条接力时切到该句
+    assert "// 一诗一树：默认高亮最近一次接力所锚的诗句" in app
+    assert "const recentAnchor = nodes.length" in app
+    assert "function highlightRootPoemLine(line)" in app
+    assert "highlightRootPoemLine(node.anchor.content)" in app

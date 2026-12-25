@@ -87,7 +87,7 @@ def test_discover_feed_highlights_filter_and_author_diversity(client):
 
 
 def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
-    """v0.48.1 同一句诗因繁简/异文重复收录被起两棵树，发现页只显示一棵。"""
+    """v0.87.0：同一句诗因繁简/异文重复收录，建树直接复用，发现页只显示一棵。"""
     owner, oh = login(client, "种树人")
     a, ah = login(client, "甲")
     b, bh = login(client, "乙")
@@ -108,25 +108,31 @@ def test_discover_feed_merges_duplicate_poem_trees(client, db_file):
     )
     check.commit()
     check.close()
-    t2 = create_tree(client, ah, verse="v_test_dup")
+    dup = client.post(
+        "/api/v1/trees",
+        json={"root_verse_id": "v_test_dup", "visibility": "public"},
+        headers=ah,
+    )
+    assert dup.status_code == 200, dup.text
+    assert dup.json()["id"] == t1["id"]
 
     post_node(client, ah, t1["id"], type="note", content="好")
     good = "床前明月光，疑是地上霜。举头望明月，低头思故乡。月色照进窗来，忽然就想起远方的家。"
-    post_node(client, bh, t2["id"], type="note", content=good)
+    post_node(client, bh, t1["id"], type="note", content=good)
 
     body = client.get("/api/v1/discover/feed").json()
-    # 合并后只保留一棵，且在「今日一树」展示，不再重复列进「公共树」
+    # 只有一棵树，且在「今日一树」展示，不再重复列进「公共树」
     assert body["trees"] == []
-    assert body["featured"]["tree_id"] == t2["id"]
+    assert body["featured"]["tree_id"] == t1["id"]
 
 
 def test_discover_feed_dedup_shared_preview_across_trees(client):
-    """分枝相连的双树共享同一条评论，公共树预览只出现一次且两棵树都保留。"""
+    """v0.87.0：同一首诗不再拆双树，不同诗各自保留，重复评论预览只出现一次。"""
     owner, oh = login(client, "种树人")
     a, ah = login(client, "甲")
     b, bh = login(client, "乙")
     t1 = create_tree(client, oh, verse="v_test_1")
-    t2 = create_tree(client, ah, verse="v_test_2")
+    t2 = create_tree(client, ah, verse="v_extra_1_1")  # 另一首诗
     other = "月上柳梢头，人约黄昏后。这样的月夜总让人想起旧时相约的光景，久了便成了心口一点温热。"
     shared = "床前明月光，疑是地上霜。举头望明月，低头思故乡。月色照进窗来，忽然就想起远方的家。"
     post_node(client, ah, t1["id"], type="note", content=other)
