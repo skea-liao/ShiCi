@@ -177,6 +177,18 @@ input,textarea{font:inherit;color:inherit}
   border-radius:15px;padding:4px 9px;white-space:nowrap;flex-shrink:0;
 }
 .lib-hint{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.7;text-align:center;margin:14px 4px 2px}
+.lib-more{
+  display:block;width:100%;margin:10px 0 4px;padding:10px 0;box-sizing:border-box;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--accent);
+  font-family:inherit;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));font-weight:600;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.lib-more:active{background:var(--accent-soft)}
+.lib-more:disabled{opacity:.6}
+.lib-more-end{
+  margin:10px 0 4px;text-align:center;color:var(--ink-3);
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+}
 [hidden]{display:none!important}
 
 /* ── 打卡挑战卡片 ── */

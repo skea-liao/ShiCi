@@ -406,9 +406,17 @@ def _imagery_candidates(
             })
 
         for anchor in IMAGERY_ANCHORS.get(tag, []):
-            esc = like_escape(anchor)
-            rows = index._rows("normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 6)
-            for row in sorted(rows, key=lambda r: -len(r["normalized_simple"] or ""))[:1]:
+            # 锚点命中名篇首句种子时取原篇（如「对酒当歌」→ 曹操《短歌行》）；
+            # 未命中再退回归一前缀匹配，按名篇优先/规整度挑最干净的一句。
+            row = index.famous_seed_row(anchor)
+            if row is None:
+                esc = like_escape(anchor)
+                rows = index._rows(
+                    "normalized_simple LIKE ? ESCAPE '\\'", (f"{esc}%",), 30
+                )
+                if rows:
+                    row = sorted(rows, key=index._fame_key)[0]
+            if row is not None:
                 _push(row, picked, seen, tag)
         for r in _imagery_cache_rows(index.conn, db_path, tag):
             if r["poem_id"] in seen:

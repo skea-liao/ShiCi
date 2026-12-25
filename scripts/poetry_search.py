@@ -563,6 +563,41 @@ class VerseIndex:
     _DYNASTY_CACHE: dict[tuple, list[str]] = {}
     _FAMOUS_CONTAINS_CACHE: dict[tuple, list] = {}
     _SEED_POEM_CACHE: dict[tuple, list[tuple[str, int, str]]] = {}
+    _ANCHOR_ROW_CACHE: dict[tuple, sqlite3.Row | None] = {}
+
+    def famous_seed_row(self, anchor: str) -> sqlite3.Row | None:
+        """锚点属于名篇首句种子时（如「对酒当歌」→ 曹操《短歌行》），按作者校验取回原句。
+
+        只靠 `LIKE 'anchor%' LIMIT 6` 会被同句的冷门仿作/集句占满（张克家
+        《新雁过妆楼》），最出名的原篇反而进不了候选；命中种子时优先取种子
+        作者的原句，未命中返回 None 由调用方按规例回退。
+        """
+        key = (self._db_key(), anchor)
+        if key in VerseIndex._ANCHOR_ROW_CACHE:
+            return VerseIndex._ANCHOR_ROW_CACHE[key]
+        found: sqlite3.Row | None = None
+        candidates = sorted(
+            (rank, seed)
+            for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items()
+            if seed.startswith(anchor) or anchor.startswith(seed)
+        )
+        for rank, seed in candidates:
+            rows = self.conn.execute(
+                "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
+                "content, content_simple, normalized_simple, fame FROM verse "
+                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 8",
+                (f"{like_escape(seed)}%",),
+            ).fetchall()
+            for row in rows:
+                if self._famous_rank(row["normalized_simple"] or "", row["author"] or "") == rank:
+                    found = row
+                    break
+            if found is not None:
+                break
+        if len(VerseIndex._ANCHOR_ROW_CACHE) >= 128:
+            VerseIndex._ANCHOR_ROW_CACHE.clear()
+        VerseIndex._ANCHOR_ROW_CACHE[key] = found
+        return found
 
     def _seed_poem_rows(self) -> list[tuple[str, int, str]]:
         """名篇种子 → (种子首句, 知名度顺位, poem_id)，按库指纹缓存。
@@ -605,7 +640,7 @@ class VerseIndex:
         key = (self._db_key(), q)
         cached = VerseIndex._FAMOUS_CONTAINS_CACHE.get(key)
         if cached is not None:
-            return cached
+            return cached[:max_rows]
         esc = like_escape(q)
         seeds = [(seed, rank, pid) for seed, rank, pid in self._seed_poem_rows()
                  if q not in seed]  # 首句含 q 的已由步骤 2b 前缀召回
@@ -636,12 +671,10 @@ class VerseIndex:
                     continue
                 author_used[ak] = author_used.get(ak, 0) + 1
                 out.append((dict(hit), rank))
-                if len(out) >= max_rows:
-                    break
         if len(VerseIndex._FAMOUS_CONTAINS_CACHE) >= 64:
             VerseIndex._FAMOUS_CONTAINS_CACHE.clear()
         VerseIndex._FAMOUS_CONTAINS_CACHE[key] = out
-        return out
+        return out[:max_rows]
 
     def _dynasty_names(self) -> list[str]:
         """库内全部朝代名（仅数十个），按库缓存；支撑短查询的朝代命中。"""
@@ -783,10 +816,15 @@ class VerseIndex:
 
     # ---------- 检索 ----------
 
-    def search(self, query: str, limit: int = 10, fuzzy: bool = True) -> list[dict]:
+    def search(self, query: str, limit: int = 10, fuzzy: bool = True,
+               offset: int = 0) -> list[dict]:
         q = self._prepare(query)
         if not q:
             return []
+        offset = max(0, offset)
+        page_size = limit
+        # 分页：放大召回与排序窗口，最后按 offset 切出本页
+        limit = limit + offset
 
         esc = like_escape(q)
         scored: dict[str, dict] = {}
@@ -970,7 +1008,7 @@ class VerseIndex:
         )
         if has_strong:
             results = _dedupe_results(sorted(scored.values(), key=_rank))
-            return results[:limit]
+            return results[offset:offset + page_size]
 
         # 5. 包含：无 FTS5 索引且无任何结果时才做（全表扫描，约 1s/次）。
         #    有 FTS5 时整诗全文已覆盖任意子串，无需再全表扫描 verse。
@@ -995,7 +1033,7 @@ class VerseIndex:
                         break
 
         results = _dedupe_results(sorted(scored.values(), key=_rank))
-        return results[:limit]
+        return results[offset:offset + page_size]
 
     def _add_variant_fts(self, scored: dict[str, dict], q: str, limit: int,
                          add) -> None:

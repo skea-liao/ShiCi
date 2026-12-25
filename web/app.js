@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.89.7';
-import { normalizeText } from './variants.js?v=0.89.7';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.7';
+import { T2S } from './t2s.js?v=0.89.8';
+import { normalizeText } from './variants.js?v=0.89.8';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.89.8';
 
 const API = '/api/v1';
 
@@ -1801,6 +1801,7 @@ async function renderLibrary(q, myEpoch, scope) {
   let mode = !String(q || '').trim() && scope === 'mine' ? 'mine' : 'feed';
   let cardItems = [];
   let feedOffset = 0;
+  let searchCtx = null;
 
   function setCards(items) {
     cardItems = items || [];
@@ -1917,9 +1918,10 @@ async function renderLibrary(q, myEpoch, scope) {
     }
   }
 
-  async function doSearch(keyword) {
+  async function doSearch(keyword, append = false) {
     const query = String(keyword || '').trim();
     if (!query) {
+      searchCtx = null;
       // 从「我遇到的诗」清空搜索框应回到 mine，不跳到订阅精选。
       if (mode === 'mine') {
         mineLayout();
@@ -1943,36 +1945,72 @@ async function renderLibrary(q, myEpoch, scope) {
     // 长句/带标点的输入更像「一段想法」而非「一句诗」：
     // 关掉昂贵的异文模糊扫描（fuzzy=false）并降低命中上限，避免长句检索卡住。
     const isThought = query.length > 12 || /[，。！？、；]/.test(query);
-    count.textContent = '检索中…';
-    body.innerHTML = loading('检索诗词库…');
+    const pageSize = isThought ? 6 : 20;
+    const isNew = !append || !searchCtx || searchCtx.query !== query;
+    if (isNew) {
+      searchCtx = { query, isThought, seen: new Set(), uniq: [], offset: 0, done: isThought };
+      count.textContent = '检索中…';
+      body.innerHTML = loading('检索诗词库…');
+    }
+    const ctx = searchCtx;
+    if (!isNew && ctx.done) return;
+    const moreBtn = body.querySelector('[data-search-more]');
+    if (moreBtn) moreBtn.disabled = true;
     try {
       const data = await api('/verses/search', {
         method: 'POST',
-        body: { q: query, limit: isThought ? 6 : 20, include: 'poem', fuzzy: !isThought },
+        body: {
+          q: query,
+          limit: pageSize,
+          offset: isNew ? 0 : ctx.offset,
+          include: 'poem',
+          fuzzy: !ctx.isThought,
+        },
       });
-      if (epoch !== myEpoch || !body.isConnected) return;
-      const seen = new Set();
-      const uniq = [];
-      for (const item of data.items || []) {
+      if (epoch !== myEpoch || !body.isConnected || searchCtx !== ctx) return;
+      const raw = data.items || [];
+      const added = [];
+      for (const item of raw) {
         const key = item.poem_id || item.verse_id || item.content;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        uniq.push(item);
+        if (ctx.seen.has(key)) continue;
+        ctx.seen.add(key);
+        added.push(item);
       }
-      count.textContent = `命中 ${uniq.length} 首`;
-      setCards(uniq);
-      body.innerHTML = uniq.length
-        ? uniq.map((item, i) => libraryCard(item, i)).join('')
-        : emptyState({ title: '没找到这首诗', text: '换个关键词再试试。' });
+      ctx.offset += raw.length;
+      ctx.uniq.push(...added);
+      if (isNew && !ctx.uniq.length) {
+        count.textContent = '命中 0 首';
+        setCards([]);
+        body.innerHTML = emptyState({ title: '没找到这首诗', text: '换个关键词再试试。' });
+        return;
+      }
+      // 当前页未填满 / 长句 / 到上限 200 条，视为没有更多
+      ctx.done = ctx.isThought || raw.length < pageSize || ctx.offset >= 200;
+      count.textContent = ctx.done && ctx.offset < 200
+        ? `命中 ${ctx.uniq.length} 首`
+        : `已显示 ${ctx.uniq.length} 首`;
+      setCards(ctx.uniq);
+      body.innerHTML = ctx.uniq.map((item, i) => libraryCard(item, i)).join('')
+        + (ctx.done
+          ? `<div class="lib-more-end">已显示${ctx.offset >= 200 ? '' : '全部'} ${ctx.uniq.length} 首</div>`
+          : `<button type="button" class="lib-more" data-search-more>加载更多</button>`);
     } catch (error) {
-      if (epoch !== myEpoch) return;
-      count.textContent = '检索失败';
-      if (body.isConnected) body.innerHTML = errorView(error.message);
+      if (epoch !== myEpoch || searchCtx !== ctx) return;
+      if (isNew) {
+        count.textContent = '检索失败';
+        if (body.isConnected) body.innerHTML = errorView(error.message);
+      } else {
+        toast(error.message);
+      }
     }
   }
 
   librarySearch = doSearch;
   viewEl.onclick = (event) => {
+    if (event.target.closest('[data-search-more]')) {
+      if (searchCtx) doSearch(searchCtx.query, true);
+      return;
+    }
     if (event.target.closest('[data-open-subs]')) {
       openSubscriptionSheet(() => {
         loadSubs();
@@ -2357,7 +2395,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.89.7`),
+      fetch(`./chronicle_sushi.html?v=0.89.8`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2404,7 +2442,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.89.7`),
+      fetch(`./novel_xinqiji/index.html?v=0.89.8`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');

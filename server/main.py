@@ -531,17 +531,19 @@ def changelog_latest(response: Response):
 class VerseSearchBody(BaseModel):
     q: str = Field(min_length=1, max_length=100)
     limit: int = Field(default=10, ge=1)
+    offset: int = Field(default=0, ge=0)
     fuzzy: bool = True
     include: str | None = None
 
 
-def _search_verses(q, limit, fuzzy, include):
+def _search_verses(q, limit, fuzzy, include, offset=0):
     if not q or not q.strip():
         raise ApiError("VALIDATION_ERROR", 400, "q 不能为空")
     limit = min(limit, 50)
+    offset = max(0, min(offset, 200))
     index = VerseIndex(db_path())
     try:
-        results = index.search(q.strip(), limit=limit, fuzzy=fuzzy)
+        results = index.search(q.strip(), limit=limit, fuzzy=fuzzy, offset=offset)
         items = []
         for result in results:
             item = {
@@ -592,15 +594,16 @@ def _search_verses(q, limit, fuzzy, include):
 def search_verses(
     q: str | None = Query(default=None),
     limit: int = Query(default=10, ge=1),
+    offset: int = Query(default=0, ge=0),
     fuzzy: bool = Query(default=True),
     include: str | None = Query(default=None),
 ):
-    return _search_verses(q, limit, fuzzy, include)
+    return _search_verses(q, limit, fuzzy, include, offset)
 
 
 @app.post("/api/v1/verses/search")
 def search_verses_post(body: VerseSearchBody):
-    return _search_verses(body.q, body.limit, body.fuzzy, body.include)
+    return _search_verses(body.q, body.limit, body.fuzzy, body.include, body.offset)
 
 
 @app.get("/api/v1/verses/{verse_id}")

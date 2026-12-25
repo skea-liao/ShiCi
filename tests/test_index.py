@@ -372,3 +372,25 @@ def test_search_imagery_recovers_famous_verses(db_file):
         assert "水调歌头" in titles, "名篇「明月几时有」应被补召回进候选"
     finally:
         idx.close()
+
+
+def test_search_offset_pagination_no_overlap(client, db_file):
+    """v0.89.8：搜索支持 offset 分页，「加载更多」与上一页不重复。"""
+    first = client.get("/api/v1/verses/search?q=测试诗句&limit=5&offset=0").json()["items"]
+    second = client.post(
+        "/api/v1/verses/search", json={"q": "测试诗句", "limit": 5, "offset": 5}
+    ).json()["items"]
+    assert len(first) == 5 and len(second) == 5
+    assert not ({i["poem_id"] for i in first} & {i["poem_id"] for i in second})
+
+
+def test_famous_seed_row_requires_author_match(db_file):
+    """v0.89.8：锚点名句（如「对酒当歌」）优先取种子作者原篇，不被仿作挤掉。"""
+    from scripts.poetry_search import VerseIndex
+
+    index = VerseIndex(db_file)
+    try:
+        row = index.famous_seed_row("床前明月光")
+        assert row is not None and row["author"] == "李白" and row["poem_id"] == "p_test_jingyesi"
+    finally:
+        index.close()
