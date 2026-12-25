@@ -19,7 +19,7 @@ git push origin main
 ```
 
 - 不允许把未推送的改动留到会话结束。
-- 自动同步脚本只作兜底；提交信息必须写清楚，不能只依赖 `auto-sync`。
+- 小改动发版统一走 `bash scripts/ship.sh "<type>: 说明>"`（自动同步 VERSION / 资源戳 / 更新日志 / API.md / HANDOFF、跑全量测试、提交推送、增量同步云端、重启并核验），从改代码到上线控制在 1 分钟内；自动同步脚本只作兜底，提交信息必须写清楚，不能只依赖 `auto-sync`。
 - 提交信息前缀：`feat` / `fix` / `docs` / `chore` / `refactor` / `data` / `test`。
 - 推送失败必须当场解决并重试，不能静默跳过。
 

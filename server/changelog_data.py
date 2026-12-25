@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.88.1",
+        "date": "2026-12-25",
+        "title": '规则补记一键发版入口',
+        "changes": [
+            'RULES.md 补记 scripts/ship.sh 一键发版约定，小改动从改代码到上线控制在 1 分钟内',
+        ],
+    },
+    {
         "version": "0.88.0",
         "date": "2026-12-25",
         "title": '开发提效：测试提速与一键发版',
