@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.84.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.85.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1028,12 +1028,58 @@ def test_web_material_cross_links_v0840(client):
     assert '<a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>' in author
     assert '<span class="author-links">' in author
     # 年谱页：按 slug 反查作者，排除当前年谱后补长文/诗作，加人物志列表
-    chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
+    chronicle = app[app.index("async function renderChronicle("):app.index("// 辛弃疾长篇小说")]
     assert "Object.keys(CHRONICLE_SLUGS).find((k) => CHRONICLE_SLUGS[k] === slug)" in chronicle
     assert "personMaterialLinks(author, (pdata.items || []), '年谱')" in chronicle
     assert 'href="#/people">回到人物志</a>' in chronicle
+    assert "async function renderNovel(" not in chronicle
     # 长文页已有年谱入口与全部诗作入口
     profile = app[app.index("async function renderProfile("):app.index("async function renderChronicle(")]
     assert 'href="#/chronicle/${esc(CHRONICLE_SLUGS[data.author])}"' in profile
     assert "data-profile-author=" in profile
     assert ".author-links a{" in styles
+
+
+def test_web_xinqiji_novel_v0850(client):
+    """v0.85.0：辛弃疾长篇小说原样收录，按章分批加载，接入人物志与互跳体系。"""
+    app = client.get("/app/app.js").text
+    index_html = client.get("/app/novel_xinqiji/index.html").text
+    # 映射与路由
+    assert "const NOVEL_SLUGS = { '辛弃疾': 'xinqiji' };" in app
+    assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
+    assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
+    assert "async function renderNovel(" in app and "function initNovelPaging(" in app
+    assert "./novel_xinqiji/index.html?v=0.85.0" in app
+    # 互跳体系：人物志列表、人物主页、作者页、小说页
+    helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
+    assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
+    people = app[app.index("async function renderPeople("):app.index("async function renderPerson(")]
+    assert 'href="#/novel/${esc(NOVEL_SLUGS[key])}">小说</a>' in people
+    person = app[app.index("async function renderPerson("):app.index("async function renderProfile(")]
+    assert "kind: '小说', title: NOVEL_META[novelSlug].title" in person
+    novel = app[app.index("async function renderNovel("):app.index("// 划选批注：桌面端")]
+    assert "personMaterialLinks(author, (pdata.items || []), '小说')" in novel
+    assert 'href="#/people">回到人物志</a>' in novel
+    # 分批加载：首屏 2 章、按章 fetch、目录 data-goto 补齐后滚动、IntersectionObserver 自动续读
+    paging = app[app.index("function initNovelPaging("):app.index("// 划选批注：桌面端")]
+    assert "let loaded = 2;" in paging and "const TOTAL = 40;" in paging
+    assert "fetch(`./novel_xinqiji/ch${loaded + 1}.html`)" in paging
+    assert "data-goto" in paging and "scrollIntoView" in paging
+    assert "IntersectionObserver" in paging
+    # 原样排版静态资源：样式严格作用域化，不污染全站，也不用 #chN 与 SPA 路由打架
+    assert ':root{' not in index_html and '.novel-doc{--nv-paper:' in index_html
+    assert '.novel-doc .cover h1{' in index_html and '.novel-doc p{' in index_html
+    assert 'href="#ch' not in index_html and 'data-goto="ch1"' in index_html
+    assert 'data-goto="ch40"' in index_html
+    assert '稼轩<br/>自叙' in index_html and '刀与词' in index_html
+    assert '我不是词人。我到死都以为，自己是个军人。' in index_html
+    assert 'id="ch1"' in index_html and 'id="ch2"' in index_html
+    for n in range(1, 41):
+        chapter = client.get(f"/app/novel_xinqiji/ch{n}.html")
+        assert chapter.status_code == 200
+        assert f'id="ch{n}"' in chapter.text
+    # 全量正文与原著规模一致：40 章、2881 段
+    total_p = index_html.count('<p') + sum(
+        client.get(f"/app/novel_xinqiji/ch{n}.html").text.count('<p') for n in range(3, 41)
+    )
+    assert total_p == 2881

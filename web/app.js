@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.84.0';
-import { normalizeText } from './variants.js?v=0.84.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.84.0';
+import { T2S } from './t2s.js?v=0.85.0';
+import { normalizeText } from './variants.js?v=0.85.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.85.0';
 
 const API = '/api/v1';
 
@@ -50,12 +50,17 @@ applyFontScale();
 
 // 单独收录的年谱长卷（原样排版静态片段），按作者映射到路由 slug
 const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
+// 单独收录的长篇小说（按章分批加载的静态片段），按作者映射到路由 slug
+const NOVEL_SLUGS = { '辛弃疾': 'xinqiji' };
+const NOVEL_META = {
+  xinqiji: { title: '刀与词 · 稼轩自叙', sub: '四卷四十章 · 约 19.9 万字 · 第一人称长篇小说' },
+};
 // 人物志自定义素材扩展位：某位人物另有专题/图文/影像等资料时，按作者名登记
 // { kind, title, sub, cta, href }，renderPerson 会与长文、年谱、全部诗作一并展示。
 const PEOPLE_EXTRA_MATERIALS = {};
 
-// 按人物已收录资料生成互跳链接：长文 / 年谱 / 诗作；exclude 为当前所在页，不重复给自身链接。
-// 长文看 /profiles，年谱看 CHRONICLE_SLUGS；日后新增人物资料只需补这两处，各页自动长出链接。
+// 按人物已收录资料生成互跳链接：长文 / 年谱 / 小说 / 诗作；exclude 为当前所在页，不重复给自身链接。
+// 长文看 /profiles，年谱看 CHRONICLE_SLUGS，小说看 NOVEL_SLUGS；日后新增资料只需补这几处，各页自动长出链接。
 function personMaterialLinks(author, profs, exclude = '') {
   const key = String(author || '').trim();
   const items = [];
@@ -64,6 +69,9 @@ function personMaterialLinks(author, profs, exclude = '') {
   }
   if (CHRONICLE_SLUGS[key]) {
     items.push({ kind: '年谱', label: '年谱', href: `#/chronicle/${esc(CHRONICLE_SLUGS[key])}` });
+  }
+  if (NOVEL_SLUGS[key]) {
+    items.push({ kind: '小说', label: '小说', href: `#/novel/${esc(NOVEL_SLUGS[key])}` });
   }
   items.push({ kind: '诗作', label: '诗作', href: `#/author/${encodeURIComponent(key)}` });
   return items.filter((it) => it.kind !== exclude);
@@ -765,6 +773,7 @@ function navigate(path) {
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
     || path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
+    || path.startsWith('/novel/')
     ? 'home'
     : path.startsWith('/library') || path === '/new'
       ? 'library'
@@ -783,10 +792,13 @@ function goBack() {
   else navigate('/');
 }
 
+let novelObserver = null;
+
 async function route(options = {}) {
   const myEpoch = ++epoch;
   const { path, query } = parseHash();
 
+  if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   if (!options.keepScroll) window.scrollTo(0, 0);
   activeTree = null;
   librarySearch = null;
@@ -817,6 +829,8 @@ async function route(options = {}) {
       await renderProfile(decodeURIComponent(path.slice('/profile/'.length)), myEpoch);
     } else if (path.startsWith('/chronicle/')) {
       await renderChronicle(decodeURIComponent(path.slice('/chronicle/'.length)), myEpoch);
+    } else if (path.startsWith('/novel/')) {
+      await renderNovel(decodeURIComponent(path.slice('/novel/'.length)), myEpoch);
     } else if (path.startsWith('/author/')) {
       await renderAuthorIndex(decodeURIComponent(path.slice('/author/'.length)), myEpoch);
     } else if (path.startsWith('/dynasty/')) {
@@ -1994,6 +2008,7 @@ async function renderPeople(myEpoch) {
     const btns = [
       ...(hasProfile.has(key) ? [`<a class="prow-btn primary" href="#/profile/${encodeURIComponent(key)}">长文</a>`] : []),
       ...(slug ? [`<a class="prow-btn" href="#/chronicle/${esc(slug)}">年谱</a>`] : []),
+      ...(NOVEL_SLUGS[key] ? [`<a class="prow-btn primary" href="#/novel/${esc(NOVEL_SLUGS[key])}">小说</a>`] : []),
       `<a class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作</a>`,
     ];
     return `<div class="prow">
@@ -2046,6 +2061,11 @@ async function renderPerson(author, myEpoch) {
     kind: '年谱', title: '苏轼一生年谱长卷',
     sub: '1036—1101 · 七卷逐年细目 · 原载「若夫水与月」',
     cta: '展卷 →', href: `#/chronicle/${esc(slug)}`,
+  });
+  const novelSlug = NOVEL_SLUGS[key];
+  if (novelSlug && NOVEL_META[novelSlug]) materials.push({
+    kind: '小说', title: NOVEL_META[novelSlug].title, sub: NOVEL_META[novelSlug].sub,
+    cta: '开始读 →', href: `#/novel/${esc(novelSlug)}`,
   });
   materials.push({
     kind: '全部诗作', title: `${key}的全部诗作`,
@@ -2284,7 +2304,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.84.0`),
+      fetch(`./chronicle_sushi.html?v=0.85.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2295,8 +2315,8 @@ async function renderChronicle(slug, myEpoch) {
     body.innerHTML = `<div class="chronicle-doc">${html}</div>
       <div class="chronicle-source">原载：若夫水与月《苏轼一生年谱长卷增补版（1036—1101）》</div>`;
     const others = personMaterialLinks(author, (pdata.items || []), '年谱');
-    const cta = { 长文: '读', 年谱: '看', 诗作: '看' };
-    const suffix = { 长文: '长文', 年谱: '年谱长卷', 诗作: '全部诗作' };
+    const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
+    const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
     const read = $('#chronicle-read');
     if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
       + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('');
@@ -2304,6 +2324,119 @@ async function renderChronicle(slug, myEpoch) {
     if (epoch !== myEpoch) return;
     const body = $('#chronicle-body');
     if (body) body.innerHTML = errorView(error.message);
+  }
+}
+
+// 辛弃疾长篇小说《刀与词 · 稼轩自叙》：原样排版静态片段，按章分批加载。
+// 首屏只取 index.html（封面 + 目录 + 前两章），滚动到底追加下一章，目录点选自动补齐到对应章。
+// 独立路由、.novel-doc 作用域样式，不碰数据库/API/检索，也不挂人物志批注。
+async function renderNovel(slug, myEpoch) {
+  if (pfSelState) pfSelState.hide();
+  if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
+  const author = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug);
+  const meta = NOVEL_META[slug];
+  if (!author || !meta) {
+    viewEl.innerHTML = `<section class="page">${emptyState({
+      title: '页面不存在', text: '这部小说暂时没有收录。',
+      cta: '回到人物志', href: '#/people',
+    })}</section>`;
+    return;
+  }
+  viewEl.innerHTML = `<section class="page novel-page">
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <div id="novel-body">${loading('展开书卷…')}</div>
+    <div class="pf-read" id="novel-read"></div>
+  </section>`;
+  try {
+    const [res, pdata] = await Promise.all([
+      fetch(`./novel_xinqiji/index.html?v=0.85.0`),
+      api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+    ]);
+    if (!res.ok) throw new Error('小说载入失败');
+    const html = await res.text();
+    if (epoch !== myEpoch) return;
+    const body = $('#novel-body');
+    if (!body || !body.isConnected) return;
+    body.innerHTML = html;
+    const others = personMaterialLinks(author, (pdata.items || []), '小说');
+    const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
+    const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
+    const read = $('#novel-read');
+    if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
+      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('');
+    initNovelPaging(myEpoch);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const body = $('#novel-body');
+    if (body) body.innerHTML = errorView(error.message);
+  }
+}
+
+function initNovelPaging(myEpoch) {
+  const TOTAL = 40;
+  let loaded = 2; // index.html 已内嵌第 1—2 章
+  let busy = false;
+  const article = $('#novel-article');
+  const more = $('#novel-more');
+  if (!article || !more) return;
+
+  const updateMore = (hint = '') => {
+    const tail = hint ? ` · ${hint}` : '';
+    more.innerHTML = loaded >= TOTAL
+      ? `<div>全 ${TOTAL} 章已读完${tail}</div>`
+      : `<div>已展开 ${loaded} / ${TOTAL} 章${tail}</div>
+         <button type="button" data-novel-next>继续读第 ${loaded + 1} 章 ›</button>`;
+  };
+
+  async function loadNext(silent = false) {
+    if (busy || loaded >= TOTAL || epoch !== myEpoch || !article.isConnected) return false;
+    busy = true;
+    updateMore(silent ? '' : '正在展开…');
+    let ok = false;
+    try {
+      const res = await fetch(`./novel_xinqiji/ch${loaded + 1}.html`);
+      if (!res.ok) throw new Error('章节载入失败');
+      const html = await res.text();
+      if (epoch !== myEpoch || !article.isConnected) return false;
+      article.insertAdjacentHTML('beforeend', html);
+      loaded += 1;
+      ok = true;
+      updateMore();
+    } catch (error) {
+      if (epoch === myEpoch) updateMore(error.message || '载入失败，点此重试');
+    } finally {
+      busy = false;
+    }
+    return ok;
+  }
+
+  more.onclick = (event) => {
+    if (event.target.closest('[data-novel-next]')) loadNext();
+  };
+
+  // 目录点选：补齐到目标章再滚动定位，不用 #chN 锚点以免与 SPA 路由冲突
+  const toc = $('.novel-doc .toc');
+  if (toc) toc.onclick = async (event) => {
+    const a = event.target.closest('[data-goto]');
+    if (!a) return;
+    event.preventDefault();
+    const target = a.dataset.goto;
+    const n = Number(String(target).replace(/^ch/, ''));
+    if (!n || n < 1 || n > TOTAL) return;
+    $$('.novel-doc .toc a').forEach((x) => x.classList.toggle('on', x === a));
+    while (loaded < n && epoch === myEpoch) {
+      if (!await loadNext(true)) break;
+    }
+    const el = document.getElementById(target);
+    if (el && epoch === myEpoch) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // 滚动接近底部自动续读下一章
+  if ('IntersectionObserver' in window) {
+    novelObserver = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) loadNext(true);
+    }, { rootMargin: '320px 0px' });
+    novelObserver.observe(more);
   }
 }
 
