@@ -971,6 +971,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.73.1`：批注稳定性与效率（接口与字段不变）——`_resolve_anchor` 去标点兜底映射回原文真实区间、不再退化为整段；`DELETE /profiles/{author}/notes/{note_id}` 校验批注所属长文与 URL 一致；`profile_note` 增 `anchor_key` 列与索引（详情按索引直查）；`GET /readings` 的 total/participants 改为截断前统计；`load_profile` 的 `reading_counts` 改为一次批量统计，不再对每张引诗卡各调一次。<br>
 - `0.73.0`：苏轼长文共建批注（新增 4 个接口 + `profile_note` 表，策展正文只读不变）——`GET /profiles/{author}/notes` 锚点汇总、`GET /profiles/{author}/notes/{anchor_key}` 某句想法列表、`POST /profiles/{author}/notes` 追加想法（需登录，走 detect 挂诗）、`DELETE /profiles/{author}/notes/{note_id}` 作者自删；`/profiles/{author}` 增 `note_anchors` 字段；共读池按诗汇入批注中识别到的想法。<br>
 - `0.72.6`：苏轼长文关键年份补虚岁刻度（接口与字段不变）——22/44/50/59 岁标在人生转折处，与原有「时年四十」「年六十六」同口径，新增测试钉住年份与岁数对应。<br>
 - `0.72.5`：苏轼长文补《刑赏忠厚之至论》链接与全文（接口与字段不变）——精选古文增至 17 篇（体裁「论」），嘉祐二年一节内联篇名链接指向该策论全文，「赏疑从与」「罪疑惟轻」等名句可被 detect 识别并溯源。<br>

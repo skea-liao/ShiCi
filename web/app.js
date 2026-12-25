@@ -2110,7 +2110,7 @@ async function renderProfile(author, myEpoch) {
   if (authorBtn) authorBtn.onclick = () => navigate(`/author/${encodeURIComponent(authorBtn.dataset.profileAuthor)}`);
   viewEl.onclick = (event) => {
     const person = event.target.closest('[data-profile-person]');
-    if (person) navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`);
+    if (person) { navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`); return; }
     const readBtn = event.target.closest('[data-pf-readings]');
     if (readBtn) {
       const pid = readBtn.dataset.pfReadings;
@@ -2159,7 +2159,13 @@ function bindProfileSelection(author, myEpoch) {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount !== 1) { hide(); return; }
       const range = sel.getRangeAt(0);
-      const quote = sel.toString();
+      // 上标数字（.pf-annot-n）是渲染注入的，不属于正文显示文本：
+      // 划选跨过它时要从 quote 与偏移里剔除，否则锚点会整体后移。
+      const visibleText = (frag) => {
+        frag.querySelectorAll('.pf-annot-n').forEach((n) => n.remove());
+        return frag.textContent;
+      };
+      const quote = visibleText(range.cloneContents());
       if (quote.length < 2 || quote.length > 80) { hide(); return; }
       const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
       const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
@@ -2171,7 +2177,7 @@ function bindProfileSelection(author, myEpoch) {
       const pre = document.createRange();
       pre.selectNodeContents(pStart);
       pre.setEnd(range.startContainer, range.startOffset);
-      const start = pre.toString().length;
+      const start = visibleText(pre.cloneContents()).length;
       state.draft = { block_key: pStart.dataset.pfBlock, start, end: start + quote.length, quote };
       state.range = range.cloneRange();
       place();

@@ -119,7 +119,8 @@ CREATE TABLE IF NOT EXISTS profile_note (
     author_id     TEXT NOT NULL,
     content       TEXT NOT NULL,
     verse_links   TEXT NOT NULL DEFAULT '[]',
-    created_at    TEXT NOT NULL
+    created_at    TEXT NOT NULL,
+    anchor_key    TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_profile_note_anchor
     ON profile_note(profile_id, block_key, start, end);
@@ -149,7 +150,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
     # 会长时间持有读锁，rollback journal 模式下建树/写节点的 commit
     # 会与读锁冲突而抛 database is locked。WAL 是持久设置，一次生效。
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(SCHEMA)
+    # 整个建表脚本包进一个事务：逐条 DDL 各自提交时每条都要一次 fsync
+    # （新库实测约 0.24s），合并后只落一次盘（约 0.02s）。测试每个用例新建
+    # 临时库、服务冷启动都走这里，是唯一明显的固定开销。
+    conn.executescript("BEGIN;\n" + SCHEMA + "\nCOMMIT;")
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(node)")}
     if "client_token" not in columns:
         conn.execute("ALTER TABLE node ADD COLUMN client_token TEXT")
@@ -178,6 +182,30 @@ def init_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_phone "
         "ON user(phone) WHERE phone IS NOT NULL"
+    )
+    # 批注锚点键落列：详情按 anchor_key 直接走索引，不再全表取回后逐行算哈希。
+    note_columns = {row["name"] for row in conn.execute("PRAGMA table_info(profile_note)")}
+    if "anchor_key" not in note_columns:
+        conn.execute("ALTER TABLE profile_note ADD COLUMN anchor_key TEXT NOT NULL DEFAULT ''")
+        missing = conn.execute(
+            "SELECT id, profile_id, block_key, start, end, quote FROM profile_note"
+        ).fetchall()
+        if missing:
+            from server.profile_notes import anchor_key
+
+            for row in missing:
+                conn.execute(
+                    "UPDATE profile_note SET anchor_key = ? WHERE id = ?",
+                    (
+                        anchor_key(
+                            row["profile_id"], row["block_key"], row["start"], row["end"], row["quote"]
+                        ),
+                        row["id"],
+                    ),
+                )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_profile_note_anchor_key "
+        "ON profile_note(profile_id, anchor_key)"
     )
     # v0.51.0 回填：旧分枝挂接节点 content 为空、只显示「另起一树」引用卡片，
     # 用新树首节点的评论正文补齐，使其在原树上直接显示这条评论。幂等。
@@ -211,6 +239,24 @@ def get_db():
         yield conn
     finally:
         conn.close()
+
+
+def parse_verse_links(row) -> list[dict]:
+    """解析节点的诗句关联注释；旧库/非法 JSON 优雅降级为空。
+
+    原先 trees / readings / profile_notes 各写了一份同样的实现，统一到这里。
+    """
+    try:
+        raw = row["verse_links"]
+    except (IndexError, KeyError):
+        return []
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError):
+        return []
+    return data if isinstance(data, list) else []
 
 
 def fetch_user(conn: sqlite3.Connection, user_id: str | None) -> dict | None:

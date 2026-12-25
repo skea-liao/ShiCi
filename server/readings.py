@@ -7,25 +7,10 @@
 
 from __future__ import annotations
 
-import json
 import sqlite3
 
-from server.db import fetch_user, fetch_verse
+from server.db import fetch_user, fetch_verse, parse_verse_links
 from server.profile_notes import profile_note_readings
-
-
-def _verse_links(row) -> list[dict]:
-    try:
-        raw = row["verse_links"]
-    except (IndexError, KeyError):
-        return []
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except (ValueError, TypeError):
-        return []
-    return data if isinstance(data, list) else []
 
 
 def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> dict:
@@ -61,7 +46,7 @@ def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> d
     user_cache: dict[str, dict] = {}
     items: list[dict] = []
     for row in rows:
-        links = _verse_links(row)
+        links = parse_verse_links(row)
         related = (
             row["anchor_verse_id"] in vid_set
             or row["root_verse_id"] in vid_set
@@ -94,11 +79,75 @@ def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> d
         )
 
     # 长文共建批注里若提到这首诗，也汇入共读池，两套体系同源。
-    items.extend(profile_note_readings(conn, poem_id))
+    items.extend(profile_note_readings(conn, poem_id, vids=vid_set))
+    total = len(items)
+    participants = len({item["author"]["id"] for item in items})
     items = items[:limit]
     return {
         "poem_id": poem_id,
-        "total": len(items),
-        "participants": len({item["author"]["id"] for item in items}),
+        "total": total,
+        "participants": participants,
         "items": items,
+    }
+
+
+def reading_counts(conn: sqlite3.Connection, poem_ids: list[str]) -> dict[str, dict]:
+    """批量统计若干首诗各自的共读条数与参与人数。
+
+    与 poem_readings 同口径（公开可见的树节点 + 命中该诗的长文批注），
+    一次查表算出全部诗，替代长文页对每张引诗卡各调一次 poem_readings
+    的 N+1 全表扫描。
+    """
+    ids = [pid for pid in dict.fromkeys(poem_ids) if pid]
+    if not ids:
+        return {}
+    placeholders = ",".join("?" for _ in ids)
+    vid_to_poem = {
+        row[0]: row[1]
+        for row in conn.execute(
+            f"SELECT id, poem_id FROM verse WHERE poem_id IN ({placeholders})", ids
+        )
+    }
+    total = {pid: 0 for pid in ids}
+    authors: dict[str, set[str]] = {pid: set() for pid in ids}
+    if not vid_to_poem:
+        return {pid: {"total": 0, "participants": 0} for pid in ids}
+
+    rows = conn.execute(
+        """
+        SELECT n.author_id, n.anchor_verse_id, n.verse_links, t.root_verse_id
+        FROM node n
+        JOIN tree t ON t.id = n.tree_id
+        WHERE t.visibility = 'public' AND n.status = 'visible'
+        """
+    ).fetchall()
+    for row in rows:
+        hits = set()
+        for vid in (row["anchor_verse_id"], row["root_verse_id"]):
+            if vid in vid_to_poem:
+                hits.add(vid_to_poem[vid])
+        for link in parse_verse_links(row):
+            vid = link.get("verse_id")
+            if vid in vid_to_poem:
+                hits.add(vid_to_poem[vid])
+        for pid in hits:
+            total[pid] += 1
+            authors[pid].add(row["author_id"])
+
+    try:
+        notes = conn.execute("SELECT author_id, verse_links FROM profile_note").fetchall()
+    except sqlite3.OperationalError:
+        notes = []
+    for row in notes:
+        hits = {
+            vid_to_poem[link["verse_id"]]
+            for link in parse_verse_links(row)
+            if link.get("verse_id") in vid_to_poem
+        }
+        for pid in hits:
+            total[pid] += 1
+            authors[pid].add(row["author_id"])
+
+    return {
+        pid: {"total": total[pid], "participants": len(authors[pid])} for pid in ids
     }

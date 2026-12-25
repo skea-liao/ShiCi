@@ -6,7 +6,7 @@ import json
 from collections import defaultdict
 
 from server.clues import build_context, extract_clues
-from server.db import fetch_user, fetch_verse
+from server.db import fetch_user, fetch_verse, parse_verse_links
 
 
 def _db_path_of(conn) -> str:
@@ -93,21 +93,6 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
         "created_at": tree["created_at"],
         "updated_at": tree["updated_at"],
     }
-
-
-def _verse_links(row) -> list[dict]:
-    """解析节点的诗句关联注释；旧库/非法 JSON 优雅降级为空。"""
-    try:
-        raw = row["verse_links"]
-    except (IndexError, KeyError):
-        return []
-    if not raw:
-        return []
-    try:
-        data = json.loads(raw)
-    except (ValueError, TypeError):
-        return []
-    return data if isinstance(data, list) else []
 
 
 def _anchor_obj(conn, verse_id: str) -> dict:
@@ -260,7 +245,7 @@ def build_nodes(
             "type": row["type"],
             "content": row["content"],
             "clues": extract_clues(row["content"], clue_ctx),
-            "verse_links": _verse_links(row),
+            "verse_links": parse_verse_links(row),
             "anchor": _anchor_obj(conn, row["anchor_verse_id"]),
             "linked_tree": linked_tree,
             "via_hidden": via_hidden[row["id"]],

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
@@ -164,7 +165,11 @@ async def handle_http_error(_request, exc: StarletteHTTPException):
 
 
 @app.exception_handler(Exception)
-async def handle_unexpected_error(_request, _exc: Exception):
+async def handle_unexpected_error(_request, exc: Exception):
+    # 未预期异常不能静默吞掉：留一行带路径的堆栈，线上 500 才有据可查。
+    logging.getLogger("shici").exception(
+        "unhandled error: %s %s", _request.method, _request.url.path
+    )
     return error_response(500, "INTERNAL", "服务端异常")
 
 
@@ -842,7 +847,10 @@ def remove_profile_note(
     conn=Depends(get_db),
 ):
     """作者删除自己写的一条想法。"""
-    profile_notes_mod.delete_note(conn, note_id, user["id"])
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    profile_notes_mod.delete_note(conn, note_id, user["id"], profile_id=data["id"])
     return Response(status_code=204)
 
 

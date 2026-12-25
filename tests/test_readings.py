@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from server.profiles import load_profile
+from server.readings import poem_readings, reading_counts
 from tests.helpers import create_tree, login, post_node
 
 REAL_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
@@ -110,3 +111,48 @@ def test_web_readings_contract(client):
     assert "openWriteSheet({ mode: 'verse', verse" in app
     assert "/readings?poem_id=" in app
     assert "共读 · ${rc.participants} 人 ${rc.total} 条" in app
+
+
+def test_readings_limit_keeps_true_totals(client):
+    """limit 只截返回条目，total / participants 仍是整体计数。"""
+    _, h1 = login(client, "阿岚")
+    _, h2 = login(client, "老廖")
+    t1 = create_tree(client, h1, verse="v_test_1")
+    t2 = create_tree(client, h2, verse="v_test_2")
+    post_node(client, h1, t1["id"], type="note", content="第一条解读")
+    post_node(client, h2, t2["id"], type="note", content="第二条解读")
+
+    data = client.get(
+        "/api/v1/readings", params={"poem_id": "p_test_jingyesi", "limit": 1}
+    ).json()
+    assert len(data["items"]) == 1
+    assert data["total"] == 2
+    assert data["participants"] == 2
+
+
+def test_reading_counts_batched_matches_readings(client, db_file):
+    """批量计数（长文页一次算全部引诗卡）与逐首 poem_readings 同口径。"""
+    _, h1 = login(client, "阿岚")
+    t1 = create_tree(client, h1, verse="v_test_1")
+    post_node(
+        client, h1, t1["id"], type="note", content="顺带提到静夜思",
+        verse_links=[{
+            "start": 0, "end": 5, "text": "静夜思",
+            "verse_id": "v_test_2", "poem_id": "p_test_jingyesi",
+            "author": "李白", "title": "静夜思", "content": "举头望明月，低头思故乡。",
+        }],
+    )
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    try:
+        single = poem_readings(conn, "p_test_jingyesi")
+        batch = reading_counts(conn, ["p_test_jingyesi", "p_absent", ""])
+    finally:
+        conn.close()
+    assert batch["p_test_jingyesi"] == {
+        "total": single["total"],
+        "participants": single["participants"],
+    }
+    assert batch["p_test_jingyesi"]["total"] == 1
+    assert batch["p_absent"] == {"total": 0, "participants": 0}
+    assert "" not in batch

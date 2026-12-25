@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from server import profile_notes as notes_mod
+from server.errors import ApiError
 from server.profiles import load_profile, validate_profiles
 from server.profiles_data import PROFILES
 from tests.helpers import login
@@ -164,3 +165,56 @@ def test_web_profile_note_contract(client):
     assert "/notes/${encodeURIComponent(currentKey)}" in app
     assert ".pf-annot{" in css and ".pf-annot-n{" in css
     assert "dotted" in css
+    # 划选偏移/引用要剔除渲染注入的上标数字，否则已有批注的段落锚点会整体后移
+    assert "visibleText" in app and "pf-annot-n" in app
+    # 点批注里的人名应只跳作者页，不要再冒泡去开批注弹层
+    assert "if (person) { navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`); return; }" in app
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_punct_tolerant_anchor_maps_to_real_range():
+    """引号/标点差异走去标点兜底时，仍落在原句真实区间，不退化成整段。"""
+    blocks = notes_mod.block_map("sushi")
+    key, s, e = _sushi_block("表中带了几句牢骚")
+    display = blocks[key]
+    rs, re_, q = notes_mod._resolve_anchor(display, s, e, "「表中带了几句牢骚」")
+    assert (rs, re_) == (s, e)
+    assert q == display[s:e] == "表中带了几句牢骚"
+    assert (rs, re_) != (0, len(display))
+    with pytest.raises(ApiError):
+        notes_mod._resolve_anchor(display, s, e, "这段文字根本不在段落里")
+
+
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
+def test_note_persists_anchor_key_and_scoped_delete(db_file, client):
+    """anchor_key 落列；删除按人物路径隔离，换别的作者路径删不动。"""
+    u, h = login(client, "阿岚")
+    key, s, e = _sushi_block("乌台")
+    created = client.post(
+        "/api/v1/profiles/苏轼/notes",
+        json={"block_key": key, "start": s, "end": e, "quote": "乌台", "content": "底下的伏笔"},
+        headers=h,
+    ).json()
+    conn = sqlite3.connect(db_file)
+    conn.row_factory = sqlite3.Row
+    row = conn.execute(
+        "SELECT anchor_key FROM profile_note WHERE id = ?", (created["id"],)
+    ).fetchone()
+    assert row["anchor_key"] == created["anchor_key"]
+
+    # URL 里的作者与批注所属长文不一致：404，批注仍在
+    assert client.delete(
+        "/api/v1/profiles/李白/notes/" + created["id"], headers=h
+    ).status_code == 404
+    assert conn.execute(
+        "SELECT 1 FROM profile_note WHERE id = ?", (created["id"],)
+    ).fetchone() is not None
+
+    # 函数层同样按 profile_id 拦住，不依赖路由是否提前校验
+    with pytest.raises(ApiError):
+        notes_mod.delete_note(conn, created["id"], u["id"], profile_id="other")
+    conn.close()
+
+    assert client.delete(
+        "/api/v1/profiles/苏轼/notes/" + created["id"], headers=h
+    ).status_code == 204

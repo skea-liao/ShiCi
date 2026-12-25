@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -346,11 +347,16 @@ class VerseIndex:
             self._fts_table = None
 
     # 作者名归一映射：{任意写法(简/繁/字号) -> (规范显示名, [库内所有等价写法])}
-    # 按 db_path 缓存，进程内只建一次（DISTINCT author 约数万行）。
-    _AUTHOR_MAP_CACHE: dict[str, dict] = {}
+    # 按「库路径+文件 mtime/size」缓存：进程内只建一次（DISTINCT author 约数万行），
+    # 库被重建/重新导入后键自动变化，映射不会停在旧快照上。
+    _AUTHOR_MAP_CACHE: dict[tuple, dict] = {}
 
     def _author_map(self) -> dict:
-        key = self.db_path
+        try:
+            st = os.stat(self.db_path)
+            key: tuple = (self.db_path, st.st_mtime_ns, st.st_size)
+        except OSError:
+            key = (self.db_path, 0, 0)
         cached = VerseIndex._AUTHOR_MAP_CACHE.get(key)
         if cached is not None:
             return cached
@@ -391,6 +397,8 @@ class VerseIndex:
             for member in group:
                 for form in (member, simple_of(member), _conv_t(member), _conv_t(simple_of(member))):
                     mapping[form] = entry
+        if len(VerseIndex._AUTHOR_MAP_CACHE) > 8:
+            VerseIndex._AUTHOR_MAP_CACHE.clear()  # 多库/重建场景下不无限堆积
         VerseIndex._AUTHOR_MAP_CACHE[key] = mapping
         return mapping
 

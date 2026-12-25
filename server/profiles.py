@@ -22,8 +22,8 @@ from server.profiles_data import (
     profile_people,
     profile_prose,
 )
-from server.profile_notes import block_map, list_anchors
-from server.readings import poem_readings
+from server.profile_notes import block_key_for, list_anchors, strip_punct as _plain
+from server.readings import reading_counts
 
 # 已知异文句（非通行定本）：文章一律不得引用，直接拦截。
 # 只靠「与库一致」验不出这类问题——库里两种文本都在；这张表专拦「把异文当唯一正文」。
@@ -64,12 +64,12 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
     data = copy.deepcopy(data)
     # 给每张引诗卡补 poem_id（一首一卡，取首句所属诗），并附各诗的共读条数。
     # 共读按 poem_id 聚合公共树节点，读者点开即可看到大家在这首词上写的评论。
-    # 给正文段落附稳定 block_key（与 profile_notes.block_map 同口径），供前端锚定批注。
+    # 给正文段落附稳定 block_key（与 profile_notes.block_key_for 同口径），供前端锚定批注。
     for si, sec in enumerate(data.get("sections", [])):
         for bi, block in enumerate(sec.get("blocks", [])):
             if block.get("t") == "p":
-                block["block_key"] = f"s{si}:b{bi}"
-    counts: dict[str, dict] = {}
+                block["block_key"] = block_key_for(si, bi)
+    poem_ids: list[str] = []
     for sec in data.get("sections", []):
         for block in sec.get("blocks", []):
             if block.get("t") != "q":
@@ -82,23 +82,15 @@ def load_profile(conn: sqlite3.Connection, author: str) -> dict | None:
             ).fetchone()
             pid = row[0] if row else ""
             block["poem_id"] = pid
-            if pid and pid not in counts:
-                r = poem_readings(conn, pid)
-                counts[pid] = {"total": r["total"], "participants": r["participants"]}
+            if pid and pid not in poem_ids:
+                poem_ids.append(pid)
+    counts = reading_counts(conn, poem_ids)
     return {
         **data,
         "linkable_people": sorted(linkable_people(conn)),
         "reading_counts": counts,
         "note_anchors": list_anchors(conn, data["id"])["anchors"],
     }
-
-
-_PLAIN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
-
-
-def _plain(text: str) -> str:
-    """去标点、空白，便于核对整句 text 是否由库内原句连拼而成。"""
-    return _PLAIN_RE.sub("", text or "")
 
 
 def _poem_full(conn, poem_id: str) -> str:
@@ -129,6 +121,13 @@ def validate_profiles(conn, profiles=None) -> list[str]:
     profiles = PROFILES if profiles is None else profiles
     problems: list[str] = []
     linkable = linkable_people(conn)
+    # 同一首诗会被多句引用，整诗全文按 poem_id 缓存，避免每个引句重查一遍 verse。
+    full_cache: dict[str, str] = {}
+
+    def poem_full(poem_id: str) -> str:
+        if poem_id not in full_cache:
+            full_cache[poem_id] = _poem_full(conn, poem_id)
+        return full_cache[poem_id]
     for p in profiles:
         for key in ("id", "author", "dynasty", "title", "subtitle", "intro", "sections", "outro"):
             if not p.get(key):
@@ -165,7 +164,7 @@ def validate_profiles(conn, profiles=None) -> list[str]:
             text = line.get("text") or ""
             if (line.get("focus") or "") not in text:
                 problems.append(f"{p['id']}: {vid} 展示文本未包含 focus")
-            if _plain(text) not in _poem_full(conn, row["poem_id"]):
+            if _plain(text) not in poem_full(row["poem_id"]):
                 problems.append(f"{p['id']}: {vid} 展示文本与库内诗文不符")
 
         # 正文链接完整性：凡是说到人名、诗名、诗句，都必须带链接
@@ -190,7 +189,7 @@ def validate_profiles(conn, profiles=None) -> list[str]:
                     problems.append(f"{p['id']}: 内联 verse_id 不存在 {vid}")
                     continue
                 if not (label.startswith("《") and label.endswith("》")):
-                    if _plain(label) not in _poem_full(conn, row["poem_id"]):
+                    if _plain(label) not in poem_full(row["poem_id"]):
                         problems.append(
                             f"{p['id']}: 内联诗句「{label}」与 {vid} 所属诗文不符"
                         )

@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import re
-import sqlite3
 
 from scripts.poetry_search import VerseIndex, clean_title, fold_key
 
