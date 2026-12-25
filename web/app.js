@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.83.0';
-import { normalizeText } from './variants.js?v=0.83.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.83.0';
+import { T2S } from './t2s.js?v=0.84.0';
+import { normalizeText } from './variants.js?v=0.84.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.84.0';
 
 const API = '/api/v1';
 
@@ -53,6 +53,21 @@ const CHRONICLE_SLUGS = { '苏轼': 'sushi' };
 // 人物志自定义素材扩展位：某位人物另有专题/图文/影像等资料时，按作者名登记
 // { kind, title, sub, cta, href }，renderPerson 会与长文、年谱、全部诗作一并展示。
 const PEOPLE_EXTRA_MATERIALS = {};
+
+// 按人物已收录资料生成互跳链接：长文 / 年谱 / 诗作；exclude 为当前所在页，不重复给自身链接。
+// 长文看 /profiles，年谱看 CHRONICLE_SLUGS；日后新增人物资料只需补这两处，各页自动长出链接。
+function personMaterialLinks(author, profs, exclude = '') {
+  const key = String(author || '').trim();
+  const items = [];
+  if ((profs || []).some((p) => p.author === key || p.id === key)) {
+    items.push({ kind: '长文', label: '长文', href: `#/profile/${encodeURIComponent(key)}` });
+  }
+  if (CHRONICLE_SLUGS[key]) {
+    items.push({ kind: '年谱', label: '年谱', href: `#/chronicle/${esc(CHRONICLE_SLUGS[key])}` });
+  }
+  items.push({ kind: '诗作', label: '诗作', href: `#/author/${encodeURIComponent(key)}` });
+  return items.filter((it) => it.kind !== exclude);
+}
 
 // 灵感页常驻人物志展示：直接摘苏轼长文「黄州」段原文（与 server/profiles_data.py 一致）
 const PEOPLE_FEATURE_EXCERPT = '黄州团练副使是有职无事的闲官。苏轼把每月的钱分成三十份挂在屋梁上，每天用画叉挑一份下来用。元丰四年（1081），故人马正卿替他向郡里求得城东一块荒废的营地，他带着家人开荒种地，自号东坡居士；元丰五年（1082）二月筑雪堂。';
@@ -1629,14 +1644,15 @@ async function renderAuthorIndex(author, myEpoch) {
   let offset = items.length;
   const dyn = (items.find((x) => x.dynasty) || {}).dynasty || '';
   const sub = `${dyn ? dyn + ' · ' : ''}共 ${total} 首 · 名篇优先`;
-  const prof = briefs.find((p) => p.author === author || p.id === author);
+  const otherLinks = personMaterialLinks(author, briefs, '诗作');
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(author, sub)}
-    ${prof ? `<a class="pf-entry author-profile-entry" href="#/profile/${encodeURIComponent(prof.author)}">
-      <span class="pf-entry-kicker">人物志 · ${disp(prof.title)}</span>
-      <span class="pf-entry-go">读这篇长文 →</span>
-    </a>` : ''}
+    <div class="pf-entry author-profile-entry">
+      <a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>
+      <span class="author-links">${otherLinks.map((it) =>
+        `<a href="${esc(it.href)}">${disp(it.label)} ›</a>`).join('')}</span>
+    </div>
     <div class="sec-title"><span>诗词</span><em>${total} 首</em></div>
     <div id="author-list">${items.length ? items.map((it) => idxPoemCard(it)).join('') : '<div class="empty">没有找到这位作者的诗词</div>'}</div>
     <div id="author-more">${items.length < total ? '<button class="btn ghost" data-author-more>加载更多</button>' : ''}</div>
@@ -2252,10 +2268,11 @@ async function renderProfile(author, myEpoch) {
 // 独立路由、独立样式作用域，不挂人物志批注与诗句链接，避免与现有长文页冲突。
 async function renderChronicle(slug, myEpoch) {
   if (pfSelState) pfSelState.hide();
-  if (slug !== 'sushi') {
+  const author = Object.keys(CHRONICLE_SLUGS).find((k) => CHRONICLE_SLUGS[k] === slug);
+  if (!author) {
     viewEl.innerHTML = `<section class="page">${emptyState({
       title: '页面不存在', text: '这份年谱暂时没有收录。',
-      cta: '回到苏轼人物志', href: '#/people/%E8%8B%8F%E8%BD%BC',
+      cta: '回到人物志', href: '#/people',
     })}</section>`;
     return;
   }
@@ -2263,13 +2280,13 @@ async function renderChronicle(slug, myEpoch) {
     <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
     <header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>
     <div id="chronicle-body">${loading('展开年谱长卷…')}</div>
-    <div class="pf-read">
-      <a class="btn ghost pf-col-btn" href="#/people/%E8%8B%8F%E8%BD%BC">回到苏轼人物志</a>
-      <a class="btn pf-col-btn" href="#/author/%E8%8B%8F%E8%BD%BC">看苏轼全部诗作</a>
-    </div>
+    <div class="pf-read" id="chronicle-read"></div>
   </section>`;
   try {
-    const res = await fetch(`./chronicle_sushi.html?v=0.83.0`);
+    const [res, pdata] = await Promise.all([
+      fetch(`./chronicle_sushi.html?v=0.84.0`),
+      api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+    ]);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
     if (epoch !== myEpoch) return;
@@ -2277,6 +2294,12 @@ async function renderChronicle(slug, myEpoch) {
     if (!body || !body.isConnected) return;
     body.innerHTML = `<div class="chronicle-doc">${html}</div>
       <div class="chronicle-source">原载：若夫水与月《苏轼一生年谱长卷增补版（1036—1101）》</div>`;
+    const others = personMaterialLinks(author, (pdata.items || []), '年谱');
+    const cta = { 长文: '读', 年谱: '看', 诗作: '看' };
+    const suffix = { 长文: '长文', 年谱: '年谱长卷', 诗作: '全部诗作' };
+    const read = $('#chronicle-read');
+    if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
+      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('');
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#chronicle-body');

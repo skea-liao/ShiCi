@@ -228,7 +228,7 @@ def test_web_profile_rendering_contract(client):
     assert "path === '/people'" in app
     assert "async function renderPeople(" in app
     assert "async function renderPerson(" in app
-    assert "author-profile-entry" in app and 'href="#/profile/${encodeURIComponent(prof.author)}"' in app
+    assert "author-profile-entry" in app and "function personMaterialLinks(" in app
     assert "const followed = new Set([" in app
     # 人物志入口对所有读者可见（不再按订阅过滤）；订阅者只在卡上加「已订阅」小标
     assert "profs.filter((p) => followed.has(p.author))" not in app
@@ -257,7 +257,7 @@ def test_web_profile_rendering_contract(client):
     assert "看${disp(data.author)}全部诗作" in app
     assert "data-profile-collection=" in app
     assert "openCollectionSheet(colBtn.dataset.profileCollection)" in app
-    # 作者页也挂人物志长文入口（从搜索/索引进作者页即可直达长文）
+    # 作者页也挂人物志入口，并按已收录资料列出长文/年谱互跳链接
     assert "author-profile-entry" in app
+    assert "personMaterialLinks(author, briefs, '诗作')" in app
     assert "api('/profiles', { token: '' }).catch" in app
-    assert 'href="#/profile/${encodeURIComponent(prof.author)}"' in app

@@ -925,7 +925,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.83.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.84.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1009,7 +1009,31 @@ def test_web_people_feature_tap_and_author_entry_v0820(client):
     author = app[app.index("async function renderAuthorIndex("):app.index("async function renderDynastyIndex(")]
     assert 'class="pf-entry author-profile-entry"' in author
     assert "pf-entry-title" not in author and "pf-entry-sub" not in author
-    assert '<span class="pf-entry-kicker">人物志 · ${disp(prof.title)}</span>' in author
+    assert '<a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>' in author
     # .pf-entry 曾漏 display:block 导致 <a> 内联破版，这里显式钉住
     assert ".pf-entry{\n  display:block;" in styles
     assert ".author-profile-entry{\n  display:flex;" in styles
+
+
+def test_web_material_cross_links_v0840(client):
+    """v0.84.0：长文 / 年谱 / 诗作按人物已收录资料相互跳转，其他人物自动适配。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
+    assert "if (CHRONICLE_SLUGS[key])" in helper
+    assert "exclude = ''" in helper and "it.kind !== exclude" in helper
+    # 作者页：人物志列表 + 长文/年谱（排除当前诗作）
+    author = app[app.index("async function renderAuthorIndex("):app.index("async function renderDynastyIndex(")]
+    assert "personMaterialLinks(author, briefs, '诗作')" in author
+    assert '<a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>' in author
+    assert '<span class="author-links">' in author
+    # 年谱页：按 slug 反查作者，排除当前年谱后补长文/诗作，加人物志列表
+    chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
+    assert "Object.keys(CHRONICLE_SLUGS).find((k) => CHRONICLE_SLUGS[k] === slug)" in chronicle
+    assert "personMaterialLinks(author, (pdata.items || []), '年谱')" in chronicle
+    assert 'href="#/people">回到人物志</a>' in chronicle
+    # 长文页已有年谱入口与全部诗作入口
+    profile = app[app.index("async function renderProfile("):app.index("async function renderChronicle(")]
+    assert 'href="#/chronicle/${esc(CHRONICLE_SLUGS[data.author])}"' in profile
+    assert "data-profile-author=" in profile
+    assert ".author-links a{" in styles

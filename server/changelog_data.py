@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.84.0",
+        "date": "2026-12-25",
+        "title": "长文 · 年谱 · 诗作三者互跳，按人物自动适配",
+        "changes": [
+            "作者页顶部窄条除人物志列表入口外，按已收录资料列出「长文 / 年谱」直达链接；年谱页底部补「读某长文」，长文页原有年谱与全部诗作入口保留，三者任意可达",
+            "统一由 personMaterialLinks() 依据 /profiles 与 CHRONICLE_SLUGS 生成链接，后续新增人物资料时三处页面自动长出互跳入口",
+        ],
+    },
+    {
         "version": "0.83.0",
         "date": "2026-12-25",
         "title": "年谱页顶部只留大标题",
