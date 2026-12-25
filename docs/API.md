@@ -1041,6 +1041,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.95.1`：前端全诗弹层评论首屏请求 limit 由 5 改为 2，展开全部逻辑不变
 - `0.95.0`：新增 GET /api/v1/poems/{poem_id}/comments：按诗篇聚合公共树可见评论（挂靠根诗/锚定句/正文关联都算，按评论者+正文去重，分页，匿名可用），口径与 comment_count 一致；全诗弹层并行拉取逐句映射与该诗评论并直接展示；poemCard 去掉 write/vc-write 与 data-start-verse，整卡 data-verse-id，评论数徽章 data-open-comments 直达评论区；openPoemSheet 增 showComments 与评论区（poemCommentCard、展开全部）；诗单与共读入口改为先弹全诗；全站仅保留全诗弹层一处因诗写作入口 mode:'verse'
 - `0.94.0`：新增 server/poem_stats.py：compute_poem_stats / attach_poem_stats，扫描可见评论按涉及诗篇去重计数并计算当前用户是否涉及；authors、verses/search、discover、dynasties、collections/{id}、clues/{kind}/{value}、me/overview 的每个诗作项新增 comment_count 与 my_comment 字段；前端 poemCard 在选择器 .pc-stats 内渲染「已遇」小章与「N 条评论」
 - `0.93.2`：GET /api/v1/authors/{author}/comments 聚合时按「评论者 + fold_key(正文)」去重，保留一条

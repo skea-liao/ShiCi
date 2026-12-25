@@ -159,7 +159,7 @@ def test_web_poem_sheet_comments_and_unified_write(client):
 
     # 2. 全诗弹层：拉取并显示这首诗的评论，可展开全部，写评论在完整诗文之下
     sheet = app[app.index("async function openPoemSheet("):app.index("function confirmSheet(")]
-    assert "/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=0&limit=5" in sheet
+    assert "/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=0&limit=2" in sheet
     assert "关于这首诗的评论" in sheet
     assert "poemCommentCard" in sheet
     assert "data-ps-cmt-more" in sheet and "展开全部 ${cmtTotal} 条评论" in sheet

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.95.0';
-import { normalizeText } from './variants.js?v=0.95.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.0';
+import { T2S } from './t2s.js?v=0.95.1';
+import { normalizeText } from './variants.js?v=0.95.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.95.1';
 
 const API = '/api/v1';
 
@@ -2494,7 +2494,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.95.0`),
+      fetch(`./chronicle_sushi.html?v=0.95.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
@@ -2541,7 +2541,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.95.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.95.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
@@ -3999,7 +3999,7 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
   if (verse.poem_id) {
     const [verseData, cmtData] = await Promise.all([
       api(`/poems/${encodeURIComponent(verse.poem_id)}/verses`, { token: '' }).catch(() => null),
-      api(`/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=0&limit=5`).catch(() => null),
+      api(`/poems/${encodeURIComponent(verse.poem_id)}/comments?offset=0&limit=2`).catch(() => null),
     ]);
     for (const item of (verseData && verseData.items) || []) {
       const key = norm(toSimple(item.content || ''));
