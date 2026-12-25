@@ -576,12 +576,19 @@ class VerseIndex:
             return cached
         seeds: list[tuple[str, int, str]] = []
         for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items():
-            row = self.conn.execute(
-                "SELECT poem_id FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 1",
+            rows = self.conn.execute(
+                "SELECT poem_id, normalized_simple, author FROM verse "
+                "WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 8",
                 (f"{like_escape(seed)}%",),
-            ).fetchone()
-            if row is not None:
-                seeds.append((seed, rank, row["poem_id"]))
+            ).fetchall()
+            # 同名句子常被后人仿作/集句（「明月几时有」也有王季思的和词），
+            # 只认作者与种子作者一致、且能通过 _famous_rank 复核的那条。
+            for row in rows:
+                if VerseIndex._famous_rank(
+                    row["normalized_simple"] or "", row["author"] or ""
+                ) == rank:
+                    seeds.append((seed, rank, row["poem_id"]))
+                    break
         if len(VerseIndex._SEED_POEM_CACHE) >= 16:
             VerseIndex._SEED_POEM_CACHE.clear()
         VerseIndex._SEED_POEM_CACHE[key] = seeds
