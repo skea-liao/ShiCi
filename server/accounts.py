@@ -1,7 +1,7 @@
 """账号体系：手机号 + 密码。
 
 密码用标准库 PBKDF2-HMAC-SHA256 加盐哈希，不引入额外依赖。
-手机号是唯一身份；令牌沿用 `dev_<user_id>`，与现有鉴权/网关兼容逻辑一致。
+手机号是唯一身份；登录令牌由 server.auth.make_token 签发（v0.76.0 起为 HMAC 签名）。
 """
 
 from __future__ import annotations

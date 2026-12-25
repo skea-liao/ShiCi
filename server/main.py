@@ -34,7 +34,7 @@ from server.clues import (
     extract_clues_from_path,
     my_overview,
 )
-from server.auth import dev_auth_enabled, optional_user, require_user
+from server.auth import dev_auth_enabled, make_token, optional_user, require_user
 from server.changelog_data import RELEASES as CHANGELOG_RELEASES, latest_version
 from server.db import (
     add_subscription,
@@ -368,11 +368,12 @@ def login(body: LoginBody, conn=Depends(get_db)):
         (user_id, nickname, now_iso()),
     )
     conn.commit()
-    return {"token": f"dev_{user_id}", "user": {"id": user_id, "nickname": nickname}}
+    return {"token": _token_for(user_id), "user": {"id": user_id, "nickname": nickname}}
 
 
 def _token_for(user_id: str) -> str:
-    return f"dev_{user_id}"
+    """签发 HMAC 签名令牌（v0.76.0 起替代可伪造的 dev_<user_id>）。"""
+    return make_token(user_id)
 
 
 @app.post("/api/v1/auth/register")

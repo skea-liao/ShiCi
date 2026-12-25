@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.76.0",
+        "date": "2026-12-25",
+        "title": "上云前置 · 登录令牌改 HMAC 签名，消掉 dev_<user_id> 可伪造",
+        "changes": [
+            "原令牌就是 dev_<user_id>，知道 user_id 即可冒充登录，公网部署前必须改。现为 s1.<user_id>.<sig>（HMAC-SHA256 前 32 位），改 id 或改签名均 401，常量时间比较",
+            "密钥优先 SHICI_TOKEN_SECRET，否则读/自动生成 <数据库目录>/token_secret（0600，data/ 被 git 忽略）；换密钥=吊销全部旧令牌，删文件=全员重登",
+            "兼容现有托管：DEV_AUTH=1 时旧 dev_ 令牌与 /auth/login 仍可用，线上用户不掉线；上云部署不设 DEV_AUTH，dev_ 形式与开发态登录一并关闭",
+            "新增 tests/test_token_sign.py 5 例（签发格式、篡改/伪造/换 id 拒绝、DEV_AUTH 关闭后 dev_ 失效、密钥文件 0600 重启复用、换密钥吊销），全套 259 例通过",
+        ],
+    },
+    {
         "version": "0.75.0",
         "date": "2026-12-25",
         "title": "弱网首屏提速 · 压缩 + 强缓存 + 首屏并行，消掉多余往返与大包",
