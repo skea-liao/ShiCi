@@ -181,3 +181,26 @@ def test_comments_attributed_by_mentioned_or_quoted_authors(client, db_file):
 
     lu = client.get("/api/v1/authors/卢青山/comments").json()
     assert lu["total"] == 0
+
+
+def test_author_comments_dedupe_duplicate_copies(client, db_file):
+    """同一段评论被复制到多棵树（如两棵树各存一份），作者页只显示一条。"""
+    _add_poem(db_file, "p_libai_1", "v_libai_1", "李白", "月下独酌", "花间一壶酒，独酌无相亲。")
+    _add_poem(db_file, "p_liu_1", "v_liu_1", "刘辰翁", "桂枝香", "俯仰人生，转瞬即逝。")
+
+    owner, oh = login(client, "鲁镇老廖")
+    t1 = create_tree(client, oh, verse="v_liu_1")
+    t2 = create_tree(client, oh, verse="v_libai_1")
+    body1 = "想起李白，桃花坞里桃花庵，与君歌一曲，请君为我倾耳听。"
+    body2 = "想起李白，桃花塢裡桃花庵，與君歌一曲，請君為我傾耳聽。"  # 繁体副本
+    post_node(client, oh, t1["id"], type="note", content=body1)
+    post_node(client, oh, t2["id"], type="note", content=body1)
+    post_node(client, oh, t2["id"], type="note", content=body2)
+    post_node(client, oh, t2["id"], type="note", content="另一条不同的评论，也谈李白。")
+
+    resp = client.get("/api/v1/authors/李白/comments?limit=20").json()
+    assert resp["total"] == 2, resp
+    contents = [it["content"] for it in resp["items"]]
+    assert "另一条不同的评论，也谈李白。" in contents
+    # 三个同内容的副本（简繁/标点不同）只保留一条
+    assert sum(1 for c in contents if "桃花" in c) == 1

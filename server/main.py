@@ -769,6 +769,7 @@ def get_author_comments(
             """
         ).fetchall()
         matched = []
+        seen_bodies: set[tuple[str, str]] = set()
         for row in rows:
             try:
                 links = json.loads(row["verse_links"] or "[]")
@@ -779,8 +780,17 @@ def get_author_comments(
             owner_authors = _comment_attribution(row, links, ctx, canon)
             if canonical not in owner_authors:
                 continue
-            verse = fetch_verse(conn, row["root_verse_id"]) or {}
             user = fetch_user(conn, row["author_id"])
+            # 同一段评论可能被复制到多棵树（例如同一内容同时挂在《桂枝香》与
+            # 《月下独酌》树下，两棵树各存一份），聚合到作者页时按「评论者 + 正文」
+            # 去重（繁简/标点/空白归一），只保留一条，避免出现两条一模一样的评论。
+            body = fold_key(row["content"] or "")
+            if body:
+                body_key = (row["author_id"] or (user["nickname"] if user else ""), body)
+                if body_key in seen_bodies:
+                    continue
+                seen_bodies.add(body_key)
+            verse = fetch_verse(conn, row["root_verse_id"]) or {}
             # 这条评论在该作者名下具体谈到的诗篇（引用到的该作者诗句标题），
             # 没有则回落到根诗标题；最多给 3 首，避免一行过长。
             poems: list[str] = []
