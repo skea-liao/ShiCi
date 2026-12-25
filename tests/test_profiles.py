@@ -124,6 +124,7 @@ def test_variant_quote_rejected(tmp_path):
         conn.close()
 
 
+@pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
 def test_every_name_and_quote_is_linked():
     """正文里凡说到人名、诗名、诗句都必须带链接（机器校验不漏链）。"""
     from server.profiles_data import PROFILE_PEOPLE

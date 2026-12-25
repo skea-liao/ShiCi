@@ -561,6 +561,46 @@ class VerseIndex:
     # ---------- 朝代 / 诗名作者索引（小集合缓存 + 索引查询） ----------
 
     _DYNASTY_CACHE: dict[tuple, list[str]] = {}
+    _FAMOUS_CONTAINS_CACHE: dict[tuple, list] = {}
+
+    def _famous_contains_rows(self, q: str, max_rows: int) -> list[tuple[dict, int]]:
+        """短查询（1~2 字）名篇全文补召回：返回 [(verse, 名篇种子顺位)]。
+
+        trigram FTS 只索引 ≥3 字，单字/双字只能靠前缀；名篇里 q 落在非首句时
+        （「酒」在《水调歌头》「把酒问青天」、《将进酒》「将进酒，杯莫停」）
+        会被《酒》这类短标题诗挤到后面甚至缺席。这里按种子顺位遍历名篇，
+        取整诗里整句含 q 的句子；结果按（库指纹, q）缓存，再次查询毫秒级。
+        """
+        key = (self._db_key(), q)
+        cached = VerseIndex._FAMOUS_CONTAINS_CACHE.get(key)
+        if cached is not None:
+            return cached
+        esc = like_escape(q)
+        out: list[tuple[dict, int]] = []
+        for seed, (_canon, rank) in VerseIndex._FAMOUS_SEED_RANK.items():
+            if q in seed:  # 首句含 q 的已由步骤 2b 前缀召回
+                continue
+            seed_row = self.conn.execute(
+                "SELECT poem_id FROM verse WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 1",
+                (f"{like_escape(seed)}%",),
+            ).fetchone()
+            if not seed_row:
+                continue
+            row = self.conn.execute(
+                "SELECT id, poem_id, dynasty, kind, author, title, line_no, "
+                "content, content_simple, normalized_simple, fame FROM verse "
+                "WHERE poem_id = ? AND normalized_simple LIKE ? ESCAPE '\\' "
+                "ORDER BY line_no LIMIT 1",
+                (seed_row["poem_id"], f"%{esc}%"),
+            ).fetchone()
+            if row is not None:
+                out.append((dict(row), rank))
+            if len(out) >= max_rows:
+                break
+        if len(VerseIndex._FAMOUS_CONTAINS_CACHE) >= 64:
+            VerseIndex._FAMOUS_CONTAINS_CACHE.clear()
+        VerseIndex._FAMOUS_CONTAINS_CACHE[key] = out
+        return out
 
     def _dynasty_names(self) -> list[str]:
         """库内全部朝代名（仅数十个），按库缓存；支撑短查询的朝代命中。"""
@@ -710,7 +750,8 @@ class VerseIndex:
         esc = like_escape(q)
         scored: dict[str, dict] = {}
 
-        def add(rows: list[sqlite3.Row], kind: str, score: int | None = None) -> None:
+        def add(rows: list[sqlite3.Row], kind: str, score: int | None = None,
+                fame_rank: int | None = None) -> None:
             for row in rows:
                 text = row["normalized_simple"] or ""
                 if score is not None:
@@ -741,6 +782,8 @@ class VerseIndex:
                     "score": final_score,
                     "match": kind,
                 }
+                if fame_rank is not None:
+                    item["fame_rank"] = fame_rank
                 old = scored.get(item["verse_id"])
                 if old is None or item["score"] > old["score"]:
                     scored[item["verse_id"]] = item
@@ -754,9 +797,9 @@ class VerseIndex:
 
         # 2b. 名篇种子补召回：步骤 2 的前缀 LIMIT 常被「明月。」这类叠句和冷门诗
         #     占满，导致「明月几时有」「床前明月光」等名篇落到截断之外。对包含 q
-        #     的名篇首句种子单独按索引取回（种子仅数十条，毫秒级），使意象词
-        #     检索也能把教材名篇顶到前排。
-        if len(q) >= 2:
+        #     的名篇首句种子单独按索引取回（种子仅数百条，毫秒级），使意象词
+        #     检索也能把教材名篇顶到前排。单字（「酒」「月」）同样适用。
+        if len(q) >= 1:
             for seed in self._FAMOUS_FIRSTLINES:
                 if q in seed:
                     add(self._rows(
@@ -818,6 +861,19 @@ class VerseIndex:
                 ).fetchall()
                 add(sorted(author_firsts, key=self._fame_key)[:limit * 3], "poem", 960)
 
+        # 2c. 短查询名篇全文补召回：单字/双字（如「酒」「明月」）走不了 trigram FTS，
+        #     名篇里 q 落在非首句时（「酒」在《水调歌头》「把酒问青天」、「酒」在
+        #     《将进酒》「将进酒，杯莫停」）只能靠前缀召回，会被《酒》这类一长串
+        #     短标题诗挤到后面甚至缺席。这里按名篇种子顺位遍历其诗，取整句含 q
+        #     的句子并带上知名度顺位，让教材级名篇稳定排在标题泛匹配之前。
+        if (
+            1 <= len(q) <= 2
+            and not is_exact_author
+            and q not in self._dynasty_names()
+        ):
+            for row, rank in self._famous_contains_rows(q, limit * 3):
+                add([row], "fulltext", 840, fame_rank=rank)
+
         def _dedupe_results(rows: list[dict]) -> list[dict]:
             """合并同一首诗的多个刻本/分段版本，避免检索结果成对重复。
 
@@ -850,6 +906,10 @@ class VerseIndex:
             # 名篇优先 → 匹配精度 → 规整度（剔除残句/校记噪文）。
             # 库内 fame 全 0，旧排序的 -fame 完全失效，等同按入库顺序。
             fk = self._fame_key(r)
+            # 短查询名篇全文补召回的行（非首句）自带种子顺位，用它替换 fame 档
+            fr = r.get("fame_rank")
+            if fr is not None:
+                fk = (min(fr, fk[0]),) + fk[1:]
             score = r["score"]
             # 「明月，」「明月。」这类二字叠句 exact 命中得分 1000，会霸榜压过
             # 「明月几时有」等名篇；极短 exact（≤3 字）降权到 poem 档之下。

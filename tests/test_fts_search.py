@@ -274,3 +274,51 @@ def test_health_counts_disk_cache_invalidated_on_size_change(db_file, monkeypatc
 
     # 失效后必须重新 COUNT（这里 sqlite3.connect 恢复真实实现）
     assert main._db_counts(path) == (41, 82)
+
+
+def _insert_poem(conn, pid, author, title, lines):
+    import json
+    import re
+
+    conn.execute(
+        "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, "
+        "source_id, author_simple, title_simple) VALUES (?, '宋', 'ci', ?, ?, ?, '', ?, ?)",
+        (pid, author, title, json.dumps(lines, ensure_ascii=False), author, title),
+    )
+    for n, line in enumerate(lines):
+        norm = re.sub(r"[，。！？、；：\s]", "", line)
+        conn.execute(
+            "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, "
+            "content, normalized, char_len, content_simple, normalized_simple) "
+            "VALUES (?, ?, '宋', 'ci', ?, ?, ?, ?, ?, ?, ?, ?)",
+            (f"v_{pid}_{n}", pid, author, title, n, line, norm, len(norm), line, norm),
+        )
+    conn.commit()
+
+
+def test_single_char_famous_poem_not_buried_by_title_hits(db_file):
+    """v0.89.4：搜单字「酒」时，正文含字的名篇排在《酒》类短标题诗之前。"""
+    import sqlite3
+
+    from scripts.poetry_search import VerseIndex
+
+    conn = sqlite3.connect(str(db_file))
+    try:
+        _insert_poem(conn, "p_test_wine", "张三", "酒", ["美酒一杯人自醉。"])
+        _insert_poem(
+            conn, "p_test_shuidiao", "苏轼", "水调歌头",
+            ["明月几时有，把酒问青天。", "不知天上宫阙，今夕是何年。"],
+        )
+    finally:
+        conn.close()
+
+    index = VerseIndex(db_file)
+    try:
+        hits = index.search("酒", limit=5)
+        pids = [h["poem_id"] for h in hits]
+        assert "p_test_shuidiao" in pids, "正文含「酒」的名篇应被召回"
+        assert pids[0] == "p_test_shuidiao", "名篇应排在《酒》类标题诗之前"
+        assert "p_test_wine" in pids, "标题命中的诗仍应保留在结果中"
+        assert hits[0]["content"].find("把酒问青天") >= 0
+    finally:
+        index.close()
