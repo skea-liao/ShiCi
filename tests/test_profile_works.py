@@ -686,6 +686,26 @@ def test_verse_fallback_matches_short_clauses_whole_line(client):
     assert link["title"] == "静夜思"
 
 
+def test_verse_fallback_uses_line_alias(client, monkeypatch):
+    """整行短句与库内通行文本存在异文时，按整句别名精确回退命中（不做模糊猜测）。"""
+    from scripts.poetry_search import VERSE_ALIASES
+    monkeypatch.setitem(VERSE_ALIASES, "窗前明月光疑是地上霜", "床前明月光疑是地上霜")
+    u, h = login(client, "阿岚")
+    text = "窗前，明月光，疑是，地上霜。"
+    res = client.post(
+        "/api/v1/profiles/苏轼/works",
+        json={
+            "kind": "article", "title": "整句异文命中", "content": text,
+            "styles": ["verse"], "visibility": "public",
+        },
+        headers=h,
+    )
+    assert res.status_code == 201, res.text
+    links = res.json()["paragraphs"][0]["verse_links"]
+    assert len(links) == 1 and links[0]["verse_id"] == "v_test_1"
+    assert links[0]["start"] == 0 and links[0]["end"] == len(text)
+
+
 def test_wechat_import_keeps_article_structure_and_drops_promo(client, monkeypatch):
     """公众号导入保留分层排版样式、清理文末引导语，返回 blocks/styles 供编辑器继续保存。"""
     u, h = login(client, "阿岚")

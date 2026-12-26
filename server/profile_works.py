@@ -149,12 +149,14 @@ def _trim_span(text: str, start: int, end: int) -> tuple[int, int]:
 def _fallback_verse_links(links: list[dict], index, text: str, clean_title) -> list[dict]:
     """detect 漏掉整行短句（如「转朱阁，低绮户，照无眠」每段不足 4 字）时，
     按整行/整句规范化后精确匹配补链；只认库中逐字一致的整句，不做模糊猜测。"""
+    from scripts.poetry_search import VERSE_ALIASES
+
     def match(span_text: str):
         query = index._prepare(span_text)
         if len(query) < 4:
             return None
         try:
-            return index._pick_best_verse(query)
+            return index._pick_best_verse(VERSE_ALIASES.get(query, query))
         except Exception:  # noqa: BLE001
             return None
 

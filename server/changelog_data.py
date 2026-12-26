@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.99.2",
+        "date": "2026-12-26",
+        "title": '异文诗句也能点开',
+        "changes": [
+            '七处通行文本与库内刻本异文的苏轼词句整句精确溯源，作品内诗句全部可点',
+        ],
+    },
+    {
         "version": "0.99.1",
         "date": "2026-12-26",
         "title": '诗句链接补全短句',
