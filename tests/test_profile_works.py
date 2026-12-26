@@ -525,6 +525,70 @@ def test_work_import_word_markdown_txt_and_url(client, monkeypatch):
         assert r.status_code == 400, (link, r.text)
 
 
+def test_url_import_article_container_and_wechat(client, monkeypatch):
+    """网页优先取文章主体；公众号只取 #js_content 与标题；读不到正文给出明确提示。"""
+    u, h = login(client, "阿岚")
+    url = "/api/v1/works/import"
+    from server import work_import as wi
+
+    # 抓取上限已按需放宽（原 2MB / 10 秒）。
+    assert wi.MAX_URL_BYTES >= 6 * 1024 * 1024 and wi.URL_TIMEOUT >= 15
+
+    article_html = (
+        "<html><head><title>站点名</title></head><body>"
+        "<header>站点导航</header>"
+        "<article><h1>文章标题</h1><p>正文第一段。</p><p>第二段<b>加粗</b>。</p></article>"
+        "<aside>相关推荐</aside><footer>页脚</footer></body></html>"
+    )
+    meta_html = (
+        "<html><head><title>站点名 - 页面名</title>"
+        '<meta property="og:title" content="真正标题"></head><body>'
+        '<div class="post-content"><p>只有正文。</p></div>'
+        "<div>评论区文字</div></body></html>"
+    )
+    wechat_html = (
+        "<html><head><title>微信公众平台</title>"
+        '<meta property="og:title" content="在黄州，把日子过成诗"></head><body>'
+        '<h1 id="activity-name">在黄州，把日子过成诗</h1>'
+        '<div class="rich_media_content js_underline_content" id="js_content">'
+        "<section><p>第一段。</p><p>第二段<br>换行。</p>"
+        '<mp-style-type data-value="3"></mp-style-type><script>bad()</script></section></div>'
+        '<div class="qr">扫码关注</div><p>页脚</p></body></html>'
+    )
+    blocked_html = "<html><head><title>微信公众平台</title></head><body><p>环境异常，请稍后再试</p></body></html>"
+    pages = {
+        "https://example.com/post": article_html,
+        "https://example.com/meta": meta_html,
+        "https://mp.weixin.qq.com/s/demo": wechat_html,
+        "https://mp.weixin.qq.com/s/blocked": blocked_html,
+    }
+    monkeypatch.setattr(wi, "fetch_url", lambda link: pages[link])
+
+    res = client.post(url, json={"source": "url", "url": "https://example.com/post"}, headers=h)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["title"] == "文章标题"
+    assert data["paragraphs"] == ["正文第一段。", "第二段加粗。"], data
+
+    res = client.post(url, json={"source": "url", "url": "https://example.com/meta"}, headers=h)
+    data = res.json()
+    assert data["title"] == "真正标题"
+    assert data["paragraphs"] == ["只有正文。"], data
+
+    res = client.post(url, json={"source": "url", "url": "https://mp.weixin.qq.com/s/demo"}, headers=h)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["format"] == "url" and data["format_label"] == "网页"
+    assert data["title"] == "在黄州，把日子过成诗"
+    assert data["paragraphs"] == ["第一段。", "第二段", "换行。"], data
+    assert "扫码关注" not in data["text"] and "页脚" not in data["text"]
+
+    # 公众号页面没有正文容器（如验证 / 环境异常页）时明确提示复制正文，而不是吞进整页杂项。
+    res = client.post(url, json={"source": "url", "url": "https://mp.weixin.qq.com/s/blocked"}, headers=h)
+    assert res.status_code == 400
+    assert "复制正文" in res.json()["error"]["message"]
+
+
 def test_works_searchable_and_cross_linked(client):
     """共建作品可被搜索命中（标题 / 人物 / 正文），私密作品仅作者可搜到。"""
     u1, h1 = login(client, "阿岚")

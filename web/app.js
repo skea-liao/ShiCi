@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.97.1';
-import { normalizeText } from './variants.js?v=0.97.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.97.1';
+import { T2S } from './t2s.js?v=0.98.0';
+import { normalizeText } from './variants.js?v=0.98.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.98.0';
 
 const API = '/api/v1';
 
@@ -2248,7 +2248,7 @@ function arrayBufferToBase64(buf) {
 }
 
 // 上传 / 编辑作品弹层：写哪个人物（可直接输入或从建议里选）、体裁、标题、简介、展示范围与正文。
-// 支持识别 Word(.docx) / Markdown / TXT 文件与网页链接，自动整理格式后填入正文，可继续修改再发布。
+// 支持识别 Word(.docx) / Markdown / TXT 文件、网页链接与公众号文章，自动整理格式后填入正文，可继续修改再发布。
 function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = false, onDone } = {}) {
   if (!session.token) {
     toast('登录后才能上传作品');
@@ -2295,7 +2295,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
         <div class="we-import-h"><b>读入已有内容</b><span>自动整理段落，读入后仍可修改</span></div>
         <div class="we-url-row">
           <label class="we-field"><span>网页链接</span>
-            <input data-we-url maxlength="2000" placeholder="粘贴文章链接 https://…" autocomplete="off">
+            <input data-we-url maxlength="2000" placeholder="粘贴文章或公众号链接 https://…" autocomplete="off">
           </label>
           <button type="button" class="btn ghost we-url-btn" data-we-url-go>读取</button>
         </div>
@@ -2312,7 +2312,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
         </select>
       </label>
       <div class="we-status" data-we-status hidden></div>
-      <div class="we-hint">支持 Word(.docx)、Markdown、TXT 与网页链接，最多 50,000 字；发布后仍可编辑，公开作品所有人可划线评论、互相回复。</div>
+      <div class="we-hint">支持 Word(.docx)、Markdown、TXT、网页链接与公众号文章，最多 50,000 字；发布后仍可编辑，公开作品所有人可划线评论、互相回复。</div>
     </div>
     <div class="we-actions"><button class="btn" data-we-save>${work ? '保存修改' : '发布到人物志'}</button></div>`, { className: 'work-sheet' });
   const titleEl = $('[data-we-title]', el);
@@ -2978,7 +2978,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.97.1`),
+      fetch(`./chronicle_sushi.html?v=0.98.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3028,7 +3028,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.97.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.98.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

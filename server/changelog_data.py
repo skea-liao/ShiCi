@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.98.0",
+        "date": "2026-12-26",
+        "title": '网页链接读取升级：支持公众号文章、优先抽取正文',
+        "changes": [
+            '网页抓取上限由 2MB 放宽至 6MB，超时由 10 秒放宽至 15 秒，仍限制 3 次跳转与内网拦截',
+            '普通网页优先提取 article / main / 常见正文容器，标题优先取 og:title 或正文内标题',
+            '公众号文章（mp.weixin.qq.com）专用提取 #js_content 正文与文章标题，过滤扫码关注、推荐等杂项',
+            '公众号页读不到正文（如验证页）时明确提示复制正文后上传为 Word / TXT',
+        ],
+    },
+    {
         "version": "0.97.1",
         "date": "2026-12-26",
         "title": '上传作品弹层界面重排',

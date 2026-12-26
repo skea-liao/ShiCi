@@ -1,6 +1,7 @@
 """诗词共建：作品导入与自动整理格式（Word .docx / Markdown / TXT / 网页链接）。
 
 - 上传文件走 JSON base64（不依赖 multipart），网页链接由服务端抓取并抽取正文；
+- 普通网页优先提取文章主体容器，公众号文章专用提取 #js_content 正文与标题；
 - 抓取链接前校验协议与解析后的 IP，禁止访问内网 / 本机地址，避免 SSRF；
 - 所有来源统一整理成「一行一段」的纯文本，返回可编辑的正文与识别出的标题；
 - 仅用标准库实现（zipfile + ElementTree 解析 .docx，HTMLParser 抽取网页正文）。
@@ -25,9 +26,9 @@ from server.errors import ApiError
 
 MAX_IMPORT_CHARS = 50000
 MAX_FILE_BYTES = 8 * 1024 * 1024
-MAX_URL_BYTES = 2 * 1024 * 1024
+MAX_URL_BYTES = 6 * 1024 * 1024
 MAX_URL_REDIRECTS = 3
-URL_TIMEOUT = 10
+URL_TIMEOUT = 15
 
 FORMAT_LABELS = {"docx": "Word", "md": "Markdown", "txt": "文本", "url": "网页"}
 
@@ -247,21 +248,48 @@ def extract_docx(raw: bytes) -> str:
 
 
 class _TextExtractor(HTMLParser):
-    def __init__(self) -> None:
+    """抽取网页标题与正文；可选 scope 定位文章主体，scope 外的文字另存以作回退。"""
+
+    def __init__(self, scope=None) -> None:
         super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
+        self.scope = scope
+        self.scope_found = False
+        self.scope_active = scope is None
+        self.scope_tag = ""
+        self.scope_depth = 0
+        self.all_parts: list[str] = []
+        self.scope_parts: list[str] = []
         self.title_parts: list[str] = []
         self.h1_parts: list[str] = []
+        self.scope_h1_parts: list[str] = []
+        self.meta_title = ""
         self.skip = 0
         self.in_title = False
         self.in_h1 = False
-        self.in_head = False
+
+    def _emit_newline(self) -> None:
+        self.all_parts.append("\n")
+        if self.scope is not None and self.scope_active:
+            self.scope_parts.append("\n")
 
     def handle_starttag(self, tag: str, attrs) -> None:
         tag = tag.lower()
-        if tag == "head":
-            self.in_head = True
-        if tag in _SKIP_TAGS:
+        attrs_map = {str(k).lower(): str(v or "") for k, v in attrs}
+        if tag == "meta":
+            prop = (attrs_map.get("property") or attrs_map.get("name") or "").lower()
+            if prop in ("og:title", "twitter:title") and attrs_map.get("content") and not self.meta_title:
+                self.meta_title = attrs_map["content"]
+            return
+        if self.scope is not None and not self.skip:
+            if not self.scope_found:
+                if self.scope(tag, attrs_map):
+                    self.scope_found = True
+                    self.scope_active = True
+                    self.scope_tag = tag
+                    self.scope_depth = 1
+            elif self.scope_active and tag == self.scope_tag:
+                self.scope_depth += 1
+        if tag in _SKIP_TAGS or tag.startswith("mp-"):
             self.skip += 1
         if tag == "title":
             self.in_title = True
@@ -271,31 +299,33 @@ class _TextExtractor(HTMLParser):
             return
         if self.skip:
             return
-        if tag == "br":
-            self.parts.append("\n")
-        elif tag in _BLOCK_TAGS:
-            self.parts.append("\n")
+        if tag == "br" or tag in _BLOCK_TAGS:
+            self._emit_newline()
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
-        if tag == "head":
-            self.in_head = False
         if tag == "title":
             self.in_title = False
+        if tag in _SKIP_TAGS or tag.startswith("mp-"):
+            if self.skip:
+                self.skip -= 1
+            return
+        if self.scope is not None and self.scope_active and tag == self.scope_tag:
+            self.scope_depth -= 1
+            if self.scope_depth <= 0:
+                self.scope_active = False
+            return
         if tag == "h1":
             self.in_h1 = False
-            return
-        if tag in _SKIP_TAGS and self.skip:
-            self.skip -= 1
             return
         if self.skip:
             return
         if tag in _BLOCK_TAGS:
-            self.parts.append("\n")
+            self._emit_newline()
 
     def handle_startendtag(self, tag: str, attrs) -> None:
         if tag.lower() == "br":
-            self.parts.append("\n")
+            self._emit_newline()
 
     def handle_data(self, data: str) -> None:
         if self.in_title:
@@ -305,22 +335,89 @@ class _TextExtractor(HTMLParser):
             return
         if self.in_h1:
             self.h1_parts.append(data)
+            if self.scope is not None and self.scope_active:
+                self.scope_h1_parts.append(data)
             return
-        self.parts.append(data)
+        self.all_parts.append(data)
+        if self.scope is not None and self.scope_active:
+            self.scope_parts.append(data)
 
 
-def html_to_text(html: str) -> tuple[str, str]:
-    parser = _TextExtractor()
+_SCOPE_ID_HINTS = {
+    "js_content", "article-content", "article_content", "article-body",
+    "article_body", "post-content", "entry-content", "rich_media_content",
+}
+_SCOPE_CLASS_HINTS = (
+    "article-content", "article_content", "article-body", "article_body",
+    "post-content", "entry-content", "rich_media_content",
+)
+
+
+def _match_article_scope(tag: str, attrs: dict[str, str]) -> bool:
+    if tag in ("article", "main"):
+        return True
+    if str(attrs.get("itemprop", "")).lower() == "articlebody":
+        return True
+    if str(attrs.get("id", "")).lower() in _SCOPE_ID_HINTS:
+        return True
+    cls = str(attrs.get("class", "")).lower()
+    return any(hint in cls for hint in _SCOPE_CLASS_HINTS)
+
+
+def _match_wechat_scope(tag: str, attrs: dict[str, str]) -> bool:
+    if tag not in ("div", "section"):
+        return False
+    return (
+        str(attrs.get("id", "")) == "js_content"
+        or "rich_media_content" in str(attrs.get("class", ""))
+    )
+
+
+def _parse_html(html: str, scope=None) -> _TextExtractor:
+    parser = _TextExtractor(scope)
     try:
         parser.feed(html or "")
         parser.close()
     except Exception:  # noqa: BLE001 - 畸形 HTML 尽量取出已解析部分
         pass
-    title = _collapse_inline("".join(parser.title_parts))
-    h1 = _collapse_inline("".join(parser.h1_parts))
+    return parser
+
+
+def html_to_text(html: str) -> tuple[str, str]:
+    """普通网页：优先取 article / main / 常见正文容器，取不到再退回整页文字。"""
+    parser = _parse_html(html, _match_article_scope)
+    text = "".join(parser.scope_parts)
+    if not text.strip():
+        text = "".join(parser.all_parts)
+    title = _collapse_inline(parser.meta_title)
     if not title:
-        title = h1
-    return title[:100], "".join(parser.parts)
+        title = _collapse_inline("".join(parser.scope_h1_parts))
+    if not title:
+        title = _collapse_inline("".join(parser.title_parts))
+    if not title:
+        title = _collapse_inline("".join(parser.h1_parts))
+    return title[:100], text
+
+
+def wechat_to_text(html: str) -> tuple[str, str]:
+    """公众号文章：只取 #js_content 正文容器与文章标题，避开二维码、推荐等杂项。"""
+    parser = _parse_html(html, _match_wechat_scope)
+    text = "".join(parser.scope_parts)
+    if not text.strip():
+        raise _err("这篇公众号文章没有读取到正文，请复制正文后上传为 Word / TXT")
+    title = _collapse_inline(parser.meta_title)
+    if not title:
+        title = _collapse_inline("".join(parser.h1_parts))
+    if not title:
+        title = _collapse_inline("".join(parser.title_parts))
+    return title[:100], text
+
+
+def _looks_like_wechat(host: str, html: str) -> bool:
+    h = str(host or "").lower().rstrip(".")
+    if h == "mp.weixin.qq.com" or h.endswith(".mp.weixin.qq.com"):
+        return True
+    return "rich_media_content" in html or 'id="js_content"' in html
 
 
 def _decode_bytes(raw: bytes, content_type: str = "") -> str:
@@ -518,8 +615,11 @@ def import_url(url: str) -> dict:
     if not value:
         raise _err("请填写网页链接")
     html = fetch_url(value)
-    title, text = html_to_text(html)
     host = urlparse(value).hostname or "网页文章"
+    if _looks_like_wechat(host, html):
+        title, text = wechat_to_text(html)
+    else:
+        title, text = html_to_text(html)
     if not title:
         title = host
     return _finalize(text, "url", title, host)

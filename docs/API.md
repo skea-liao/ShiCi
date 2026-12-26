@@ -477,10 +477,11 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 { "source": "url", "url": "https://example.com/article" }
 ```
 
-- 支持 Word（`.docx`）、Markdown（`.md`）、TXT（`.txt`）与公开网页链接；旧版 `.doc` 请另存为 `.docx`。
+- 支持 Word（`.docx`）、Markdown（`.md`）、TXT（`.txt`）、公开网页链接与公众号文章；旧版 `.doc` 请另存为 `.docx`。
 - 返回 `{title, text, paragraphs, char_count, format, format_label, truncated, warning}`，`text` 为整理后的「一段一行」纯文本，可直接填入编辑框继续修改。
 - 自动整理：剥离 Markdown 标记、合并段内硬换行、去除空段与脚本/导航；超过 50,000 字自动截断并置 `truncated: true`。
-- 网页链接仅允许 `http/https`，逐跳校验并拒绝内网 / 本机地址（防 SSRF），限制 10 秒超时、2MB 响应；文件上限 8MB。
+- 网页链接仅允许 `http/https`，逐跳校验并拒绝内网 / 本机地址（防 SSRF），限制 15 秒超时、最多 3 次跳转、6MB 响应；文件上限 8MB。
+- 普通网页优先提取 `article` / `main` / 常见正文容器，取不到再退回整页；公众号文章（`mp.weixin.qq.com` 或带 `js_content` / `rich_media_content` 的页面）只取正文容器与文章标题，读不到正文时提示复制正文上传。
 
 #### 作品类型与人物
 
@@ -1077,6 +1078,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.98.0`：get 作品导入：仅放宽抓取资源限制与正文抽取策略，接口与数据格式不变
 - `0.97.1`：前端界面调整，无接口与数据变更
 - `0.97.0`：新增 POST /api/v1/works/import（Word/Markdown/TXT/网页链接识别整理，网页抓取防 SSRF）；/verses/search 响应新增 works 字段；作品 kind 增加 essay，PATCH /works/{id} 支持 profile_author 改挂人物
 - `0.96.0`：人物志「诗词共建」：新增 profile_work 表与 9 个作品/作品评论接口（GET /works、POST /profiles/{author}/works、GET/PATCH/DELETE /works/{work_id}、GET/POST /works/{work_id}/notes、PATCH/DELETE /works/{work_id}/notes/{note_id}、POST 回复）；长文批注补 PATCH 与回复接口；profile_note 自动迁移 work_id/parent_id/updated_at；前端新增 #/work/{id} 阅读页、上传编辑表单、评论区编辑/回复。
