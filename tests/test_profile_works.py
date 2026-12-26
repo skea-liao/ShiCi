@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import sqlite3
+import zipfile
+from xml.sax.saxutils import escape as xml_escape
 
 from server import profile_notes as notes_mod
 from tests.helpers import login
@@ -298,12 +302,17 @@ def test_web_profile_works_contract(client):
         "renderWork", "openWorkEditorSheet", "openAnnotationSheet",
         "bindWorkSelection", "plainAnnotatedHtml", "data-work-upload",
         "data-work-edit", "data-work-del", "data-pn-reply", "data-pn-edit",
-        "data-pn-del", "gm-module", "/works?limit=6", "profile_author=",
+        "data-pn-del", "gm-module", "/works?limit=50", "profile_author=",
+        "/works/import", "data-we-url", "data-we-url-go", "data-we-author",
+        'list="we-author-list"', "data-we-file", "arrayBufferToBase64",
+        "personWorkLinks", "workSearchSection", "other: '其他'", "essay: '随笔'",
     ):
         assert token in app, token
     for token in (
         ".gm-module{", ".wcard{", ".work-sheet{", ".pn-replies{",
         ".pn-edit{", ".pn-replybar{", ".work-editor{",
+        ".person-works{", ".person-works-list{", ".we-url-row{",
+        ".search-works{", ".prow-works{",
     ):
         assert token in css, token
 
@@ -338,3 +347,231 @@ def test_init_schema_migrates_profile_note_and_creates_work_table(tmp_path):
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "profile_work" in tables
     conn.close()
+
+
+def test_work_kinds_custom_author_and_rekey_notes(client, db_file):
+    """题材含「其他」；人物可自由填写并可改挂；改挂后评论随人物迁移、锚点可读。"""
+    u, h = login(client, "阿岚")
+    created = client.post(
+        "/api/v1/profiles/张三/works",
+        json={"kind": "other", "title": "张三小传", "content": "少年游历四方。\n后来归隐。", "visibility": "public"},
+        headers=h,
+    )
+    assert created.status_code == 201, created.text
+    work = created.json()
+    assert work["profile_author"] == "张三" and work["kind"] == "other"
+    assert work["kind_label"] == "其他"
+    essay = client.post(
+        "/api/v1/profiles/张三/works",
+        json={"kind": "essay", "title": "随笔一则", "content": "随手记。", "visibility": "public"},
+        headers=h,
+    )
+    assert essay.status_code == 201 and essay.json()["kind_label"] == "随笔"
+
+    wid = work["id"]
+    quote = "少年游历"
+    start = "少年游历四方。".find(quote)
+    note = client.post(
+        f"/api/v1/works/{wid}/notes",
+        json={"block_key": "p0", "start": start, "end": start + len(quote), "quote": quote, "content": "开篇点题。"},
+        headers=h,
+    )
+    assert note.status_code == 201
+    old_anchor = note.json()["anchor_key"]
+    assert client.get(f"/api/v1/works/{wid}/notes/{old_anchor}").status_code == 200
+
+    # 自己填写的人物也能出现在按人物筛选的作品列表里。
+    assert client.get("/api/v1/works", params={"profile_author": "张三"}).json()["total"] == 2
+
+    # 作者把作品改挂到另一个人物（李白）：作品与评论一起迁移，旧锚点失效、新锚点可读。
+    patched = client.patch(
+        f"/api/v1/works/{wid}", json={"profile_author": "李白"}, headers=h
+    )
+    assert patched.status_code == 200, patched.text
+    moved = patched.json()
+    assert moved["profile_author"] == "李白" and moved["note_count"] == 1
+    assert client.get("/api/v1/works", params={"profile_author": "李白"}).json()["total"] == 1
+    assert client.get("/api/v1/works", params={"profile_author": "张三"}).json()["total"] == 1
+    assert len(moved["note_anchors"]) == 1
+    new_anchor = moved["note_anchors"][0]["anchor_key"]
+    assert new_anchor != old_anchor
+    assert client.get(f"/api/v1/works/{wid}/notes/{old_anchor}").status_code == 404
+    items = client.get(f"/api/v1/works/{wid}/notes/{new_anchor}").json()["items"]
+    assert len(items) == 1 and items[0]["content"] == "开篇点题。"
+    conn = sqlite3.connect(db_file)
+    row = conn.execute(
+        "SELECT profile_id, anchor_key FROM profile_note WHERE work_id = ?", (wid,)
+    ).fetchone()
+    conn.close()
+    assert row[0] == "李白" and row[1] == new_anchor
+
+    # 人物名不能改成空。
+    bad = client.patch(f"/api/v1/works/{wid}", json={"profile_author": "  "}, headers=h)
+    assert bad.status_code == 400
+
+
+def _docx_bytes(paragraphs):
+    body = "".join(
+        f"<w:p><w:r><w:t>{xml_escape(p)}</w:t></w:r></w:p>" for p in paragraphs
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        f"<w:body>{body}</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", xml)
+    return buf.getvalue()
+
+
+def test_work_import_word_markdown_txt_and_url(client, monkeypatch):
+    """上传前识别 Word(.docx) / Markdown / TXT / 网页链接，并自动整理段落。"""
+    u, h = login(client, "阿岚")
+    url = "/api/v1/works/import"
+
+    assert client.post(url, json={"source": "file", "filename": "a.txt", "data": "eA=="}).status_code == 401
+
+    # Word：保留段落，标题取文件名。
+    raw = _docx_bytes(["黄州的日子", "他把日子过成诗。"])
+    res = client.post(
+        url,
+        json={"source": "file", "filename": "黄州记.docx", "data": base64.b64encode(raw).decode()},
+        headers=h,
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["format"] == "docx" and data["format_label"] == "Word"
+    assert data["title"] == "黄州记"
+    assert data["paragraphs"] == ["黄州的日子", "他把日子过成诗。"]
+    assert data["text"] == "黄州的日子\n他把日子过成诗。"
+
+    # Markdown：剥掉标题井号 / 列表 / 粗体 / 链接语法，段内硬换行接回。
+    md = "# 黄州记\n\n第一行\n第二行\n\n- **要点**一\n- [链接](https://example.com)\n"
+    res = client.post(
+        url,
+        json={"source": "file", "filename": "黄州记.md", "data": base64.b64encode(md.encode()).decode()},
+        headers=h,
+    )
+    data = res.json()
+    assert data["format"] == "md" and data["format_label"] == "Markdown"
+    assert data["paragraphs"] == ["黄州记", "第一行第二行", "要点一", "链接"]
+
+    # TXT：有空行时按段合并硬换行；没有空行时一行一段。
+    txt = "第一段。\n\n第一段换行\n接上。\n\n第二段。"
+    res = client.post(
+        url,
+        json={"source": "file", "filename": "随手.txt", "data": base64.b64encode(txt.encode()).decode()},
+        headers=h,
+    )
+    data = res.json()
+    assert data["format"] == "txt" and data["title"] == "随手"
+    assert data["paragraphs"] == ["第一段。", "第一段换行接上。", "第二段。"]
+    res = client.post(
+        url,
+        json={"source": "file", "filename": "行.txt", "data": base64.b64encode("一行\n二行".encode()).decode()},
+        headers=h,
+    )
+    assert res.json()["paragraphs"] == ["一行", "二行"]
+
+    # 网页链接：抽取正文、标题，去导航 / 脚本与 h1 重复。
+    from server import work_import as work_import_mod
+    real_fetch_url = work_import_mod.fetch_url
+    monkeypatch.setattr(
+        work_import_mod,
+        "fetch_url",
+        lambda _url: (
+            "<html><head><title>网页标题</title></head><body>"
+            "<nav>菜单栏</nav><h1>大标题</h1>"
+            "<p>第一段。</p><p>第二段<b>加粗</b>。</p>"
+            "<script>bad()</script></body></html>"
+        ),
+    )
+    res = client.post(url, json={"source": "url", "url": "https://example.com/a"}, headers=h)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["format"] == "url" and data["format_label"] == "网页"
+    assert data["title"] == "网页标题"
+    assert data["paragraphs"] == ["第一段。", "第二段加粗。"]
+
+    # 超长自动截断到 5 万字并标记。
+    long_md = "长" * 50050
+    res = client.post(
+        url,
+        json={"source": "file", "filename": "长文.md", "data": base64.b64encode(long_md.encode()).decode()},
+        headers=h,
+    )
+    data = res.json()
+    assert data["truncated"] is True and data["char_count"] == 50000
+    assert "50000" in data["warning"]
+
+    # 旧版 .doc / 不支持的类型 / 损坏的 docx 都给出明确提示。
+    for filename, payload, needle in (
+        ("旧稿.doc", b"abc", "docx"),
+        ("图片.png", b"abc", "仅支持"),
+        ("坏文档.docx", b"not-a-zip", "无法解析"),
+    ):
+        r = client.post(
+            url,
+            json={"source": "file", "filename": filename, "data": base64.b64encode(payload).decode()},
+            headers=h,
+        )
+        assert r.status_code == 400 and needle in r.json()["error"]["message"], r.text
+
+    # 内网 / 本机链接与非 http 协议一律拒绝（避免 SSRF）；先还原 fetch_url 走真实校验。
+    monkeypatch.setattr(work_import_mod, "fetch_url", real_fetch_url)
+    for link in ("http://127.0.0.1:8100/", "http://localhost/", "ftp://example.com/a"):
+        r = client.post(url, json={"source": "url", "url": link}, headers=h)
+        assert r.status_code == 400, (link, r.text)
+
+
+def test_works_searchable_and_cross_linked(client):
+    """共建作品可被搜索命中（标题 / 人物 / 正文），私密作品仅作者可搜到。"""
+    u1, h1 = login(client, "阿岚")
+    u2, h2 = login(client, "老廖")
+    created = _create_work(
+        client, h1, title="东坡在黄州的慢生活", content="竹杖芒鞋轻胜马，谁怕？\n一蓑烟雨任平生。"
+    )
+    wid = created.json()["id"]
+    private = _create_work(
+        client, h1, title="私密手记", content="只给自己看的草稿。", visibility="private"
+    ).json()["id"]
+    assert private
+
+    def search(q, headers=None):
+        r = client.post("/api/v1/verses/search", json={"q": q, "limit": 5}, headers=headers or {})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    by_title = search("慢生活")
+    assert by_title["works"]["total"] == 1
+    item = by_title["works"]["items"][0]
+    assert item["id"] == wid and item["profile_author"] == "苏轼"
+    assert item["kind_label"] == "文章" and "paragraphs" not in item
+
+    # 搜人物名也能带出关于这个人物的共建作品。
+    by_author = search("苏轼")
+    assert any(w["id"] == wid for w in by_author["works"]["items"])
+
+    # 正文命中。
+    by_body = search("竹杖芒鞋")
+    assert any(w["id"] == wid for w in by_body["works"]["items"])
+
+    # 私密作品：匿名与别人搜不到，作者本人能搜到。
+    assert search("私密手记")["works"]["total"] == 0
+    assert search("私密手记", h2)["works"]["total"] == 0
+    mine = search("私密手记", h1)
+    assert mine["works"]["total"] == 1 and mine["works"]["items"][0]["id"] == private
+
+    # 作品阅读页 / 人物各页的前端互跳契约。
+    app = client.get("/app/app.js").text
+    for token in (
+        "personWorkLinks(author, works)",
+        "personWorkLinks(data.author, works)",
+        "personWorkLinks(author, wdata)",
+        "workSearchSection(worksData)",
+        "读${disp(work.profile_author)}长文",
+        "看${disp(work.profile_author)}年谱",
+        "prow-works",
+    ):
+        assert token in app, token

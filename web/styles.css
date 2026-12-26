@@ -1713,6 +1713,52 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
 .pn-empty{padding:16px 0;text-align:center;color:var(--ink-3);font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale))}
 .pn-compose.pn-login{padding-top:10px}
 .pn-compose.pn-login .btn{margin-top:0}
+
+/* 共建作品在人物长文 / 年谱 / 诗作 / 人物志列表中的入口：和系统自带资料链接同一套语言 */
+.person-works{
+  flex:1 0 100%;margin:12px 0 2px;padding:10px 11px;
+  border:1px dashed var(--line);border-radius:10px;background:var(--card);
+}
+.person-works-k{
+  display:block;margin-bottom:7px;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-3);letter-spacing:1px;
+}
+.person-works-list{display:flex;flex-wrap:wrap;gap:7px}
+.person-work-link{
+  display:inline-flex;align-items:center;gap:6px;max-width:100%;
+  padding:6px 10px;border:1px solid var(--line);border-radius:8px;
+  background:var(--paper);color:var(--ink);text-decoration:none;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.person-work-link em{
+  flex:none;font-style:normal;color:var(--accent);
+  font-size:calc(10px * var(--font-scale) * var(--viewport-scale));
+}
+.person-work-link:active{background:var(--accent-soft);border-color:#d8bfb0}
+.pf-read .person-works{margin-top:4px}
+.prow{flex-wrap:wrap}
+.prow-works{
+  flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;
+}
+.prow-works a{
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  color:var(--accent);text-decoration:none;
+  border-bottom:1px dashed var(--accent-soft);padding-bottom:1px;
+  overflow-wrap:anywhere;
+}
+.prow-works a em{font-style:normal;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.prow-works a:active{opacity:.65}
+.search-works{margin:0 0 14px}
+.we-url-row{align-items:flex-end}
+.we-url-btn{flex:none;width:auto;margin-top:0;padding:9px 12px;white-space:nowrap;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale))}
+.we-status{
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  color:var(--accent);line-height:1.5;
+}
+
 @media(max-width:380px){
   .gm-head,.gm-person-head{flex-wrap:wrap}
   .gm-upload{width:100%;text-align:center}

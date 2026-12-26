@@ -26,13 +26,14 @@ WORK_KINDS: dict[str, str] = {
     "article": "文章",
     "novel": "小说",
     "comment": "评论",
-    "other": "随笔",
+    "essay": "随笔",
+    "other": "其他",
 }
 WORK_VISIBILITY = ("public", "private")
 MAX_TITLE = 100
 MAX_SUMMARY = 300
 MAX_CONTENT = 50000
-MAX_PARAGRAPHS = 400
+MAX_PARAGRAPHS = 2000
 
 
 def profile_id_for(author: str) -> str:
@@ -160,6 +161,39 @@ def _visible_clause(viewer_id: str | None) -> tuple[str, tuple]:
     if viewer_id:
         return "(w.visibility = 'public' OR w.author_id = ?)", (viewer_id,)
     return "w.visibility = 'public'", ()
+
+
+def search_works(
+    conn: sqlite3.Connection,
+    q: str,
+    viewer_id: str | None = None,
+    limit: int = 6,
+) -> dict:
+    """按标题 / 简介 / 人物 / 正文检索公开共建作品（登录者也能搜到自己的私密作品）。"""
+    query = str(q or "").strip()
+    if not query:
+        return {"total": 0, "items": []}
+    clause, vargs = _visible_clause(viewer_id)
+    like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    cond = (
+        f"{clause} AND (w.title LIKE ? ESCAPE '\\' OR w.summary LIKE ? ESCAPE '\\' "
+        "OR w.profile_author LIKE ? ESCAPE '\\' OR w.paragraphs LIKE ? ESCAPE '\\')"
+    )
+    args = (*vargs, like, like, like, like)
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM profile_work w WHERE {cond}", args
+    ).fetchone()[0]
+    limit = max(1, min(20, int(limit)))
+    rows = conn.execute(
+        f"""
+        SELECT w.* FROM profile_work w
+        WHERE {cond}
+        ORDER BY w.created_at DESC, w.id DESC
+        LIMIT ?
+        """,
+        (*args, limit),
+    ).fetchall()
+    return {"total": total, "items": [_work_dict(conn, r, viewer_id) for r in rows]}
 
 
 def list_works(
@@ -330,6 +364,7 @@ def update_work(
     work_id: str,
     user_id: str,
     *,
+    profile_author: str | None = None,
     kind: str | None = None,
     title: str | None = None,
     summary: str | None = None,
@@ -343,6 +378,14 @@ def update_work(
         raise ApiError("FORBIDDEN", 403, "只能编辑自己上传的作品")
     new_kind = _clean_kind(kind) if kind is not None else row["kind"]
     new_title = _clean_title(title) if title is not None else row["title"]
+    if profile_author is not None:
+        new_author = str(profile_author or "").strip()
+        if not new_author or len(new_author) > 40:
+            raise ApiError("VALIDATION_ERROR", 400, "人物名不合法")
+        new_profile_id = profile_id_for(new_author)
+    else:
+        new_author = row["profile_author"]
+        new_profile_id = row["profile_id"]
     paragraphs = _parse_paragraphs(row["paragraphs"])
     content_changed = content is not None
     if content_changed:
@@ -357,16 +400,36 @@ def update_work(
     conn.execute(
         """
         UPDATE profile_work
-        SET kind = ?, title = ?, summary = ?, paragraphs = ?, visibility = ?, updated_at = ?
+        SET profile_id = ?, profile_author = ?, kind = ?, title = ?, summary = ?,
+            paragraphs = ?, visibility = ?, updated_at = ?
         WHERE id = ?
         """,
         (
-            new_kind, new_title, new_summary,
+            new_profile_id, new_author, new_kind, new_title, new_summary,
             json.dumps(paragraphs, ensure_ascii=False), new_visibility, now, work_id,
         ),
     )
+    if new_profile_id != row["profile_id"]:
+        # 改挂到另一个人物：作品评论的归属与锚点键都要跟着人物 id 迁移。
+        note_rows = conn.execute(
+            "SELECT id, block_key, start, end, quote FROM profile_note WHERE work_id = ?",
+            (work_id,),
+        ).fetchall()
+        for note in note_rows:
+            new_key = anchor_key(
+                new_profile_id,
+                note["block_key"],
+                note["start"],
+                note["end"],
+                note["quote"],
+                work_id=work_id,
+            )
+            conn.execute(
+                "UPDATE profile_note SET profile_id = ?, anchor_key = ? WHERE id = ?",
+                (new_profile_id, new_key, note["id"]),
+            )
     if content_changed:
-        _reconcile_notes(conn, work_id, row["profile_id"], work_block_map(paragraphs))
+        _reconcile_notes(conn, work_id, new_profile_id, work_block_map(paragraphs))
     conn.commit()
     return get_work(conn, work_id, user_id)
 

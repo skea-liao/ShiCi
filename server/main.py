@@ -58,6 +58,7 @@ from server.db import (
 from server import collections as collections_mod
 from server import profile_notes as profile_notes_mod
 from server import profile_works as profile_works_mod
+from server import work_import as work_import_mod
 from server import profiles as profiles_mod
 from server import readings as readings_mod
 from server.discover import associate_text, recommendations
@@ -315,7 +316,7 @@ class ProfileNoteTextBody(BaseModel):
 
 
 class ProfileWorkBody(BaseModel):
-    kind: Literal["article", "novel", "comment", "other"] = "article"
+    kind: Literal["article", "novel", "comment", "essay", "other"] = "article"
     title: str = Field(min_length=1, max_length=100)
     summary: str = Field(default="", max_length=300)
     content: str = Field(min_length=1, max_length=50000)
@@ -323,11 +324,19 @@ class ProfileWorkBody(BaseModel):
 
 
 class ProfileWorkPatchBody(BaseModel):
-    kind: Literal["article", "novel", "comment", "other"] | None = None
+    profile_author: str | None = Field(default=None, min_length=1, max_length=40)
+    kind: Literal["article", "novel", "comment", "essay", "other"] | None = None
     title: str | None = Field(default=None, min_length=1, max_length=100)
     summary: str | None = Field(default=None, max_length=300)
     content: str | None = Field(default=None, min_length=1, max_length=50000)
     visibility: Literal["public", "private"] | None = None
+
+
+class WorkImportBody(BaseModel):
+    source: Literal["file", "url"]
+    filename: str = Field(default="", max_length=255)
+    data: str = Field(default="", max_length=12000000)
+    url: str = Field(default="", max_length=2000)
 
 
 # ---------- 系统 ----------
@@ -616,7 +625,16 @@ def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None
         index.close()
     if conn is not None:
         attach_poem_stats(conn, items, viewer_id)
-    return {"items": items, "next_cursor": None, "author": author_match}
+    works = (
+        profile_works_mod.search_works(conn, q.strip(), viewer_id)
+        if conn is not None else {"total": 0, "items": []}
+    )
+    return {
+        "items": items,
+        "next_cursor": None,
+        "author": author_match,
+        "works": works,
+    }
 
 
 @app.get("/api/v1/verses/search")
@@ -1249,6 +1267,20 @@ def create_profile_work(
         body.content,
         body.visibility,
     )
+
+
+@app.post("/api/v1/works/import")
+def import_profile_work(
+    body: WorkImportBody,
+    user=Depends(require_user),
+):
+    """识别并整理上传来源：Word(.docx) / Markdown / TXT 文件或公开网页链接。
+
+    登录后可用，只做解析不落库；返回标题与整理后的正文，前端可继续编辑后发布。
+    """
+    if body.source == "url":
+        return work_import_mod.import_url(body.url)
+    return work_import_mod.import_file(body.filename, body.data)
 
 
 @app.get("/api/v1/works/{work_id}")

@@ -427,9 +427,27 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
     }
   ],
   "next_cursor": null,
-  "author": null
+  "author": null,
+  "works": {
+    "total": 1,
+    "items": [
+      {
+        "id": "wrk_...",
+        "profile_author": "苏轼",
+        "kind": "essay",
+        "kind_label": "随笔",
+        "title": "在黄州，苏轼如何把日子过成诗",
+        "summary": "……",
+        "excerpt": "……",
+        "char_count": 47,
+        "note_count": 0
+      }
+    ]
+  }
 }
 ```
+
+`works`：诗词共建作品检索（标题 / 简介 / 人物 / 正文模糊匹配）；只返回公开作品，登录用户额外能搜到自己的私密作品；最多 6 篇。前端在检索结果同屏展示，与诗作卡片互相引用。
 
 **诗作卡片状态**：`/verses/search`、`/authors/{author}`、`/dynasties/{dynasty}`（`featured`）、`/discover`、`/collections/{id}`、`/clues/{kind}/{value}`、`/me/overview`（`poems` 与 `starters`）返回的每首诗都带两个字段：
 
@@ -449,6 +467,24 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 ```
 
 `q` 必填（1–100 字）；`limit` 上限 50；`include=poem` 时附带全诗。GET 接口语义与调用方式保持不变。
+
+#### POST `/api/v1/works/import`
+
+上传作品前的格式识别与自动整理（需登录，不落库）：
+
+```json
+{ "source": "file", "filename": "黄州记.docx", "data": "<base64>" }
+{ "source": "url", "url": "https://example.com/article" }
+```
+
+- 支持 Word（`.docx`）、Markdown（`.md`）、TXT（`.txt`）与公开网页链接；旧版 `.doc` 请另存为 `.docx`。
+- 返回 `{title, text, paragraphs, char_count, format, format_label, truncated, warning}`，`text` 为整理后的「一段一行」纯文本，可直接填入编辑框继续修改。
+- 自动整理：剥离 Markdown 标记、合并段内硬换行、去除空段与脚本/导航；超过 50,000 字自动截断并置 `truncated: true`。
+- 网页链接仅允许 `http/https`，逐跳校验并拒绝内网 / 本机地址（防 SSRF），限制 10 秒超时、2MB 响应；文件上限 8MB。
+
+#### 作品类型与人物
+
+`GET /api/v1/works` / `POST /api/v1/profiles/{author}/works` / `PATCH /api/v1/works/{work_id}` 的 `kind` 取 `article`（文章）、`novel`（小说）、`comment`（评论）、`essay`（随笔）、`other`（其他）。`PATCH` 可传 `profile_author` 改挂人物，作品评论随人物迁移并重算锚点。
 
 #### GET `/api/v1/verses/{verse_id}`
 
@@ -1041,6 +1077,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.97.0`：新增 POST /api/v1/works/import（Word/Markdown/TXT/网页链接识别整理，网页抓取防 SSRF）；/verses/search 响应新增 works 字段；作品 kind 增加 essay，PATCH /works/{id} 支持 profile_author 改挂人物
 - `0.96.0`：人物志「诗词共建」：新增 profile_work 表与 9 个作品/作品评论接口（GET /works、POST /profiles/{author}/works、GET/PATCH/DELETE /works/{work_id}、GET/POST /works/{work_id}/notes、PATCH/DELETE /works/{work_id}/notes/{note_id}、POST 回复）；长文批注补 PATCH 与回复接口；profile_note 自动迁移 work_id/parent_id/updated_at；前端新增 #/work/{id} 阅读页、上传编辑表单、评论区编辑/回复。
 - `0.95.5`：collections_data 扩容；collections resolver 支持作者别名与同前缀精确优先。
 - `0.95.4`：仅前端展示调整，接口不变

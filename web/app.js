@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.96.0';
-import { normalizeText } from './variants.js?v=0.96.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.96.0';
+import { T2S } from './t2s.js?v=0.97.0';
+import { normalizeText } from './variants.js?v=0.97.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.97.0';
 
 const API = '/api/v1';
 
@@ -1742,16 +1742,20 @@ async function renderAuthorIndex(author, myEpoch) {
   let data;
   let briefs = [];
   let commentData = { total: 0, items: [] };
+  let works = { total: 0, items: [] };
   try {
-    const [authorData, profileData, cmtData] = await Promise.all([
+    const [authorData, profileData, cmtData, workData] = await Promise.all([
       api(`/authors/${encodeURIComponent(author)}?offset=0&limit=30`),
       api('/profiles').catch(() => ({ items: [] })),
       api(`/authors/${encodeURIComponent(author)}/comments?offset=0&limit=3`)
+        .catch(() => ({ total: 0, items: [] })),
+      api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
     ]);
     data = authorData;
     briefs = Array.isArray(profileData.items) ? profileData.items : [];
     if (cmtData && typeof cmtData === 'object') commentData = cmtData;
+    if (workData && typeof workData === 'object') works = workData;
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
@@ -1776,6 +1780,7 @@ async function renderAuthorIndex(author, myEpoch) {
       <span class="author-links">${otherLinks.map((it) =>
         `<a href="${esc(it.href)}">${disp(it.label)} ›</a>`).join('')}</span>
     </div>
+    ${personWorkLinks(author, works)}
     <div class="author-cmts">
       <div class="sec-title"><span>关于${disp(author)}诗词的评论</span><em id="author-cmt-count">${cmtTotal ? `${cmtTotal} 条` : ''}</em></div>
       <div id="author-cmt-list">${cmtTotal
@@ -2052,7 +2057,10 @@ async function renderLibrary(q, myEpoch, scope) {
     const pageSize = isThought ? 6 : 20;
     const isNew = !append || !searchCtx || searchCtx.query !== query;
     if (isNew) {
-      searchCtx = { query, isThought, seen: new Set(), uniq: [], offset: 0, done: isThought };
+      searchCtx = {
+        query, isThought, seen: new Set(), uniq: [], offset: 0, done: isThought,
+        worksHtml: '', worksTotal: 0,
+      };
       count.textContent = '检索中…';
       body.innerHTML = loading('检索诗词库…');
     }
@@ -2080,6 +2088,12 @@ async function renderLibrary(q, myEpoch, scope) {
         await renderAuthorIndex(data.author, myEpoch);
         return;
       }
+      if (isNew) {
+        const worksData = data.works || { total: 0, items: [] };
+        const workItems = Array.isArray(worksData.items) ? worksData.items : [];
+        ctx.worksTotal = Number(worksData.total || workItems.length);
+        ctx.worksHtml = workSearchSection(worksData);
+      }
       const raw = data.items || [];
       const added = [];
       for (const item of raw) {
@@ -2090,7 +2104,7 @@ async function renderLibrary(q, myEpoch, scope) {
       }
       ctx.offset += raw.length;
       ctx.uniq.push(...added);
-      if (isNew && !ctx.uniq.length) {
+      if (isNew && !ctx.uniq.length && !ctx.worksHtml) {
         count.textContent = '命中 0 首';
         setCards([]);
         body.innerHTML = emptyState({ title: '没找到这首诗', text: '换个关键词再试试。' });
@@ -2098,14 +2112,18 @@ async function renderLibrary(q, myEpoch, scope) {
       }
       // 当前页未填满 / 长句 / 到上限 200 条，视为没有更多
       ctx.done = ctx.isThought || raw.length < pageSize || ctx.offset >= 200;
+      const workSuffix = ctx.worksTotal ? ` · ${ctx.worksTotal} 篇共建作品` : '';
       count.textContent = ctx.done && ctx.offset < 200
-        ? `命中 ${ctx.uniq.length} 首`
-        : `已显示 ${ctx.uniq.length} 首`;
+        ? `命中 ${ctx.uniq.length} 首${workSuffix}`
+        : `已显示 ${ctx.uniq.length} 首${workSuffix}`;
       setCards(ctx.uniq);
-      body.innerHTML = ctx.uniq.map((item, i) => libraryCard(item, i)).join('')
-        + (ctx.done
-          ? `<div class="lib-more-end">已显示${ctx.offset >= 200 ? '' : '全部'} ${ctx.uniq.length} 首</div>`
-          : `<button type="button" class="lib-more" data-search-more>加载更多</button>`);
+      const poemHtml = ctx.uniq.length
+        ? ctx.uniq.map((item, i) => libraryCard(item, i)).join('')
+          + (ctx.done
+            ? `<div class="lib-more-end">已显示${ctx.offset >= 200 ? '' : '全部'} ${ctx.uniq.length} 首</div>`
+            : `<button type="button" class="lib-more" data-search-more>加载更多</button>`)
+        : `<div class="lib-more-end">没有找到相关诗句，看看上面的共建作品</div>`;
+      body.innerHTML = ctx.worksHtml + poemHtml;
     } catch (error) {
       if (epoch !== myEpoch || searchCtx !== ctx) return;
       if (isNew) {
@@ -2169,10 +2187,34 @@ async function renderLibrary(q, myEpoch, scope) {
 }
 
 // ── 诗词共建：用户上传的文章 / 小说 / 评论 ──
-const WORK_KINDS = { article: '文章', novel: '小说', comment: '评论', other: '随笔' };
+const WORK_KINDS = { article: '文章', novel: '小说', comment: '评论', essay: '随笔', other: '其他' };
 
 function workKindLabel(kind) {
   return WORK_KINDS[kind] || '作品';
+}
+
+// 人物长文 / 年谱 / 诗作 / 作者页共用的「共建作品」入口：按人物列出已上传文章标题，
+// 样式与系统自带的资料互跳一致；作品阅读页再链回该人物的长文、年谱与诗作，互相引用。
+function personWorkLinks(author, works) {
+  const items = (works && Array.isArray(works.items)) ? works.items : [];
+  if (!items.length) return '';
+  const total = Number((works && works.total) || items.length);
+  return `<div class="person-works" aria-label="关于${esc(author)}的共建作品">
+    <span class="person-works-k">诗词共建 · 关于${disp(author)}的${total}篇作品</span>
+    <div class="person-works-list">${items.map((w) =>
+      `<a class="person-work-link" href="#/work/${encodeURIComponent(w.id)}"><em>${esc(workKindLabel(w.kind))}</em>${disp(w.title || '')}</a>`).join('')}</div>
+  </div>`;
+}
+
+// 搜索结果中的共建作品区：按标题 / 人物 / 正文命中，和诗句结果同屏互相引用。
+function workSearchSection(works) {
+  const items = (works && Array.isArray(works.items)) ? works.items : [];
+  if (!items.length) return '';
+  const total = Number((works && works.total) || items.length);
+  return `<section class="search-works" aria-label="相关共建作品">
+    <div class="sec-title"><span>诗词共建</span><em>${total} 篇相关作品</em></div>
+    <div class="gm-grid">${items.map((it) => workCard(it)).join('')}</div>
+  </section>`;
 }
 
 // 共建作品卡：体裁 + 人物 + 标题 + 摘要 + 作者/字数/评论数，整卡可点进阅读页。
@@ -2195,8 +2237,18 @@ function workCard(item) {
   </a>`;
 }
 
-// 上传 / 编辑作品弹层：选人物、体裁、标题、简介、展示范围与正文。
-// 支持从本地读取 .txt / .md 文本填入正文，再发布到人物志「诗词共建」。
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+// 上传 / 编辑作品弹层：写哪个人物（可直接输入或从建议里选）、体裁、标题、简介、展示范围与正文。
+// 支持识别 Word(.docx) / Markdown / TXT 文件与网页链接，自动整理格式后填入正文，可继续修改再发布。
 function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = false, onDone } = {}) {
   if (!session.token) {
     toast('登录后才能上传作品');
@@ -2212,21 +2264,21 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   addAuthor(profileAuthor);
   PEOPLE_ROSTER.forEach((p) => addAuthor(p.author));
   if (work) addAuthor(work.profile_author);
-  const currentAuthor = work ? work.profile_author : (profileAuthor || authors[0] || '');
+  const currentAuthor = work ? work.profile_author : (profileAuthor || '');
   const kindOpts = Object.entries(WORK_KINDS).map(([value, label]) =>
     `<option value="${value}"${(work && work.kind) === value ? ' selected' : ''}>${label}</option>`).join('');
-  const authorOpts = authors.map((name) =>
-    `<option value="${esc(name)}"${name === currentAuthor ? ' selected' : ''}>${disp(name)}</option>`).join('');
+  const authorOptions = authors.map((name) => `<option value="${esc(name)}"></option>`).join('');
   const contentText = work
     ? (work.content || (work.paragraphs || []).map((p) => p.text || '').join('\n'))
     : '';
   const { el, close } = openSheet(`<div class="sheet-head"><b>${work ? '编辑作品' : '上传我的作品'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="work-editor">
       <div class="we-row">
-        <label class="we-field"><span>写哪个人物</span>
-          <select data-we-author ${lockAuthor || work ? 'disabled' : ''}>${authorOpts}</select>
+        <label class="we-field"><span>写哪个人物（可直接输入或修改）</span>
+          <input data-we-author list="we-author-list" maxlength="40" value="${esc(currentAuthor)}" placeholder="如：苏轼，也可以填其他人物" autocomplete="off">
+          <datalist id="we-author-list">${authorOptions}</datalist>
         </label>
-        <label class="we-field"><span>体裁</span>
+        <label class="we-field"><span>题材</span>
           <select data-we-kind>${kindOpts}</select>
         </label>
       </div>
@@ -2239,6 +2291,12 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
       <label class="we-field"><span>正文（每段换行）</span>
         <textarea data-we-content maxlength="50000" placeholder="写下你关于这个人物的文章、小说或评论…">${esc(contentText)}</textarea>
       </label>
+      <div class="we-row we-url-row">
+        <label class="we-field"><span>从网页链接读取</span>
+          <input data-we-url maxlength="2000" placeholder="粘贴文章链接 https://… 自动提取标题与正文" autocomplete="off">
+        </label>
+        <button type="button" class="btn ghost we-url-btn" data-we-url-go>读取链接</button>
+      </div>
       <div class="we-row we-row-bottom">
         <label class="we-field"><span>展示范围</span>
           <select data-we-vis>
@@ -2247,11 +2305,12 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
           </select>
         </label>
         <label class="we-file">
-          <span>从本地读取 .txt / .md</span>
-          <input type="file" data-we-file accept=".txt,.md,.markdown,text/plain">
+          <span>从文件读取 Word / Markdown / TXT</span>
+          <input type="file" data-we-file accept=".docx,.doc,.txt,.md,.markdown,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         </label>
       </div>
-      <div class="we-hint">最多 50,000 字。发布后仍可编辑或删除；公开作品所有人都能划线评论、互相回复。</div>
+      <div class="we-status" data-we-status hidden></div>
+      <div class="we-hint">支持 Word(.docx)、Markdown、TXT 与网页链接，读入后自动整理段落，可继续修改；最多 50,000 字。发布后仍可编辑或删除；公开作品所有人都能划线评论、互相回复。</div>
     </div>
     <button class="btn" data-we-save>${work ? '保存修改' : '发布到人物志'}</button>`);
   const titleEl = $('[data-we-title]', el);
@@ -2261,28 +2320,84 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const visEl = $('[data-we-vis]', el);
   const authorEl = $('[data-we-author]', el);
   const fileEl = $('[data-we-file]', el);
+  const urlEl = $('[data-we-url]', el);
+  const urlBtn = $('[data-we-url-go]', el);
+  const statusEl = $('[data-we-status]', el);
   const saveBtn = $('[data-we-save]', el);
+  const setStatus = (text) => {
+    if (!statusEl) return;
+    statusEl.textContent = text || '';
+    statusEl.hidden = !text;
+  };
+  const applyImport = (result, fallbackName = '') => {
+    if (!result) return;
+    contentEl.value = result.text || '';
+    if (!titleEl.value.trim()) {
+      const base = String(fallbackName || '').replace(/\.[^.]+$/, '');
+      titleEl.value = String(result.title || base || '').slice(0, 100);
+    }
+    if (result.truncated) {
+      toast(result.warning || '内容超过 50,000 字，已保留前 50,000 字');
+    } else {
+      toast(`已识别为${result.format_label || '文本'}，可继续修改后${work ? '保存' : '发布'}`);
+    }
+    contentEl.focus();
+  };
   if (fileEl) {
-    fileEl.onchange = () => {
+    fileEl.onchange = async () => {
       const file = fileEl.files && fileEl.files[0];
       if (!file) return;
-      if (file.size > 600000) { toast('文件太大，请控制在 50,000 字以内'); fileEl.value = ''; return; }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = String(reader.result || '').replace(/\r\n?/g, '\n');
-        if (text.length > 50000) toast('文件超过 50,000 字，已保留前 50,000 字');
-        contentEl.value = text.slice(0, 50000);
-        if (!titleEl.value.trim()) titleEl.value = file.name.replace(/\.(txt|md|markdown)$/i, '').slice(0, 100);
-      };
-      reader.onerror = () => toast('文件读取失败');
-      reader.readAsText(file, 'utf-8');
+      if (/\.doc$/i.test(file.name)) {
+        toast('旧版 .doc 请先在 Word 里另存为 .docx 再上传');
+        fileEl.value = '';
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        toast('文件过大，请控制在 8MB 以内');
+        fileEl.value = '';
+        return;
+      }
+      setStatus('正在读取文件并整理格式…');
+      try {
+        const b64 = arrayBufferToBase64(await file.arrayBuffer());
+        const result = await api('/works/import', {
+          method: 'POST',
+          body: { source: 'file', filename: file.name, data: b64 },
+        });
+        applyImport(result, file.name);
+      } catch (error) {
+        toast(error.message || '文件读取失败');
+      } finally {
+        fileEl.value = '';
+        setStatus('');
+      }
+    };
+  }
+  if (urlBtn) {
+    urlBtn.onclick = async () => {
+      const url = urlEl.value.trim();
+      if (!url) { toast('先粘贴网页链接'); urlEl.focus(); return; }
+      urlBtn.disabled = true;
+      setStatus('正在打开链接并提取正文…');
+      try {
+        const result = await api('/works/import', {
+          method: 'POST',
+          body: { source: 'url', url },
+        });
+        applyImport(result, '');
+      } catch (error) {
+        toast(error.message || '链接读取失败');
+      } finally {
+        urlBtn.disabled = false;
+        setStatus('');
+      }
     };
   }
   saveBtn.onclick = async () => {
-    const author = work ? work.profile_author : (authorEl.value || '').trim();
+    const author = (authorEl.value || '').trim();
     const title = titleEl.value.trim();
     const content = contentEl.value.trim();
-    if (!author) { toast('请选择要写的人物'); return; }
+    if (!author) { toast('请填写写哪个人物'); authorEl.focus(); return; }
     if (!title) { toast('先写一个标题'); titleEl.focus(); return; }
     if (!content) { toast('正文还没写'); contentEl.focus(); return; }
     saveBtn.disabled = true;
@@ -2292,6 +2407,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
         kind: kindEl.value, title, summary: summaryEl.value.trim(),
         content, visibility: visEl.value,
       };
+      if (work) body.profile_author = author;
       const saved = work
         ? await api(`/works/${encodeURIComponent(work.id)}`, { method: 'PATCH', body })
         : await api(`/profiles/${encodeURIComponent(author)}/works`, { method: 'POST', body });
@@ -2320,7 +2436,7 @@ async function renderPeople(myEpoch) {
     const [pdata, sdata, wdata] = await Promise.all([
       api('/profiles', { token: '' }),
       session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
-      api('/works?limit=6').catch(() => ({ total: 0, items: [], annotation_total: 0 })),
+      api('/works?limit=50').catch(() => ({ total: 0, items: [], annotation_total: 0 })),
     ]);
     if (epoch !== myEpoch) return;
     profs = Array.isArray(pdata.items) ? pdata.items : [];
@@ -2340,11 +2456,24 @@ async function renderPeople(myEpoch) {
       .map((s) => s.value.slice(7)),
   ]);
   const hasProfile = new Set(profs.map((p) => p.author));
+  const allWorkItems = Array.isArray(works.items) ? works.items : [];
+  const worksByAuthor = new Map();
+  allWorkItems.forEach((w) => {
+    const name = String(w.profile_author || '').trim();
+    if (!name) return;
+    if (!worksByAuthor.has(name)) worksByAuthor.set(name, []);
+    worksByAuthor.get(name).push(w);
+  });
   const extras = profs.filter((p) => !PEOPLE_ROSTER.some((r) => r.author === p.author))
     .map((p) => ({ author: p.author, dynasty: p.dynasty, verse: '' }));
-  const roster = [...extras, ...PEOPLE_ROSTER];
-  const workItems = Array.isArray(works.items) ? works.items : [];
-  const workTotal = Number(works.total || workItems.length);
+  // 自己填写的人物（不在固定人序里）只要上传过作品，也在人物志列表里有一行可直达。
+  const knownAuthors = new Set([...PEOPLE_ROSTER.map((r) => r.author), ...extras.map((p) => p.author)]);
+  const workExtras = Array.from(worksByAuthor.keys())
+    .filter((name) => !knownAuthors.has(name))
+    .map((name) => ({ author: name, dynasty: '', verse: '' }));
+  const roster = [...extras, ...workExtras, ...PEOPLE_ROSTER];
+  const workItems = allWorkItems.slice(0, 6);
+  const workTotal = Number(works.total || allWorkItems.length);
   const noteTotal = Number(works.annotation_total || 0);
   viewEl.onclick = (event) => {
     if (event.target.closest('[data-work-upload]')) {
@@ -2382,12 +2511,15 @@ async function renderPeople(myEpoch) {
         ...(NOVEL_SLUGS[key] ? [`<a class="prow-btn primary" href="#/novel/${esc(NOVEL_SLUGS[key])}">小说</a>`] : []),
         `<a class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作</a>`,
       ];
+      const rowWorks = worksByAuthor.get(key) || [];
       return `<div class="prow">
         <div class="prow-main">
           <div class="prow-name"><b>${disp(key)}</b><em>${disp(p.dynasty)}</em>${followed.has(key) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
           ${p.verse ? `<div class="prow-verse">${disp(p.verse)}</div>` : ''}
         </div>
         <div class="prow-btns">${btns.join('')}</div>
+        ${rowWorks.length ? `<div class="prow-works" aria-label="关于${esc(key)}的共建作品">${rowWorks.map((w) =>
+          `<a href="#/work/${encodeURIComponent(w.id)}"><em>${esc(workKindLabel(w.kind))}</em>${disp(w.title || '')}</a>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}`;
 }
@@ -2404,7 +2536,7 @@ async function renderPerson(author, myEpoch) {
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/authors/${encodeURIComponent(key)}?offset=0&limit=1`).catch(() => ({ total: 0 })),
       session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
-      api(`/works?profile_author=${encodeURIComponent(key)}&limit=20`)
+      api(`/works?profile_author=${encodeURIComponent(key)}&limit=50`)
         .catch(() => ({ total: 0, items: [] })),
     ]);
     if (epoch !== myEpoch) return;
@@ -2529,14 +2661,23 @@ function plainAnnotatedHtml(text, anchors) {
 async function renderWork(workId, myEpoch) {
   viewEl.innerHTML = `<section class="page">${loading('载入共建作品…')}</section>`;
   let work;
+  let profs = [];
   try {
-    work = await api(`/works/${encodeURIComponent(workId)}`);
+    const [wdata, pdata] = await Promise.all([
+      api(`/works/${encodeURIComponent(workId)}`),
+      api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+    ]);
+    work = wdata;
+    profs = Array.isArray(pdata.items) ? pdata.items : [];
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
     return;
   }
   if (epoch !== myEpoch) return;
+  const workAuthor = String(work.profile_author || '').trim();
+  const workHasProfile = profs.some((p) => p.author === workAuthor || p.id === workAuthor);
+  const workChronicle = CHRONICLE_SLUGS[workAuthor];
   const anchorsByBlock = new Map();
   for (const a of (work.note_anchors || [])) {
     if (!anchorsByBlock.has(a.block_key)) anchorsByBlock.set(a.block_key, []);
@@ -2574,6 +2715,8 @@ async function renderWork(workId, myEpoch) {
       <span class="work-tip">${session.token ? '划选任意一句，就能写下划线评论；点句末数字看大家的评论与回复。' : '登录后可以划选任意一句写下评论，也能回复其他读者。'}</span>
       <div class="work-links">
         <a class="btn ghost" href="#/people/${encodeURIComponent(work.profile_author)}">看${disp(work.profile_author)}人物志</a>
+        ${workHasProfile ? `<a class="btn ghost" href="#/profile/${encodeURIComponent(work.profile_author)}">读${disp(work.profile_author)}长文</a>` : ''}
+        ${workChronicle ? `<a class="btn ghost" href="#/chronicle/${esc(workChronicle)}">看${disp(work.profile_author)}年谱</a>` : ''}
         <a class="btn ghost" href="#/author/${encodeURIComponent(work.profile_author)}">看${disp(work.profile_author)}诗作</a>
       </div>
     </div>
@@ -2617,8 +2760,15 @@ async function renderWork(workId, myEpoch) {
 async function renderProfile(author, myEpoch) {
   const key = String(author || '').trim();
   let data;
+  let works = { total: 0, items: [] };
   try {
-    data = await api(`/profiles/${encodeURIComponent(key)}`, { token: '' });
+    const [pdata, wdata] = await Promise.all([
+      api(`/profiles/${encodeURIComponent(key)}`, { token: '' }),
+      api(`/works?profile_author=${encodeURIComponent(key)}&limit=20`)
+        .catch(() => ({ total: 0, items: [] })),
+    ]);
+    data = pdata;
+    if (wdata && typeof wdata === 'object') works = wdata;
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
@@ -2764,6 +2914,7 @@ async function renderProfile(author, myEpoch) {
       <button class="btn ghost pf-col-btn" data-profile-author="${esc(data.author)}">看${disp(data.author)}全部诗作</button>
       <button class="btn pf-col-btn" data-profile-collection="${esc('author:' + data.author)}">进入${disp(data.author)}诗单 · 接着打卡</button>
     </div>
+    ${personWorkLinks(data.author, works)}
   </section>`;
 
   const colBtn = $('[data-profile-collection]', viewEl);
@@ -2813,9 +2964,11 @@ async function renderChronicle(slug, myEpoch) {
     <div class="pf-read" id="chronicle-read"></div>
   </section>`;
   try {
-    const [res, pdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.96.0`),
+    const [res, pdata, wdata] = await Promise.all([
+      fetch(`./chronicle_sushi.html?v=0.97.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+      api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
+        .catch(() => ({ total: 0, items: [] })),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
@@ -2829,7 +2982,8 @@ async function renderChronicle(slug, myEpoch) {
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
     const read = $('#chronicle-read');
     if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
-      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('');
+      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
+      + personWorkLinks(author, wdata);
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#chronicle-body');
@@ -2860,9 +3014,11 @@ async function renderNovel(slug, myEpoch) {
     <div class="pf-read" id="novel-read"></div>
   </section>`;
   try {
-    const [res, pdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.96.0`),
+    const [res, pdata, wdata] = await Promise.all([
+      fetch(`./novel_xinqiji/index.html?v=0.97.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
+      api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
+        .catch(() => ({ total: 0, items: [] })),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
     const html = await res.text();
@@ -2875,7 +3031,8 @@ async function renderNovel(slug, myEpoch) {
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
     const read = $('#novel-read');
     if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
-      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('');
+      + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
+      + personWorkLinks(author, wdata);
     initNovelPaging(myEpoch, slug);
   } catch (error) {
     if (epoch !== myEpoch) return;
