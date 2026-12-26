@@ -1,0 +1,382 @@
+"""人物志「诗词共建」：用户上传关于人物的文章、小说、评论等作品。
+
+- 作品公开或仅自己可见（可控展示范围）；作者可以编辑、删除自己的作品；
+- 每篇作品按自然段保存，段落 key 为 p0/p1……，供划线与评论锚定；
+- 编辑正文时尝试按原句重定位已有批注，确实找不到的旧批注才清理；
+- 作品删除时同步清理其批注；公开作品的所有访客可读，写入/编辑/回复需登录。
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+
+from server.db import fetch_user
+from server.errors import ApiError
+from server.ids import new_id, now_iso
+from server.profile_notes import (
+    _resolve_anchor,
+    anchor_key,
+    delete_work_notes,
+    work_block_map,
+)
+from server.profiles_data import get_profile
+
+WORK_KINDS: dict[str, str] = {
+    "article": "文章",
+    "novel": "小说",
+    "comment": "评论",
+    "other": "随笔",
+}
+WORK_VISIBILITY = ("public", "private")
+MAX_TITLE = 100
+MAX_SUMMARY = 300
+MAX_CONTENT = 50000
+MAX_PARAGRAPHS = 400
+
+
+def profile_id_for(author: str) -> str:
+    """人物志里的稳定归属键：已有策展长文用其 id，其余人物用作者名。"""
+    data = get_profile(author)
+    return data["id"] if data else author
+
+
+def normalize_paragraphs(content: str) -> list[str]:
+    raw = str(content or "").replace("\r\n", "\n").replace("\r", "\n")
+    paragraphs = [line.strip() for line in raw.split("\n") if line.strip()]
+    if not paragraphs:
+        raise ApiError("VALIDATION_ERROR", 400, "正文不能为空")
+    if len(paragraphs) > MAX_PARAGRAPHS:
+        raise ApiError("VALIDATION_ERROR", 400, f"正文段落不能超过 {MAX_PARAGRAPHS} 段")
+    if sum(len(p) for p in paragraphs) > MAX_CONTENT:
+        raise ApiError("VALIDATION_ERROR", 400, f"正文不能超过 {MAX_CONTENT} 字")
+    return paragraphs
+
+
+def _clean_title(title: str) -> str:
+    value = str(title or "").strip()
+    if not value or len(value) > MAX_TITLE:
+        raise ApiError("VALIDATION_ERROR", 400, f"标题需为 1–{MAX_TITLE} 字")
+    return value
+
+
+def _clean_kind(kind: str) -> str:
+    if kind not in WORK_KINDS:
+        raise ApiError("VALIDATION_ERROR", 400, "作品类型不合法")
+    return kind
+
+
+def _clean_visibility(value: str) -> str:
+    if value not in WORK_VISIBILITY:
+        raise ApiError("VALIDATION_ERROR", 400, "展示范围不合法")
+    return value
+
+
+def _clean_summary(summary: str, paragraphs: list[str]) -> str:
+    value = str(summary or "").strip()
+    if len(value) > MAX_SUMMARY:
+        raise ApiError("VALIDATION_ERROR", 400, f"简介不能超过 {MAX_SUMMARY} 字")
+    if not value:
+        value = "".join(paragraphs)[:90]
+    return value
+
+
+def _parse_paragraphs(raw: str) -> list[str]:
+    try:
+        data = json.loads(raw or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [str(x) for x in data if str(x).strip()] if isinstance(data, list) else []
+
+
+def _work_dict(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    viewer_id: str | None,
+    detail: bool = False,
+) -> dict:
+    u = fetch_user(conn, row["author_id"])
+    paragraphs = _parse_paragraphs(row["paragraphs"])
+    note_count = conn.execute(
+        "SELECT COUNT(*) FROM profile_note WHERE work_id = ?", (row["id"],)
+    ).fetchone()[0]
+    kind = row["kind"] if row["kind"] in WORK_KINDS else "other"
+    base = {
+        "id": row["id"],
+        "profile_id": row["profile_id"],
+        "profile_author": row["profile_author"],
+        "creator": {"id": row["author_id"], "nickname": u["nickname"] if u else "匿名"},
+        "kind": kind,
+        "kind_label": WORK_KINDS[kind],
+        "title": row["title"],
+        "summary": row["summary"],
+        "excerpt": "".join(paragraphs)[:110],
+        "char_count": sum(len(p) for p in paragraphs),
+        "paragraph_count": len(paragraphs),
+        "visibility": row["visibility"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "edited": bool(row["updated_at"] and row["updated_at"] != row["created_at"]),
+        "mine": bool(viewer_id and viewer_id == row["author_id"]),
+        "can_edit": bool(viewer_id and viewer_id == row["author_id"]),
+        "note_count": note_count,
+    }
+    if detail:
+        base["paragraphs"] = [
+            {"block_key": f"p{i}", "text": text} for i, text in enumerate(paragraphs)
+        ]
+        # 供前端与长文一样就地渲染划线锚点。
+        base["note_anchors"] = _work_anchors(conn, row["id"])
+    return base
+
+
+def _work_anchors(conn: sqlite3.Connection, work_id: str) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT anchor_key, MIN(block_key) AS block_key, MIN(start) AS start,
+               MIN(end) AS end, MIN(quote) AS quote, COUNT(*) AS cnt,
+               MIN(created_at) AS first_at
+        FROM profile_note
+        WHERE work_id = ? AND anchor_key != ''
+        GROUP BY anchor_key
+        ORDER BY first_at, anchor_key
+        """,
+        (work_id,),
+    ).fetchall()
+    return [
+        {
+            "anchor_key": r["anchor_key"],
+            "block_key": r["block_key"],
+            "start": r["start"],
+            "end": r["end"],
+            "quote": r["quote"],
+            "count": r["cnt"],
+        }
+        for r in rows
+    ]
+
+
+def _visible_clause(viewer_id: str | None) -> tuple[str, tuple]:
+    if viewer_id:
+        return "(w.visibility = 'public' OR w.author_id = ?)", (viewer_id,)
+    return "w.visibility = 'public'", ()
+
+
+def list_works(
+    conn: sqlite3.Connection,
+    profile_author: str | None = None,
+    kind: str | None = None,
+    viewer_id: str | None = None,
+    offset: int = 0,
+    limit: int = 20,
+    mine: bool = False,
+) -> dict:
+    """列出公开作品；登录用户额外能看到自己的私密作品。"""
+    where = []
+    args: list[object] = []
+    if mine:
+        if not viewer_id:
+            raise ApiError("UNAUTHORIZED", 401, "请先登录")
+        where.append("w.author_id = ?")
+        args.append(viewer_id)
+    else:
+        clause, cargs = _visible_clause(viewer_id)
+        where.append(clause)
+        args.extend(cargs)
+    if profile_author:
+        where.append("w.profile_author = ?")
+        args.append(profile_author)
+    if kind:
+        if kind not in WORK_KINDS:
+            raise ApiError("VALIDATION_ERROR", 400, "作品类型不合法")
+        where.append("w.kind = ?")
+        args.append(kind)
+    cond = " AND ".join(where) if where else "1=1"
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM profile_work w WHERE {cond}", tuple(args)
+    ).fetchone()[0]
+    offset = max(0, int(offset))
+    limit = max(1, min(50, int(limit)))
+    rows = conn.execute(
+        f"""
+        SELECT w.* FROM profile_work w
+        WHERE {cond}
+        ORDER BY w.created_at DESC, w.id DESC
+        LIMIT ? OFFSET ?
+        """,
+        (*args, limit, offset),
+    ).fetchall()
+    annotation_total = conn.execute(
+        "SELECT COUNT(*) FROM profile_note WHERE anchor_key != ''"
+    ).fetchone()[0]
+    return {
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "annotation_total": annotation_total,
+        "items": [_work_dict(conn, r, viewer_id) for r in rows],
+    }
+
+
+def _row_if_visible(conn: sqlite3.Connection, work_id: str, viewer_id: str | None) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM profile_work WHERE id = ?", (work_id,)).fetchone()
+    if row is None or (row["visibility"] != "public" and row["author_id"] != viewer_id):
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在或仅作者可见")
+    return row
+
+
+def get_work(conn: sqlite3.Connection, work_id: str, viewer_id: str | None = None) -> dict:
+    row = _row_if_visible(conn, work_id, viewer_id)
+    return _work_dict(conn, row, viewer_id, detail=True)
+
+
+def get_work_blocks(conn: sqlite3.Connection, work_id: str, viewer_id: str | None = None) -> tuple[sqlite3.Row, dict[str, str]]:
+    """取作品行与其可批注段落；用于评论写入与作品边界校验。"""
+    row = _row_if_visible(conn, work_id, viewer_id)
+    return row, work_block_map(_parse_paragraphs(row["paragraphs"]))
+
+
+def create_work(
+    conn: sqlite3.Connection,
+    profile_author: str,
+    user_id: str,
+    kind: str,
+    title: str,
+    summary: str,
+    content: str,
+    visibility: str = "public",
+) -> dict:
+    author = str(profile_author or "").strip()
+    if not author or len(author) > 40:
+        raise ApiError("VALIDATION_ERROR", 400, "人物名不合法")
+    kind = _clean_kind(kind)
+    title = _clean_title(title)
+    paragraphs = normalize_paragraphs(content)
+    summary = _clean_summary(summary, paragraphs)
+    visibility = _clean_visibility(visibility)
+    work_id = new_id("wrk_")
+    now = now_iso()
+    conn.execute(
+        """
+        INSERT INTO profile_work
+            (id, profile_id, profile_author, author_id, kind, title, summary,
+             paragraphs, visibility, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            work_id, profile_id_for(author), author, user_id, kind, title, summary,
+            json.dumps(paragraphs, ensure_ascii=False), visibility, now, now,
+        ),
+    )
+    conn.commit()
+    return get_work(conn, work_id, user_id)
+
+
+def _reconcile_notes(
+    conn: sqlite3.Connection,
+    work_id: str,
+    profile_id: str,
+    new_blocks: dict[str, str],
+) -> int:
+    """正文编辑后按原 quote 重定位已有批注；无法溯源才清理，返回清理条数。"""
+    rows = conn.execute(
+        """
+        SELECT id, block_key, start, end, quote, anchor_key
+        FROM profile_note WHERE work_id = ?
+        ORDER BY created_at, id
+        """,
+        (work_id,),
+    ).fetchall()
+    groups: dict[str, list[sqlite3.Row]] = {}
+    for row in rows:
+        groups.setdefault(row["anchor_key"], []).append(row)
+    removed = 0
+    for group in groups.values():
+        first = group[0]
+        quote = first["quote"]
+        candidates = [first["block_key"]] + [k for k in new_blocks if k != first["block_key"]]
+        found = None
+        for block_key in candidates:
+            display = new_blocks.get(block_key)
+            if display is None:
+                continue
+            try:
+                s, e, q = _resolve_anchor(display, first["start"], first["end"], quote)
+            except ApiError:
+                continue
+            found = (block_key, s, e, q)
+            break
+        if found is None:
+            ids = [r["id"] for r in group]
+            conn.executemany("DELETE FROM profile_note WHERE id = ?", [(i,) for i in ids])
+            removed += len(ids)
+            continue
+        block_key, s, e, q = found
+        new_key = anchor_key(profile_id, block_key, s, e, q, work_id=work_id)
+        for row in group:
+            conn.execute(
+                """
+                UPDATE profile_note
+                SET block_key = ?, start = ?, end = ?, quote = ?, anchor_key = ?
+                WHERE id = ?
+                """,
+                (block_key, s, e, q, new_key, row["id"]),
+            )
+    return removed
+
+
+def update_work(
+    conn: sqlite3.Connection,
+    work_id: str,
+    user_id: str,
+    *,
+    kind: str | None = None,
+    title: str | None = None,
+    summary: str | None = None,
+    content: str | None = None,
+    visibility: str | None = None,
+) -> dict:
+    row = conn.execute("SELECT * FROM profile_work WHERE id = ?", (work_id,)).fetchone()
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
+    if row["author_id"] != user_id:
+        raise ApiError("FORBIDDEN", 403, "只能编辑自己上传的作品")
+    new_kind = _clean_kind(kind) if kind is not None else row["kind"]
+    new_title = _clean_title(title) if title is not None else row["title"]
+    paragraphs = _parse_paragraphs(row["paragraphs"])
+    content_changed = content is not None
+    if content_changed:
+        paragraphs = normalize_paragraphs(content)
+    new_summary = (
+        _clean_summary(summary, paragraphs) if summary is not None else row["summary"]
+    )
+    new_visibility = (
+        _clean_visibility(visibility) if visibility is not None else row["visibility"]
+    )
+    now = now_iso()
+    conn.execute(
+        """
+        UPDATE profile_work
+        SET kind = ?, title = ?, summary = ?, paragraphs = ?, visibility = ?, updated_at = ?
+        WHERE id = ?
+        """,
+        (
+            new_kind, new_title, new_summary,
+            json.dumps(paragraphs, ensure_ascii=False), new_visibility, now, work_id,
+        ),
+    )
+    if content_changed:
+        _reconcile_notes(conn, work_id, row["profile_id"], work_block_map(paragraphs))
+    conn.commit()
+    return get_work(conn, work_id, user_id)
+
+
+def delete_work(conn: sqlite3.Connection, work_id: str, user_id: str) -> None:
+    row = conn.execute("SELECT author_id, profile_id FROM profile_work WHERE id = ?", (work_id,)).fetchone()
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
+    if row["author_id"] != user_id:
+        raise ApiError("FORBIDDEN", 403, "只能删除自己上传的作品")
+    delete_work_notes(conn, work_id)
+    conn.execute("DELETE FROM profile_work WHERE id = ?", (work_id,))
+    conn.commit()

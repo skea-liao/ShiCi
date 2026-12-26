@@ -108,11 +108,13 @@ CREATE TABLE IF NOT EXISTS notification (
 CREATE INDEX IF NOT EXISTS idx_notif_recipient ON notification(recipient_id, is_read, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_recipient_node ON notification(recipient_id, node_id);
 
--- 人物长文共建批注：读者针对长文里任意一句写下想法，只追加，不动策展正文。
--- 锚点为「段落 key + 段内起止偏移 + 选中原文」三元组，正文微调时按 quote 重定位兜底。
+-- 人物长文与用户共建内容的划线评论：读者针对任意一句写下想法，正文本体不动。
+-- 锚点为「段落 key + 段内起止偏移 + 选中原文」三元组。work_id 为空表示策展长文，
+-- 非空表示用户上传的共建作品（文章/小说/评论等）；parent_id 串起回复。
 CREATE TABLE IF NOT EXISTS profile_note (
     id            TEXT PRIMARY KEY,
     profile_id    TEXT NOT NULL,
+    work_id       TEXT NOT NULL DEFAULT '',
     block_key     TEXT NOT NULL,
     start         INTEGER NOT NULL,
     end           INTEGER NOT NULL,
@@ -121,11 +123,32 @@ CREATE TABLE IF NOT EXISTS profile_note (
     content       TEXT NOT NULL,
     verse_links   TEXT NOT NULL DEFAULT '[]',
     created_at    TEXT NOT NULL,
-    anchor_key    TEXT NOT NULL DEFAULT ''
+    updated_at    TEXT NOT NULL DEFAULT '',
+    anchor_key    TEXT NOT NULL DEFAULT '',
+    parent_id     TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_profile_note_anchor
     ON profile_note(profile_id, block_key, start, end);
 CREATE INDEX IF NOT EXISTS idx_profile_note_author ON profile_note(author_id);
+
+-- 人物志「诗词共建」：用户上传的关于人物的文章、小说、评论等作品。
+-- visibility=private 仅作者自己可见；段落按 JSON 数组保存，便于逐段划线锚定。
+CREATE TABLE IF NOT EXISTS profile_work (
+    id             TEXT PRIMARY KEY,
+    profile_id     TEXT NOT NULL,
+    profile_author TEXT NOT NULL,
+    author_id      TEXT NOT NULL,
+    kind           TEXT NOT NULL DEFAULT 'article',
+    title          TEXT NOT NULL,
+    summary        TEXT NOT NULL DEFAULT '',
+    paragraphs     TEXT NOT NULL DEFAULT '[]',
+    visibility     TEXT NOT NULL DEFAULT 'public',
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_work_profile
+    ON profile_work(profile_author, visibility, created_at);
+CREATE INDEX IF NOT EXISTS idx_profile_work_author ON profile_work(author_id);
 """
 
 
@@ -204,9 +227,21 @@ def init_schema(conn: sqlite3.Connection) -> None:
                         row["id"],
                     ),
                 )
+    # v0.96.0 人物志共建：批注扩展到用户作品，并支持编辑 / 回复。
+    for column in ("work_id", "parent_id", "updated_at"):
+        if column not in note_columns:
+            conn.execute(f"ALTER TABLE profile_note ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_profile_note_anchor_key "
         "ON profile_note(profile_id, anchor_key)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_profile_note_work "
+        "ON profile_note(work_id, anchor_key)"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_profile_work_profile "
+        "ON profile_work(profile_author, visibility, created_at)"
     )
     # v0.51.0 回填：旧分枝挂接节点 content 为空、只显示「另起一树」引用卡片，
     # 用新树首节点的评论正文补齐，使其在原树上直接显示这条评论。幂等。

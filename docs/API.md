@@ -1041,6 +1041,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.96.0`：人物志「诗词共建」：新增 profile_work 表与 9 个作品/作品评论接口（GET /works、POST /profiles/{author}/works、GET/PATCH/DELETE /works/{work_id}、GET/POST /works/{work_id}/notes、PATCH/DELETE /works/{work_id}/notes/{note_id}、POST 回复）；长文批注补 PATCH 与回复接口；profile_note 自动迁移 work_id/parent_id/updated_at；前端新增 #/work/{id} 阅读页、上传编辑表单、评论区编辑/回复。
 - `0.95.5`：collections_data 扩容；collections resolver 支持作者别名与同前缀精确优先。
 - `0.95.4`：仅前端展示调整，接口不变
 - `0.95.3`：GET /api/v1/discover 返回结构不变，仅调整混合排序策略

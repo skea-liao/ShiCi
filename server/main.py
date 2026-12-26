@@ -57,6 +57,7 @@ from server.db import (
 )
 from server import collections as collections_mod
 from server import profile_notes as profile_notes_mod
+from server import profile_works as profile_works_mod
 from server import profiles as profiles_mod
 from server import readings as readings_mod
 from server.discover import associate_text, recommendations
@@ -307,6 +308,26 @@ class ProfileNoteBody(BaseModel):
     end: int = Field(ge=1)
     quote: str = Field(min_length=1, max_length=500)
     content: str = Field(min_length=1, max_length=1000)
+
+
+class ProfileNoteTextBody(BaseModel):
+    content: str = Field(min_length=1, max_length=1000)
+
+
+class ProfileWorkBody(BaseModel):
+    kind: Literal["article", "novel", "comment", "other"] = "article"
+    title: str = Field(min_length=1, max_length=100)
+    summary: str = Field(default="", max_length=300)
+    content: str = Field(min_length=1, max_length=50000)
+    visibility: Literal["public", "private"] = "public"
+
+
+class ProfileWorkPatchBody(BaseModel):
+    kind: Literal["article", "novel", "comment", "other"] | None = None
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    summary: str | None = Field(default=None, max_length=300)
+    content: str | None = Field(default=None, min_length=1, max_length=50000)
+    visibility: Literal["public", "private"] | None = None
 
 
 # ---------- 系统 ----------
@@ -1122,12 +1143,268 @@ def remove_profile_note(
     user=Depends(require_user),
     conn=Depends(get_db),
 ):
-    """作者删除自己写的一条想法。"""
+    """作者删除自己写的一条长文想法。"""
     data = profiles_mod.get_profile(author)
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
-    profile_notes_mod.delete_note(conn, note_id, user["id"], profile_id=data["id"])
+    profile_notes_mod.delete_note(
+        conn, note_id, user["id"], profile_id=data["id"], work_id=""
+    )
     return Response(status_code=204)
+
+
+@app.patch("/api/v1/profiles/{author}/notes/{note_id}")
+def edit_profile_note(
+    author: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者编辑自己写在长文某一句下的评论。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.edit_note(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=data["id"],
+        work_id="",
+    )
+
+
+@app.post("/api/v1/profiles/{author}/notes/{note_id}/replies", status_code=201)
+def reply_profile_note(
+    author: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """在长文某句的一条评论下回复。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_reply(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=data["id"],
+        work_id="",
+    )
+
+
+@app.get("/api/v1/works")
+def list_profile_works(
+    profile_author: str | None = Query(default=None, max_length=40),
+    kind: str | None = Query(default=None),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=50),
+    mine: bool = Query(default=False),
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """诗词共建作品列表：公开作品所有人可看；登录用户附带自己的私密作品。"""
+    return profile_works_mod.list_works(
+        conn,
+        profile_author=profile_author,
+        kind=kind,
+        viewer_id=user["id"] if user else None,
+        offset=offset,
+        limit=limit,
+        mine=mine,
+    )
+
+
+@app.post("/api/v1/profiles/{author}/works", status_code=201)
+def create_profile_work(
+    author: str,
+    body: ProfileWorkBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """上传一篇关于该人物的文章 / 小说 / 评论作品。"""
+    return profile_works_mod.create_work(
+        conn,
+        author,
+        user["id"],
+        body.kind,
+        body.title,
+        body.summary,
+        body.content,
+        body.visibility,
+    )
+
+
+@app.get("/api/v1/works/{work_id}")
+def get_profile_work(work_id: str, user=Depends(optional_user), conn=Depends(get_db)):
+    """共建作品全文与可用批注锚点。"""
+    return profile_works_mod.get_work(conn, work_id, user["id"] if user else None)
+
+
+@app.patch("/api/v1/works/{work_id}")
+def edit_profile_work(
+    work_id: str,
+    body: ProfileWorkPatchBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者编辑自己的共建作品。"""
+    patch = body.model_dump(exclude_unset=True)
+    return profile_works_mod.update_work(conn, work_id, user["id"], **patch)
+
+
+@app.delete("/api/v1/works/{work_id}", status_code=204)
+def remove_profile_work(
+    work_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者删除自己的共建作品，连同其划线评论一并清理。"""
+    profile_works_mod.delete_work(conn, work_id, user["id"])
+    return Response(status_code=204)
+
+
+@app.get("/api/v1/works/{work_id}/notes")
+def get_work_note_anchors(
+    work_id: str, user=Depends(optional_user), conn=Depends(get_db)
+):
+    """共建作品划线评论的锚点汇总（公开作品匿名可读）。"""
+    row, _ = profile_works_mod.get_work_blocks(
+        conn, work_id, user["id"] if user else None
+    )
+    return profile_notes_mod.list_anchors(conn, row["profile_id"], work_id=work_id)
+
+
+@app.get("/api/v1/works/{work_id}/notes/{anchor_key}")
+def get_work_note_items(
+    work_id: str,
+    anchor_key: str,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """某一句共建作品下的全部评论与回复。"""
+    row, _ = profile_works_mod.get_work_blocks(
+        conn, work_id, user["id"] if user else None
+    )
+    return profile_notes_mod.list_notes(
+        conn,
+        row["profile_id"],
+        anchor_key,
+        viewer_id=user["id"] if user else None,
+        work_id=work_id,
+    )
+
+
+@app.post("/api/v1/works/{work_id}/notes", status_code=201)
+def create_work_note(
+    work_id: str,
+    body: ProfileNoteBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """在共建作品某一句下写评论；诗句走 detect 识别挂链。"""
+    row, blocks = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_note(
+        conn,
+        row["profile_id"],
+        user["id"],
+        body.block_key,
+        body.start,
+        body.end,
+        body.quote,
+        body.content,
+        verse_links=links,
+        work_id=work_id,
+        blocks=blocks,
+    )
+
+
+@app.patch("/api/v1/works/{work_id}/notes/{note_id}")
+def edit_work_note(
+    work_id: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者编辑自己写在共建作品上的评论。"""
+    row, _ = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.edit_note(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=row["profile_id"],
+        work_id=work_id,
+    )
+
+
+@app.delete("/api/v1/works/{work_id}/notes/{note_id}", status_code=204)
+def remove_work_note(
+    work_id: str,
+    note_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者删除自己写在共建作品上的评论。"""
+    row, _ = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
+    profile_notes_mod.delete_note(
+        conn, note_id, user["id"], profile_id=row["profile_id"], work_id=work_id
+    )
+    return Response(status_code=204)
+
+
+@app.post("/api/v1/works/{work_id}/notes/{note_id}/replies", status_code=201)
+def reply_work_note(
+    work_id: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """在共建作品的一条评论下回复。"""
+    row, _ = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_reply(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=row["profile_id"],
+        work_id=work_id,
+    )
 
 
 @app.get("/api/v1/readings")

@@ -1,13 +1,15 @@
-"""人物长文共建批注：读者针对长文里任意一句写下想法，只追加、不碰策展正文。
+"""人物长文与共建作品批注：读者针对任意一句写下想法，正文只读不动。
 
-锚点为「段落 key + 段内起止偏移 + 选中原文」三元组：
-- block_key 由正文结构顺序生成（intro:0 / s{si}:b{bi} / outro:0），稳定且可枚举；
+锚点为「对象 + 段落 key + 段内起止偏移 + 选中原文」三元组：
+- work_id 为空时是策展长文（profiles_data），非空时是用户上传的共建作品；
+- block_key 由正文结构顺序生成（intro:0 / s{si}:b{bi} / outro:0；作品为 p0/p1…）；
 - start/end 是该段「显示文本」中的字符偏移，quote 是选中原文；
-- 正文微调导致偏移漂移时，以 quote 在显示文本中重新定位兜底，锚不丢；
+- 正文微调导致偏移漂移时，以 quote 在显示文本中重新定位兜底；
 - 写入前校验 block_key 合法、quote 确属该段，杜绝伪造锚点。
 
+批注支持作者编辑、删除自己的评论，以及在任意一条评论下相互回复。
 批注里若提到诗句，写入时走 detect 识别挂诗，供现有共读池按诗聚合。
-只读汇总与详情匿名可用，写入/删除需登录且仅限作者本人。
+只读汇总与详情匿名可用，写入/编辑/删除/回复需登录。
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ _INLINE_V = re.compile(r"\[\[v:([^|\]]+)\|([^\]]+)\]\]")
 _INLINE_P = re.compile(r"\[\[([^\]]+)\]\]")
 _PLAIN_RE = re.compile(r"[^\w\u4e00-\u9fff]+")
 _KEEP_RE = re.compile(r"[\w\u4e00-\u9fff]")
+MAX_NOTE_LEN = 1000
 
 
 def strip_punct(text: str) -> str:
@@ -42,6 +45,21 @@ def display_text(raw: str) -> str:
 def block_key_for(si: int, bi: int) -> str:
     """正文段落稳定 key（与 load_profile 附给前端的 block_key 同口径）。"""
     return f"s{si}:b{bi}"
+
+
+def work_block_key_for(i: int) -> str:
+    """共建作品段落 key：p0、p1……与用户上传时的段落顺序一一对应。"""
+    return f"p{i}"
+
+
+def work_block_map(paragraphs: list[str]) -> dict[str, str]:
+    """共建作品段落：block_key -> 纯文本。"""
+    out: dict[str, str] = {}
+    for i, text in enumerate(paragraphs or []):
+        value = str(text or "")
+        if value.strip():
+            out[work_block_key_for(i)] = value
+    return out
 
 
 def block_map(profile_id: str) -> dict[str, str]:
@@ -61,8 +79,14 @@ def block_map(profile_id: str) -> dict[str, str]:
     return out
 
 
-def anchor_key(profile_id: str, block_key: str, start: int, end: int, quote: str) -> str:
-    raw = f"{profile_id}|{block_key}|{start}|{end}|{quote}".encode("utf-8")
+def anchor_key(
+    profile_id: str, block_key: str, start: int, end: int, quote: str, work_id: str = ""
+) -> str:
+    """锚点稳定键；策展长文保持旧算法兼容已落库 key，作品把 work_id 纳入哈希域。"""
+    if work_id:
+        raw = f"{profile_id}|{work_id}|{block_key}|{start}|{end}|{quote}".encode("utf-8")
+    else:
+        raw = f"{profile_id}|{block_key}|{start}|{end}|{quote}".encode("utf-8")
     return "ann_" + hashlib.sha1(raw).hexdigest()[:16]
 
 
@@ -85,7 +109,6 @@ def _resolve_anchor(display: str, start: int, end: int, quote: str) -> tuple[int
         positions.append(idx)
         start_at = idx + 1
     if positions:
-        # 就近选取：与提交 start 最贴合的一处
         best = min(positions, key=lambda p: abs(p - start))
         return best, best + len(q), q
 
@@ -111,19 +134,28 @@ def _resolve_anchor(display: str, start: int, end: int, quote: str) -> tuple[int
     return s, e, display[s:e]
 
 
-def list_anchors(conn: sqlite3.Connection, profile_id: str) -> dict:
+def _work_filter(work_id: str) -> tuple[str, tuple]:
+    if work_id:
+        return "work_id = ?", (work_id,)
+    return "work_id = ''", ()
+
+
+def list_anchors(
+    conn: sqlite3.Connection, profile_id: str, work_id: str = ""
+) -> dict:
     """按锚点分组汇总想法条数，供正文就地渲染极淡下划线与上标数字。"""
+    wsql, wargs = _work_filter(work_id)
     rows = conn.execute(
-        """
+        f"""
         SELECT anchor_key, MIN(block_key) AS block_key, MIN(start) AS start,
                MIN(end) AS end, MIN(quote) AS quote, COUNT(*) AS cnt,
                MIN(created_at) AS first_at
         FROM profile_note
-        WHERE profile_id = ? AND anchor_key != ''
+        WHERE profile_id = ? AND {wsql} AND anchor_key != ''
         GROUP BY anchor_key
         ORDER BY first_at, anchor_key
         """,
-        (profile_id,),
+        (profile_id, *wargs),
     ).fetchall()
     anchors = [
         {
@@ -139,25 +171,69 @@ def list_anchors(conn: sqlite3.Connection, profile_id: str) -> dict:
     return {"anchors": anchors, "total": sum(a["count"] for a in anchors)}
 
 
-def list_notes(
-    conn: sqlite3.Connection, profile_id: str, key: str, viewer_id: str | None = None
+def _user_brief(conn: sqlite3.Connection, user_id: str, cache: dict[str, dict]) -> dict:
+    if user_id not in cache:
+        u = fetch_user(conn, user_id)
+        cache[user_id] = {"id": user_id, "nickname": u["nickname"] if u else "匿名"}
+    return cache[user_id]
+
+
+def _serialize_note(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    viewer_id: str | None,
+    users: dict[str, dict],
+    parents: dict[str, sqlite3.Row],
 ) -> dict:
-    """取某一锚点下的全部想法，按时间升序。"""
+    uid = row["author_id"]
+    author = _user_brief(conn, uid, users)
+    parent_id = row["parent_id"] or ""
+    reply_to = None
+    if parent_id:
+        parent = parents.get(parent_id)
+        if parent is not None:
+            reply_to = _user_brief(conn, parent["author_id"], users)
+        else:
+            reply_to = {"id": parent_id, "nickname": "已删除"}
+    created = row["created_at"]
+    updated = row["updated_at"] if "updated_at" in row.keys() else ""
+    return {
+        "id": row["id"],
+        "work_id": row["work_id"] if "work_id" in row.keys() else "",
+        "parent_id": parent_id,
+        "reply_to": reply_to,
+        "author": author,
+        "content": row["content"],
+        "verse_links": parse_verse_links(row),
+        "created_at": created,
+        "updated_at": updated or created,
+        "edited": bool(updated and updated != created),
+        "mine": bool(viewer_id and viewer_id == uid),
+    }
+
+
+def _fetch_anchor_rows(
+    conn: sqlite3.Connection, profile_id: str, key: str, work_id: str = ""
+) -> list[sqlite3.Row]:
+    wsql, wargs = _work_filter(work_id)
     rows = conn.execute(
-        """
-        SELECT id, block_key, start, end, quote, author_id, content, verse_links, created_at
+        f"""
+        SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
+               content, verse_links, created_at, updated_at, anchor_key, parent_id
         FROM profile_note
-        WHERE profile_id = ? AND anchor_key = ?
+        WHERE profile_id = ? AND {wsql} AND anchor_key = ?
         ORDER BY created_at, id
         """,
-        (profile_id, key),
+        (profile_id, *wargs, key),
     ).fetchall()
-    if not rows:
+    if not rows and not work_id:
         # 兼容未回填的旧行：只在这时全表按四元组现算，命中即顺手回填锚点键。
         legacy = conn.execute(
             """
-            SELECT id, block_key, start, end, quote, author_id, content, verse_links, created_at
-            FROM profile_note WHERE profile_id = ? AND anchor_key = ''
+            SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
+                   content, verse_links, created_at, updated_at, anchor_key, parent_id
+            FROM profile_note
+            WHERE profile_id = ? AND work_id = '' AND anchor_key = ''
             ORDER BY created_at, id
             """,
             (profile_id,),
@@ -172,27 +248,24 @@ def list_notes(
                 [(key, r["id"]) for r in rows],
             )
             conn.commit()
-    matched = rows
-    if not matched:
+    return list(rows)
+
+
+def list_notes(
+    conn: sqlite3.Connection,
+    profile_id: str,
+    key: str,
+    viewer_id: str | None = None,
+    work_id: str = "",
+) -> dict:
+    """取某一锚点下的全部想法（含回复），按时间升序。"""
+    rows = _fetch_anchor_rows(conn, profile_id, key, work_id)
+    if not rows:
         raise ApiError("NOT_FOUND", 404, "这条批注不存在")
     users: dict[str, dict] = {}
-    items = []
-    for r in matched:
-        uid = r["author_id"]
-        if uid not in users:
-            u = fetch_user(conn, uid)
-            users[uid] = {"id": uid, "nickname": u["nickname"] if u else "匿名"}
-        items.append(
-            {
-                "id": r["id"],
-                "author": users[uid],
-                "content": r["content"],
-                "verse_links": parse_verse_links(r),
-                "created_at": r["created_at"],
-                "mine": bool(viewer_id and viewer_id == uid),
-            }
-        )
-    first = matched[0]
+    parents = {r["id"]: r for r in rows}
+    items = [_serialize_note(conn, r, viewer_id, users, parents) for r in rows]
+    first = rows[0]
     return {
         "anchor": {
             "anchor_key": key,
@@ -206,6 +279,13 @@ def list_notes(
     }
 
 
+def _validate_content(content: str) -> str:
+    text = (content or "").strip()
+    if not text or len(text) > MAX_NOTE_LEN:
+        raise ApiError("VALIDATION_ERROR", 400, "想法需为 1–1000 字")
+    return text
+
+
 def add_note(
     conn: sqlite3.Connection,
     profile_id: str,
@@ -216,16 +296,18 @@ def add_note(
     quote: str,
     content: str,
     verse_links: list[dict] | None = None,
+    work_id: str = "",
+    blocks: dict[str, str] | None = None,
+    parent_id: str = "",
 ) -> dict:
     """追加一条批注；校验锚点合法，识别诗句挂链。"""
-    if get_profile(profile_id) is None:
+    if not work_id and get_profile(profile_id) is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的长文")
-    blocks = block_map(profile_id)
+    if blocks is None:
+        blocks = block_map(profile_id)
     if block_key not in blocks:
         raise ApiError("VALIDATION_ERROR", 400, "批注段落不合法")
-    text = (content or "").strip()
-    if not text or len(text) > 1000:
-        raise ApiError("VALIDATION_ERROR", 400, "想法需为 1–1000 字")
+    text = _validate_content(content)
     if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start:
         raise ApiError("VALIDATION_ERROR", 400, "批注位置不合法")
     display = blocks[block_key]
@@ -234,48 +316,169 @@ def add_note(
     s, e, q = _resolve_anchor(display, start, end, quote)
     note_id = new_id("pnt_")
     created_at = now_iso()
-    key = anchor_key(profile_id, block_key, s, e, q)
+    key = anchor_key(profile_id, block_key, s, e, q, work_id=work_id)
     conn.execute(
         """
         INSERT INTO profile_note
-            (id, profile_id, block_key, start, end, quote, author_id, content,
-             verse_links, created_at, anchor_key)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, profile_id, work_id, block_key, start, end, quote, author_id, content,
+             verse_links, created_at, updated_at, anchor_key, parent_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            note_id, profile_id, block_key, s, e, q, user_id, text,
-            json.dumps(verse_links or [], ensure_ascii=False), created_at, key,
+            note_id, profile_id, work_id, block_key, s, e, q, user_id, text,
+            json.dumps(verse_links or [], ensure_ascii=False), created_at,
+            created_at, key, parent_id,
         ),
     )
     conn.commit()
     u = fetch_user(conn, user_id)
     return {
         "id": note_id,
+        "work_id": work_id,
         "anchor_key": key,
         "block_key": block_key,
         "start": s,
         "end": e,
         "quote": q,
+        "parent_id": parent_id,
+        "reply_to": None,
         "author": {"id": user_id, "nickname": u["nickname"] if u else "匿名"},
         "content": text,
         "verse_links": verse_links or [],
         "created_at": created_at,
+        "updated_at": created_at,
+        "edited": False,
+        "mine": True,
+    }
+
+
+def _fetch_note_scoped(
+    conn: sqlite3.Connection,
+    note_id: str,
+    profile_id: str | None = None,
+    work_id: str | None = None,
+) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM profile_note WHERE id = ?", (note_id,)).fetchone()
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这条批注不存在")
+    if profile_id is not None and row["profile_id"] != profile_id:
+        raise ApiError("NOT_FOUND", 404, "这条批注不存在")
+    if work_id is not None and (row["work_id"] or "") != work_id:
+        raise ApiError("NOT_FOUND", 404, "这条批注不存在")
+    return row
+
+
+def add_reply(
+    conn: sqlite3.Connection,
+    parent_note_id: str,
+    user_id: str,
+    content: str,
+    verse_links: list[dict] | None = None,
+    profile_id: str | None = None,
+    work_id: str | None = None,
+) -> dict:
+    """在一条评论下回复：继承原锚点，只新增内容与 parent_id。"""
+    parent = _fetch_note_scoped(conn, parent_note_id, profile_id=profile_id, work_id=work_id)
+    text = _validate_content(content)
+    note_id = new_id("pnt_")
+    created_at = now_iso()
+    conn.execute(
+        """
+        INSERT INTO profile_note
+            (id, profile_id, work_id, block_key, start, end, quote, author_id, content,
+             verse_links, created_at, updated_at, anchor_key, parent_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            note_id, parent["profile_id"], parent["work_id"] or "", parent["block_key"],
+            parent["start"], parent["end"], parent["quote"], user_id, text,
+            json.dumps(verse_links or [], ensure_ascii=False), created_at,
+            created_at, parent["anchor_key"], parent_note_id,
+        ),
+    )
+    conn.commit()
+    u = fetch_user(conn, user_id)
+    pu = fetch_user(conn, parent["author_id"])
+    return {
+        "id": note_id,
+        "work_id": parent["work_id"] or "",
+        "anchor_key": parent["anchor_key"],
+        "block_key": parent["block_key"],
+        "start": parent["start"],
+        "end": parent["end"],
+        "quote": parent["quote"],
+        "parent_id": parent_note_id,
+        "reply_to": {
+            "id": parent["author_id"],
+            "nickname": pu["nickname"] if pu else "匿名",
+        },
+        "author": {"id": user_id, "nickname": u["nickname"] if u else "匿名"},
+        "content": text,
+        "verse_links": verse_links or [],
+        "created_at": created_at,
+        "updated_at": created_at,
+        "edited": False,
+        "mine": True,
+    }
+
+
+def edit_note(
+    conn: sqlite3.Connection,
+    note_id: str,
+    user_id: str,
+    content: str,
+    verse_links: list[dict] | None = None,
+    profile_id: str | None = None,
+    work_id: str | None = None,
+) -> dict:
+    """作者编辑自己的评论正文；锚点、归属、发布时间保持不动。"""
+    row = _fetch_note_scoped(conn, note_id, profile_id=profile_id, work_id=work_id)
+    if row["author_id"] != user_id:
+        raise ApiError("FORBIDDEN", 403, "只能编辑自己写的评论")
+    text = _validate_content(content)
+    updated_at = now_iso()
+    links = verse_links if verse_links is not None else parse_verse_links(row)
+    conn.execute(
+        "UPDATE profile_note SET content = ?, verse_links = ?, updated_at = ? WHERE id = ?",
+        (text, json.dumps(links, ensure_ascii=False), updated_at, note_id),
+    )
+    conn.commit()
+    return {
+        "id": note_id,
+        "work_id": row["work_id"] or "",
+        "anchor_key": row["anchor_key"],
+        "content": text,
+        "verse_links": links,
+        "created_at": row["created_at"],
+        "updated_at": updated_at,
+        "edited": bool(updated_at != row["created_at"]),
         "mine": True,
     }
 
 
 def delete_note(
-    conn: sqlite3.Connection, note_id: str, user_id: str, profile_id: str | None = None
+    conn: sqlite3.Connection,
+    note_id: str,
+    user_id: str,
+    profile_id: str | None = None,
+    work_id: str | None = None,
 ) -> None:
-    """作者删除自己的批注；他人不能删，也不允许经别的人物路径删。"""
-    row = conn.execute(
-        "SELECT author_id, profile_id FROM profile_note WHERE id = ?", (note_id,)
-    ).fetchone()
-    if row is None or (profile_id is not None and row["profile_id"] != profile_id):
-        raise ApiError("NOT_FOUND", 404, "这条批注不存在")
+    """作者删除自己的评论；其下属回复保留并上浮到被删评论的上一级。"""
+    row = _fetch_note_scoped(conn, note_id, profile_id=profile_id, work_id=work_id)
     if row["author_id"] != user_id:
-        raise ApiError("FORBIDDEN", 403, "只能删除自己写的想法")
+        raise ApiError("FORBIDDEN", 403, "只能删除自己写的评论")
+    # 保留别人在下面写的回复：把直接子回复接到被删评论的父级；原先就是顶层则升为顶层。
+    conn.execute(
+        "UPDATE profile_note SET parent_id = ? WHERE parent_id = ?",
+        (row["parent_id"] or "", note_id),
+    )
     conn.execute("DELETE FROM profile_note WHERE id = ?", (note_id,))
+    conn.commit()
+
+
+def delete_work_notes(conn: sqlite3.Connection, work_id: str) -> None:
+    """作品删除时一并清理其上的批注。"""
+    conn.execute("DELETE FROM profile_note WHERE work_id = ?", (work_id,))
     conn.commit()
 
 
