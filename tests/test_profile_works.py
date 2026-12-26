@@ -398,6 +398,9 @@ def test_web_profile_works_contract(client):
         "workParagraphClass(p.style)", "p.verse_links", "work-vlink",
         "renderRecycle", "/works/recycle", "data-recycle-restore",
         "data-recycle-purge", "/restore", "/permanent", "已移入回收站",
+        "enterWorkEdit", "workStyleOptions", "data-we-body", "data-we-tools",
+        "data-we-style", "data-we-act", "data-we-save", "data-we-info-btn",
+        "work-body-editing", "编辑正文", "＋上方插入", "＋下方插入",
     ):
         assert token in app, token
     for token in (
@@ -408,6 +411,8 @@ def test_web_profile_works_contract(client):
         ".ws-hero{", ".ws-subtitle{", ".ws-toc{", ".ws-chapter-title{",
         ".ws-callout{", ".ws-poem-title{", ".ws-verse{", ".ws-note{", ".ws-end{",
         ".recycle-title{", ".recycle-item{", ".recycle-btns{",
+        ".we-editbar{", ".we-info{", ".work-body-editing{", ".we-block-tools{",
+        ".we-bt-style{", ".we-bt-acts{", "body.work-editing .tabbar{",
     ):
         assert token in css, token
 

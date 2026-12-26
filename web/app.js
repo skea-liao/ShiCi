@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.0';
-import { normalizeText } from './variants.js?v=0.100.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.0';
+import { T2S } from './t2s.js?v=0.100.1';
+import { normalizeText } from './variants.js?v=0.100.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.1';
 
 const API = '/api/v1';
 
@@ -2682,6 +2682,20 @@ const WORK_STYLE_NAMES = new Set([
   'chapter-title', 'chapter-meta', 'callout', 'poem-index', 'poem-title',
   'poem-meta', 'verse', 'note', 'section-title', 'end',
 ]);
+const WORK_STYLE_LABELS = {
+  p: '正文', hero: '大标题', subtitle: '副标题', tagline: '题记',
+  label: '引题', toc: '卷目', 'chapter-label': '卷号', 'chapter-title': '章节标题',
+  'chapter-meta': '年代行', callout: '导读框', 'poem-index': '诗序',
+  'poem-title': '诗题', 'poem-meta': '诗年代', verse: '诗句', note: '注解',
+  'section-title': '小节标题', end: '结语',
+};
+const WORK_STYLE_COMMON = ['p', 'hero', 'chapter-title', 'verse', 'note', 'callout', 'subtitle', 'end'];
+
+function workStyleOptions(selected) {
+  const opt = (s) => `<option value="${s}"${s === selected ? ' selected' : ''}>${WORK_STYLE_LABELS[s] || s}</option>`;
+  return `<optgroup label="常用">${WORK_STYLE_COMMON.map(opt).join('')}</optgroup>`
+    + `<optgroup label="更多排版">${Array.from(WORK_STYLE_NAMES).filter((s) => !WORK_STYLE_COMMON.includes(s)).map(opt).join('')}</optgroup>`;
+}
 
 function workParagraphClass(style) {
   const name = WORK_STYLE_NAMES.has(style) ? style : 'p';
@@ -2723,8 +2737,286 @@ function plainAnnotatedHtml(text, anchors, links = []) {
   return html;
 }
 
+// 共建作品正文页就地编辑：所见即所得按段改字，附最基础的段落排版（样式、插段、上下移、删段）。
+function enterWorkEdit(work, myEpoch) {
+  if (!session.token) { toast('登录后才能编辑作品'); navigate('/me'); return; }
+  const workId = work.id;
+  const paragraphs = Array.isArray(work.paragraphs) ? work.paragraphs : [];
+  const authors = [];
+  const addAuthor = (name) => {
+    const n = String(name || '').trim();
+    if (n && !authors.includes(n)) authors.push(n);
+  };
+  addAuthor(work.profile_author);
+  PEOPLE_ROSTER.forEach((p) => addAuthor(p.author));
+  const kindOpts = Object.entries(WORK_KINDS).map(([value, label]) =>
+    `<option value="${value}"${work.kind === value ? ' selected' : ''}>${label}</option>`).join('');
+  const authorOptions = authors.map((name) => `<option value="${esc(name)}"></option>`).join('');
+
+  const blockHtml = (p) => {
+    const style = WORK_STYLE_NAMES.has(p.style) ? p.style : 'p';
+    return `<p class="${workParagraphClass(style)} we-block" contenteditable="true" spellcheck="false" data-style="${style}" data-placeholder="点这里写这一段…">${esc(p.text || '')}</p>`;
+  };
+  viewEl.innerHTML = `<section class="page work-page work-edit-page">
+    <div class="we-editbar">
+      <div class="we-editbar-t"><b>编辑正文</b><span data-we-count></span></div>
+      <div class="we-editbar-btns">
+        <button type="button" class="btn ghost we-eb" data-we-info-btn>作品信息</button>
+        <button type="button" class="btn ghost we-eb" data-we-cancel>取消</button>
+        <button type="button" class="btn we-eb" data-we-save>保存</button>
+      </div>
+    </div>
+    <div class="we-info" data-we-info hidden>
+      <div class="we-grid">
+        <label class="we-field"><span>写哪个人物</span>
+          <input data-we-author list="we-author-list" maxlength="40" value="${esc(work.profile_author || '')}" autocomplete="off">
+          <datalist id="we-author-list">${authorOptions}</datalist>
+        </label>
+        <label class="we-field"><span>题材</span><select data-we-kind>${kindOpts}</select></label>
+      </div>
+      <label class="we-field"><span>标题</span>
+        <input data-we-title maxlength="100" value="${esc(work.title || '')}">
+      </label>
+      <label class="we-field"><span>一句话简介（选填）</span>
+        <input data-we-summary maxlength="300" value="${esc(work.summary || '')}">
+      </label>
+      <label class="we-field"><span>展示范围</span><select data-we-vis>
+        <option value="public"${work.visibility !== 'private' ? ' selected' : ''}>公开 · 所有读者可见</option>
+        <option value="private"${work.visibility === 'private' ? ' selected' : ''}>仅自己可见</option>
+      </select></label>
+    </div>
+    <p class="work-edit-tip">直接点段落改字；点一下段落可选排版样式、插入 / 上下移动 / 删除段落。按 Enter 拆段，粘贴自动按纯文本排版。</p>
+    <article class="work-sheet work-body-editing" data-we-body>
+      ${paragraphs.map(blockHtml).join('')}
+      <div class="we-block-tools" data-we-tools hidden>
+        <label class="we-bt-style"><span>排版</span>
+          <select data-we-style>${workStyleOptions('p')}</select>
+        </label>
+        <div class="we-bt-acts">
+          <button type="button" data-we-act="before">＋上方插入</button>
+          <button type="button" data-we-act="after">＋下方插入</button>
+          <button type="button" data-we-act="up">↑</button>
+          <button type="button" data-we-act="down">↓</button>
+          <button type="button" data-we-act="del">删除</button>
+        </div>
+      </div>
+    </article>
+  </section>`;
+  document.body.classList.add('work-editing');
+  const bodyEl = $('[data-we-body]', viewEl);
+  const toolsEl = $('[data-we-tools]', viewEl);
+  const styleEl = $('[data-we-style]', viewEl);
+  const countEl = $('[data-we-count]', viewEl);
+  const infoEl = $('[data-we-info]', viewEl);
+  const saveBtn = $('[data-we-save]', viewEl);
+  const titleEl = $('[data-we-title]', viewEl);
+  const summaryEl = $('[data-we-summary]', viewEl);
+  const authorEl = $('[data-we-author]', viewEl);
+  const kindEl = $('[data-we-kind]', viewEl);
+  const visEl = $('[data-we-vis]', viewEl);
+  let activeBlock = null;
+
+  const blocks = () => Array.from(bodyEl.querySelectorAll('.we-block'));
+  const blockText = (el) => (el.innerText || el.textContent || '')
+    .replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\n+/g, ' ').trim();
+  const updateCount = () => {
+    const bs = blocks();
+    const chars = bs.reduce((sum, b) => sum + blockText(b).length, 0);
+    countEl.textContent = `共 ${bs.length} 段 · ${chars} 字`;
+  };
+  const makeBlock = (text = '', style = 'p') => {
+    const el = document.createElement('p');
+    el.className = `${workParagraphClass(style)} we-block`;
+    el.contentEditable = 'true';
+    el.spellcheck = false;
+    el.dataset.style = style;
+    el.dataset.placeholder = '点这里写这一段…';
+    el.textContent = text;
+    return el;
+  };
+  const selectBlock = (el) => {
+    if (!el || !el.classList || !el.classList.contains('we-block')) return;
+    activeBlock = el;
+    styleEl.value = el.dataset.style || 'p';
+    el.insertAdjacentElement('afterend', toolsEl);
+    toolsEl.hidden = false;
+    blocks().forEach((b) => b.classList.toggle('active', b === el));
+    updateCount();
+  };
+  const caretOffset = (el) => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return (el.textContent || '').length;
+    const range = sel.getRangeAt(0);
+    if (!el.contains(range.startContainer)) return (el.textContent || '').length;
+    const pre = range.cloneRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.startContainer, range.startOffset);
+    return pre.toString().length;
+  };
+  const placeCaretAt = (el, offset) => {
+    el.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+    const range = document.createRange();
+    const node = el.firstChild;
+    if (node && node.nodeType === Node.TEXT_NODE) {
+      range.setStart(node, Math.min(Math.max(0, offset), node.textContent.length));
+    } else {
+      range.selectNodeContents(el);
+      range.collapse(true);
+    }
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  const cancelEdit = () => {
+    document.body.classList.remove('work-editing');
+    renderWork(workId, myEpoch);
+  };
+
+  bodyEl.addEventListener('focusin', (event) => {
+    const b = event.target.closest('.we-block');
+    if (b) selectBlock(b);
+  });
+  bodyEl.addEventListener('input', updateCount);
+  bodyEl.addEventListener('keydown', (event) => {
+    const b = event.target.closest('.we-block');
+    if (!b) return;
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      const text = blockText(b);
+      const at = Math.min(caretOffset(b), text.length);
+      const style = b.dataset.style || 'p';
+      const rest = text.slice(at);
+      b.textContent = text.slice(0, at);
+      const nb = makeBlock(rest, style);
+      b.insertAdjacentElement('afterend', nb);
+      selectBlock(nb);
+      placeCaretAt(nb, 0);
+    } else if (event.key === 'Backspace' && caretOffset(b) === 0) {
+      const prev = b.previousElementSibling;
+      if (prev && prev.classList.contains('we-block')) {
+        event.preventDefault();
+        const prevText = blockText(prev);
+        prev.textContent = prevText + blockText(b);
+        b.remove();
+        selectBlock(prev);
+        placeCaretAt(prev, prevText.length);
+      }
+    }
+  });
+  bodyEl.addEventListener('paste', (event) => {
+    const b = event.target.closest('.we-block');
+    if (!b) return;
+    event.preventDefault();
+    const raw = (event.clipboardData || window.clipboardData).getData('text/plain') || '';
+    const lines = raw.replace(/\r\n?/g, '\n').split('\n').map((s) => s.replace(/\u00a0/g, ' ').trim());
+    if (!lines.length) return;
+    const cur = blockText(b);
+    const at = Math.min(caretOffset(b), cur.length);
+    const style = b.dataset.style || 'p';
+    b.textContent = cur.slice(0, at) + lines[0];
+    let last = b;
+    lines.slice(1).forEach((line) => {
+      const nb = makeBlock(line, 'p');
+      last.insertAdjacentElement('afterend', nb);
+      last = nb;
+    });
+    const tail = cur.slice(at);
+    if (tail) {
+      const tb = makeBlock(tail, style);
+      last.insertAdjacentElement('afterend', tb);
+      last = tb;
+    }
+    selectBlock(last);
+    placeCaretAt(last, blockText(last).length);
+  });
+  toolsEl.addEventListener('mousedown', (event) => {
+    if (event.target.closest('button')) event.preventDefault();
+  });
+  styleEl.addEventListener('change', () => {
+    if (!activeBlock) return;
+    const style = styleEl.value;
+    activeBlock.className = `${workParagraphClass(style)} we-block active`;
+    activeBlock.dataset.style = style;
+    updateCount();
+    activeBlock.focus();
+  });
+  toolsEl.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-we-act]');
+    if (!btn || !activeBlock) return;
+    const act = btn.dataset.weAct;
+    const cur = activeBlock;
+    const all = blocks();
+    const idx = all.indexOf(cur);
+    if (act === 'before' || act === 'after') {
+      const nb = makeBlock('', 'p');
+      if (act === 'before') cur.insertAdjacentElement('beforebegin', nb);
+      else cur.insertAdjacentElement('afterend', nb);
+      selectBlock(nb);
+      placeCaretAt(nb, 0);
+    } else if (act === 'up' && idx > 0) {
+      all[idx - 1].insertAdjacentElement('afterend', cur);
+      selectBlock(cur);
+    } else if (act === 'down' && idx >= 0 && idx < all.length - 1) {
+      all[idx + 1].insertAdjacentElement('beforebegin', cur);
+      selectBlock(cur);
+    } else if (act === 'del') {
+      if (all.length <= 1) { toast('至少保留一段正文'); return; }
+      const fallback = all[idx > 0 ? idx - 1 : 1] || null;
+      cur.remove();
+      if (fallback) selectBlock(fallback);
+      else updateCount();
+    }
+  });
+  viewEl.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      saveBtn.click();
+    }
+  });
+  $('[data-we-info-btn]', viewEl).onclick = () => { infoEl.hidden = !infoEl.hidden; };
+  $('[data-we-cancel]', viewEl).onclick = cancelEdit;
+  saveBtn.onclick = async () => {
+    const items = blocks().map((b) => ({ text: blockText(b), style: b.dataset.style || 'p' }))
+      .filter((b) => b.text);
+    if (!items.length) { toast('正文不能为空'); return; }
+    if (items.length > 2000) { toast('正文段落不能超过 2000 段'); return; }
+    if (items.reduce((sum, b) => sum + b.text.length, 0) > 50000) { toast('正文不能超过 50,000 字'); return; }
+    const title = titleEl.value.trim();
+    const author = authorEl.value.trim();
+    if (!title) { toast('标题不能为空'); infoEl.hidden = false; titleEl.focus(); return; }
+    if (!author) { toast('请填写写哪个人物'); infoEl.hidden = false; authorEl.focus(); return; }
+    saveBtn.disabled = true;
+    saveBtn.textContent = '保存中…';
+    try {
+      await api(`/works/${encodeURIComponent(workId)}`, {
+        method: 'PATCH',
+        body: {
+          kind: kindEl.value, title, summary: summaryEl.value.trim(),
+          profile_author: author, visibility: visEl.value,
+          content: items.map((b) => b.text).join('\n'),
+          styles: items.map((b) => b.style),
+        },
+      });
+      document.body.classList.remove('work-editing');
+      toast('已保存修改');
+      await renderWork(workId, myEpoch);
+    } catch (error) {
+      toast(error.message || '保存失败');
+      saveBtn.disabled = false;
+      saveBtn.textContent = '保存';
+    }
+  };
+  updateCount();
+  const first = blocks()[0];
+  if (first) selectBlock(first);
+  if (first) placeCaretAt(first, 0);
+}
+
 // 共建作品阅读页：全文 + 逐段划线评论；作者可编辑 / 删除自己的作品。
 async function renderWork(workId, myEpoch) {
+  document.body.classList.remove('work-editing');
   viewEl.innerHTML = `<section class="page">${loading('载入共建作品…')}</section>`;
   let work;
   let profs = [];
@@ -2768,7 +3060,7 @@ async function renderWork(workId, myEpoch) {
       <div class="work-meta">${metaBits.join('<i></i>')}</div>
       ${work.summary ? `<p class="work-summary">${disp(work.summary)}</p>` : ''}
       ${work.can_edit ? `<div class="work-actions">
-        <button type="button" class="btn ghost work-act" data-work-edit>编辑作品</button>
+        <button type="button" class="btn ghost work-act" data-work-edit>编辑正文</button>
         <button type="button" class="btn ghost work-act danger" data-work-del>删除</button>
       </div>` : ''}
     </header>
@@ -2798,11 +3090,7 @@ async function renderWork(workId, myEpoch) {
       return;
     }
     if (event.target.closest('[data-work-edit]')) {
-      openWorkEditorSheet({
-        work: { ...work, content: paragraphs.map((p) => p.text || '').join('\n') },
-        lockAuthor: true,
-        onDone: () => renderWork(workId, myEpoch),
-      });
+      enterWorkEdit(work, myEpoch);
       return;
     }
     if (event.target.closest('[data-work-del]')) {
@@ -3106,7 +3394,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.0`),
+      fetch(`./chronicle_sushi.html?v=0.100.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3156,7 +3444,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

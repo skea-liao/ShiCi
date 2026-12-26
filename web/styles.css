@@ -1721,6 +1721,77 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
 .work-links{display:flex;gap:8px;flex-wrap:wrap}
 .work-links .btn{flex:1;min-width:130px;margin-top:0;padding:9px 10px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale))}
 
+/* 正文页就地编辑：所见即所得 + 段落级基础排版 */
+body.work-editing .tabbar{display:none}
+.work-edit-page{padding-top:2px}
+.we-editbar{
+  position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;flex-wrap:wrap;padding:9px 11px;margin-bottom:10px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  box-shadow:var(--shadow);
+}
+.we-editbar-t{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.we-editbar-t b{
+  font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink);font-weight:600;letter-spacing:.5px;
+}
+.we-editbar-t span{
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
+}
+.we-editbar-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.we-eb{
+  width:auto;margin:0;padding:6px 13px;border-radius:999px;
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));letter-spacing:.3px;
+}
+.we-info{
+  display:flex;flex-direction:column;gap:9px;padding:11px;margin-bottom:10px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+}
+.we-info[hidden]{display:none}
+.work-edit-tip{
+  margin:0 0 11px;padding:8px 11px;border-left:2px solid var(--accent);
+  background:var(--accent-soft);border-radius:4px;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-2);line-height:1.7;
+}
+.work-body-editing{padding:10px 11px 14px}
+.work-body-editing .we-block{
+  outline:none;border-radius:5px;padding:2px 5px;margin-left:-5px;margin-right:-5px;
+  border:1px dashed transparent;cursor:text;
+  -webkit-user-select:text;user-select:text;
+}
+.work-body-editing .we-block:hover{border-color:var(--line)}
+.work-body-editing .we-block.active{border-color:var(--accent);background:var(--accent-soft)}
+.work-body-editing .we-block:empty::before{
+  content:attr(data-placeholder);color:var(--ink-3);opacity:.55;pointer-events:none;
+}
+.we-block-tools{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  margin:6px 0 10px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;
+  background:var(--paper);box-shadow:var(--shadow);cursor:default;
+}
+.we-block-tools[hidden]{display:none}
+.we-bt-style{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.we-bt-style span{
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);flex:none;
+}
+.we-bt-style select{
+  height:30px;max-width:136px;padding:0 22px 0 8px;border:1px solid var(--line);border-radius:7px;
+  background:var(--card);color:var(--ink);font-family:inherit;
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));
+  -webkit-appearance:none;appearance:none;outline:none;
+}
+.we-bt-style select:focus{border-color:var(--accent)}
+.we-bt-acts{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.we-bt-acts button{
+  height:28px;padding:0 8px;border:1px solid var(--line);border-radius:7px;
+  background:var(--card);color:var(--ink-2);font-family:inherit;cursor:pointer;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));line-height:1;
+  -webkit-tap-highlight-color:transparent;
+}
+.we-bt-acts button:active{border-color:var(--accent);color:var(--accent)}
+.we-bt-acts button[data-we-act="del"]{color:#a43a29;border-color:#e3c1b8}
+
 /* 作品回收站：误删作品可恢复 / 彻底删除 */
 .recycle-head{margin:4px 0 14px}
 .recycle-title{
