@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.2';
-import { normalizeText } from './variants.js?v=0.100.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.2';
+import { T2S } from './t2s.js?v=0.100.3';
+import { normalizeText } from './variants.js?v=0.100.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.3';
 
 const API = '/api/v1';
 
@@ -2204,7 +2204,7 @@ function personWorkLinks(author, works) {
   return `<div class="person-works" aria-label="关于${esc(author)}的共建作品">
     <span class="person-works-k">诗词共建 · 关于${disp(author)}的${total}篇作品</span>
     <div class="person-works-list">${items.map((w) =>
-      `<a class="person-work-link" href="#/work/${encodeURIComponent(w.id)}"><em>${esc(workKindLabel(w.kind))}</em>${disp(w.title || '')}</a>`).join('')}</div>
+      `<a class="person-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span></a>`).join('')}</div>
   </div>`;
 }
 
@@ -2517,9 +2517,6 @@ async function renderPeople(myEpoch) {
     .filter((name) => !knownAuthors.has(name))
     .map((name) => ({ author: name, dynasty: '', verse: '' }));
   const roster = [...extras, ...workExtras, ...PEOPLE_ROSTER];
-  const workItems = allWorkItems.slice(0, 6);
-  const workTotal = Number(works.total || allWorkItems.length);
-  const noteTotal = Number(works.annotation_total || 0);
   viewEl.onclick = (event) => {
     if (event.target.closest('[data-work-upload]')) {
       openWorkEditorSheet({ profileAuthor: '', onDone: () => renderPeople(myEpoch) });
@@ -2528,23 +2525,13 @@ async function renderPeople(myEpoch) {
   body.innerHTML = `
     <section class="gm-module" aria-label="诗词共建">
       <div class="gm-head">
-        <div>
+        <div class="gm-copy">
           <div class="gm-kicker">诗词共建</div>
           <h2 class="gm-title">把你的读懂，写进人物志</h2>
-          <p class="gm-desc">上传关于这些人物的文章、小说、评论，在人物志里留一块自己的展示空间；所有作品都能划线评论、编辑回复。</p>
+          <p class="gm-desc">上传文章、小说、评论，可划线共评</p>
         </div>
         <button type="button" class="btn gm-upload" data-work-upload>＋ 上传作品</button>
       </div>
-      <div class="gm-stats">
-        <span><b>${workTotal}</b> 篇作品</span>
-        <i></i>
-        <span><b>${noteTotal}</b> 条共建评论</span>
-        <i></i>
-        <span>公开可读 · 划线共评</span>
-      </div>
-      ${workItems.length
-        ? `<div class="gm-grid">${workItems.map((it) => workCard(it)).join('')}</div>`
-        : `<div class="gm-empty">还没有人上传作品。<button type="button" class="gm-empty-btn" data-work-upload>写下第一篇 ›</button></div>`}
     </section>
     <div class="sec-title"><span>人物志</span><em>${roster.length} 位</em></div>
     ${roster.map((p) => {
@@ -2564,7 +2551,7 @@ async function renderPeople(myEpoch) {
         </div>
         <div class="prow-btns">${btns.join('')}</div>
         ${rowWorks.length ? `<div class="prow-works" aria-label="关于${esc(key)}的共建作品">${rowWorks.map((w) =>
-          `<a href="#/work/${encodeURIComponent(w.id)}"><em>${esc(workKindLabel(w.kind))}</em>${disp(w.title || '')}</a>`).join('')}</div>` : ''}
+          `<a class="prow-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span></a>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}`;
 }
@@ -3393,7 +3380,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.2`),
+      fetch(`./chronicle_sushi.html?v=0.100.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3443,7 +3430,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

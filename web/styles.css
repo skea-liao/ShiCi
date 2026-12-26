@@ -3,6 +3,8 @@
   --paper:#f7f3ec; --card:#fffdf8; --line:#e6ded2;
   --accent:#a8503a; --accent-soft:#f0e0d8;
   --gold:#b08d4f;
+  /* 用户共建作品专用色：青绿系，与站内自带的长文/年谱/诗作区分 */
+  --co:#2f6d67; --co-soft:#e9f3f0; --co-line:#c4ddd8;
   --shadow:0 2px 14px rgba(80,60,40,.07);
   /* 全局字号缩放系数：以旧版 116% 为标准字号，由「我的 → 字号」加减档位写入，所有 font-size 按此同比例增减 */
   --font-scale:1.16;
@@ -1469,6 +1471,7 @@ html[data-theme="dark"]{
   --paper:#16130f; --card:#201c17; --line:#372f27;
   --accent:#d4836a; --accent-soft:#3b2a22;
   --gold:#c2a06a;
+  --co:#8ecbc3; --co-soft:#1d2d2a; --co-line:#33514c;
   --shadow:0 2px 14px rgba(0,0,0,.4);
 }
 .theme-chip.dark{color:var(--accent);border-color:var(--accent)}
@@ -1521,34 +1524,27 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
 
 /* ── 人物志「诗词共建」：上传作品 / 可控展示 / 划线评论 ── */
 .gm-module{
-  position:relative;margin:4px 0 14px;padding:15px 14px 14px;
+  position:relative;margin:4px 0 12px;padding:9px 12px;
   background:linear-gradient(155deg,#fffdf8 0%,#f8eee6 100%);
   border:1px solid #e4d3c5;border-left:3px solid var(--accent);
-  border-radius:16px;box-shadow:var(--shadow);
+  border-radius:12px;box-shadow:var(--shadow);
 }
-.gm-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.gm-head>div{min-width:0;flex:1}
-.gm-kicker{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);letter-spacing:2px}
+.gm-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gm-head>div,.gm-copy{min-width:0;flex:1}
+.gm-kicker{font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);letter-spacing:1.5px}
 .gm-title{
-  font-size:calc(19px * var(--font-scale) * var(--viewport-scale));font-weight:700;
-  color:var(--ink);letter-spacing:1px;margin:5px 0 6px;line-height:1.4;
+  font-size:calc(15px * var(--font-scale) * var(--viewport-scale));font-weight:700;
+  color:var(--ink);letter-spacing:.6px;margin:2px 0 2px;line-height:1.35;
 }
 .gm-desc{
-  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);
-  line-height:1.75;letter-spacing:.2px;
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);
+  line-height:1.45;letter-spacing:.2px;
 }
 .gm-upload{
-  width:auto;flex:none;margin-top:0;padding:8px 13px;border-radius:999px;
-  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));letter-spacing:.5px;
+  width:auto;flex:none;margin-top:0;padding:7px 11px;border-radius:999px;
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));letter-spacing:.3px;
   font-weight:600;white-space:nowrap;box-shadow:0 2px 7px rgba(168,80,58,.2);
 }
-.gm-stats{
-  display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:12px 0 11px;
-  padding-top:10px;border-top:1px dashed var(--line);
-  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
-}
-.gm-stats b{color:var(--accent);font-weight:700;font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));margin-right:1px}
-.gm-stats i{width:3px;height:3px;border-radius:50%;background:var(--ink-3);opacity:.5}
 .gm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(188px,1fr));gap:9px}
 .gm-empty{
   padding:14px 10px;border:1px dashed var(--line);border-radius:11px;
@@ -1960,43 +1956,50 @@ body.work-editing .tabbar{display:none}
 .pn-compose.pn-login{padding-top:10px}
 .pn-compose.pn-login .btn{margin-top:0}
 
-/* 共建作品在人物长文 / 年谱 / 诗作 / 人物志列表中的入口：和系统自带资料链接同一套语言 */
+/* 用户上传的共建作品：青绿系卡片 + 「共建」标签，与站内自带的长文/年谱/诗作明显区分 */
+.co-tag{
+  flex:none;font-size:calc(9px * var(--font-scale) * var(--viewport-scale));
+  font-weight:700;letter-spacing:.5px;color:#fff;background:var(--co);
+  border-radius:4px;padding:1px 5px;line-height:1.5;
+}
+html[data-theme="dark"] .co-tag{color:#13201e}
+.co-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
 .person-works{
   flex:1 0 100%;margin:12px 0 2px;padding:10px 11px;
-  border:1px dashed var(--line);border-radius:10px;background:var(--card);
+  border:1px dashed var(--co-line);border-radius:10px;background:var(--co-soft);
 }
 .person-works-k{
   display:block;margin-bottom:7px;
   font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
-  color:var(--ink-3);letter-spacing:1px;
+  color:var(--co);letter-spacing:1px;
 }
 .person-works-list{display:flex;flex-wrap:wrap;gap:7px}
 .person-work-link{
-  display:inline-flex;align-items:center;gap:6px;max-width:100%;
-  padding:6px 10px;border:1px solid var(--line);border-radius:8px;
-  background:var(--paper);color:var(--ink);text-decoration:none;
+  display:inline-flex;align-items:center;gap:5px;max-width:100%;
+  padding:6px 10px 6px 6px;border:1px solid var(--co-line);border-radius:8px;
+  background:var(--card);color:var(--co);text-decoration:none;
   font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.45;
   overflow-wrap:anywhere;
 }
 .person-work-link em{
-  flex:none;font-style:normal;color:var(--accent);
+  flex:none;font-style:normal;color:var(--co);opacity:.78;
   font-size:calc(10px * var(--font-scale) * var(--viewport-scale));
 }
-.person-work-link:active{background:var(--accent-soft);border-color:#d8bfb0}
+.person-work-link:active{background:var(--co-soft);border-color:var(--co)}
 .pf-read .person-works{margin-top:4px}
 .prow{flex-wrap:wrap}
 .prow-works{
-  flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;
+  flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;
 }
 .prow-works a{
-  display:inline-flex;align-items:center;gap:4px;max-width:100%;
+  display:inline-flex;align-items:center;gap:5px;max-width:100%;
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
-  color:var(--accent);text-decoration:none;
-  border-bottom:1px dashed var(--accent-soft);padding-bottom:1px;
-  overflow-wrap:anywhere;
+  color:var(--co);text-decoration:none;
+  background:var(--co-soft);border:1px solid var(--co-line);border-radius:8px;
+  padding:4px 8px 4px 5px;line-height:1.45;overflow-wrap:anywhere;
 }
-.prow-works a em{font-style:normal;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.prow-works a:active{opacity:.65}
+.prow-works a em{font-style:normal;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--co);opacity:.78}
+.prow-works a:active{background:var(--card);border-color:var(--co)}
 .search-works{margin:0 0 14px}
 
 @media(max-width:380px){

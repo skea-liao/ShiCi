@@ -402,10 +402,14 @@ def test_web_profile_works_contract(client):
         "data-we-style", "data-we-act", "data-we-save", "data-we-info-btn",
         "work-body-editing", "编辑正文", "＋上方插入", "＋下方插入",
         'data-back-to="#/people">‹ 返回人物志<',
+        '<span class="co-tag">共建</span>', 'class="prow-work-link"',
+        '上传文章、小说、评论，可划线共评',
     ):
         assert token in app, token
     for token in ('data-back-to="#/people/${encodeURIComponent(work.profile_author)}"',
-                  '看${disp(work.profile_author)}人物志'):
+                  '看${disp(work.profile_author)}人物志',
+                  'class="gm-stats"',
+                  '上传关于这些人物的文章、小说、评论'):
         assert token not in app, token
     for token in (
         ".gm-module{", ".wcard{", ".work-sheet{", ".pn-replies{",
@@ -417,6 +421,7 @@ def test_web_profile_works_contract(client):
         ".recycle-title{", ".recycle-item{", ".recycle-btns{",
         ".we-editbar{", ".we-info{", ".work-body-editing{", ".we-block-tools{",
         ".we-bt-style{", ".we-bt-acts{", "body.work-editing .tabbar{",
+        ".co-tag{", ".co-title{",
     ):
         assert token in css, token
 

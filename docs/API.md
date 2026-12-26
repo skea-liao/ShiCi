@@ -1091,6 +1091,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.3`：人物志列表与人物资料页的共建作品入口统一加共建标签
 - `0.100.2`：兼容旧链接 #/people/<author>；作品页统一返回 #/people
 - `0.100.1`：正文编辑保留划线评论锚点，支持 Enter 拆段、段首退格合并、纯文本粘贴与 Ctrl/Cmd+S 保存
 - `0.100.0`：新增 GET /works/recycle、POST /works/{id}/restore、DELETE /works/{id}/permanent；DELETE /works/{id} 改为软删除
