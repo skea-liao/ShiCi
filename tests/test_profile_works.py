@@ -664,6 +664,28 @@ def test_work_preserves_styles_and_marks_clickable_verse(client):
     assert p0["style"] == "p" and p0["verse_links"] == []
 
 
+def test_verse_fallback_matches_short_clauses_whole_line(client):
+    """每段不足 4 字的词句（如「转朱阁，低绮户，照无眠」）整行/整句规范化精确命中时也能补上诗句链接。"""
+    u, h = login(client, "阿岚")
+    text = "床前，明月光，疑是，地上霜。"
+    res = client.post(
+        "/api/v1/profiles/苏轼/works",
+        json={
+            "kind": "article", "title": "短句整行匹配", "content": text,
+            "styles": ["verse"], "visibility": "public",
+        },
+        headers=h,
+    )
+    assert res.status_code == 201, res.text
+    para = res.json()["paragraphs"][0]
+    assert para["style"] == "verse"
+    assert len(para["verse_links"]) == 1, para["verse_links"]
+    link = para["verse_links"][0]
+    assert link["verse_id"] == "v_test_1"
+    assert link["start"] == 0 and link["end"] == len(text)
+    assert link["title"] == "静夜思"
+
+
 def test_wechat_import_keeps_article_structure_and_drops_promo(client, monkeypatch):
     """公众号导入保留分层排版样式、清理文末引导语，返回 blocks/styles 供编辑器继续保存。"""
     u, h = login(client, "阿岚")

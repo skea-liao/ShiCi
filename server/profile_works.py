@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 
 from server.db import db_path, fetch_user
@@ -121,6 +122,69 @@ def _parse_link_map(raw: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+_VERSE_SENTENCE_SPLIT = re.compile(r"[。！？；!?;\n]+")
+
+
+def _compact_verse_link(start: int, end: int, row, text: str, clean_title) -> dict:
+    return {
+        "start": int(start),
+        "end": int(end),
+        "verse_id": row["verse_id"],
+        "poem_id": row["poem_id"],
+        "author": row["author"] or "",
+        "title": clean_title(row["title"] or ""),
+        "content": row["content"] or "",
+        "text": text[int(start):int(end)],
+    }
+
+
+def _trim_span(text: str, start: int, end: int) -> tuple[int, int]:
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
+    return start, end
+
+
+def _fallback_verse_links(links: list[dict], index, text: str, clean_title) -> list[dict]:
+    """detect 漏掉整行短句（如「转朱阁，低绮户，照无眠」每段不足 4 字）时，
+    按整行/整句规范化后精确匹配补链；只认库中逐字一致的整句，不做模糊猜测。"""
+    def match(span_text: str):
+        query = index._prepare(span_text)
+        if len(query) < 4:
+            return None
+        try:
+            return index._pick_best_verse(query)
+        except Exception:  # noqa: BLE001
+            return None
+
+    if not links:
+        start, end = _trim_span(text, 0, len(text))
+        row = match(text[start:end])
+        if row is not None:
+            return [_compact_verse_link(start, end, row, text, clean_title)]
+    out = list(links)
+    cursor = 0
+    spans: list[tuple[int, int]] = []
+    for sep in _VERSE_SENTENCE_SPLIT.finditer(text):
+        if sep.start() > cursor:
+            spans.append((cursor, sep.start()))
+        cursor = sep.end()
+    if cursor < len(text):
+        spans.append((cursor, len(text)))
+    for raw_start, raw_end in spans:
+        start, end = _trim_span(text, raw_start, raw_end)
+        if end - start < 4:
+            continue
+        if any(link["start"] < end and link["end"] > start for link in out):
+            continue
+        row = match(text[start:end])
+        if row is not None:
+            out.append(_compact_verse_link(start, end, row, text, clean_title))
+    out.sort(key=lambda link: link["start"])
+    return out
+
+
 def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
     """只为诗句段落识别可点开的诗句（整句溯源全诗，供作品页点句看全诗/写评论）。"""
     targets = [
@@ -130,7 +194,7 @@ def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
     if not targets:
         return {}
     try:
-        from scripts.poetry_search import VerseIndex
+        from scripts.poetry_search import VerseIndex, clean_title
         index = VerseIndex(db_path())
     except Exception:  # noqa: BLE001 - 诗句库不可用时不影响作品发布
         return {}
@@ -155,6 +219,10 @@ def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
                     "content": link.get("content", ""),
                     "text": link.get("text", ""),
                 })
+            try:
+                compact = _fallback_verse_links(compact, index, text, clean_title)
+            except Exception:  # noqa: BLE001
+                pass
             if compact:
                 out[f"p{i}"] = compact
     finally:

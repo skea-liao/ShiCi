@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.99.1",
+        "date": "2026-12-26",
+        "title": '诗句链接补全短句',
+        "changes": [
+            '词中「转朱阁，低绮户，照无眠」等短句整行精确命中也能点开全诗写评论',
+        ],
+    },
+    {
         "version": "0.99.0",
         "date": "2026-12-26",
         "title": '公众号文章原样导入 · 诗句可点写评论',
