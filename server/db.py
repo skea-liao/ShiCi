@@ -142,6 +142,8 @@ CREATE TABLE IF NOT EXISTS profile_work (
     title          TEXT NOT NULL,
     summary        TEXT NOT NULL DEFAULT '',
     paragraphs     TEXT NOT NULL DEFAULT '[]',
+    styles         TEXT NOT NULL DEFAULT '[]',
+    verse_links    TEXT NOT NULL DEFAULT '{}',
     visibility     TEXT NOT NULL DEFAULT 'public',
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL
@@ -239,6 +241,12 @@ def init_schema(conn: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_profile_note_work "
         "ON profile_note(work_id, anchor_key)"
     )
+    # v0.99.0：作品保留段落样式（标题/章节/诗句/注解等）与诗句识别结果。
+    work_columns = {row["name"] for row in conn.execute("PRAGMA table_info(profile_work)")}
+    if "styles" not in work_columns:
+        conn.execute("ALTER TABLE profile_work ADD COLUMN styles TEXT NOT NULL DEFAULT '[]'")
+    if "verse_links" not in work_columns:
+        conn.execute("ALTER TABLE profile_work ADD COLUMN verse_links TEXT NOT NULL DEFAULT '{}'")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_profile_work_profile "
         "ON profile_work(profile_author, visibility, created_at)"

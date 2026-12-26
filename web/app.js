@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.98.0';
-import { normalizeText } from './variants.js?v=0.98.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.98.0';
+import { T2S } from './t2s.js?v=0.99.0';
+import { normalizeText } from './variants.js?v=0.99.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.99.0';
 
 const API = '/api/v1';
 
@@ -2268,9 +2268,30 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const kindOpts = Object.entries(WORK_KINDS).map(([value, label]) =>
     `<option value="${value}"${(work && work.kind) === value ? ' selected' : ''}>${label}</option>`).join('');
   const authorOptions = authors.map((name) => `<option value="${esc(name)}"></option>`).join('');
+  const normalizeBlockStyle = (style) => (WORK_STYLE_NAMES.has(style) ? style : 'p');
+  let importedBlocks = work && Array.isArray(work.paragraphs) && work.paragraphs.length
+    ? work.paragraphs.map((p) => ({ text: String(p.text || ''), style: normalizeBlockStyle(p.style) }))
+    : [];
   const contentText = work
-    ? (work.content || (work.paragraphs || []).map((p) => p.text || '').join('\n'))
+    ? (Array.isArray(work.paragraphs) && work.paragraphs.length
+      ? work.paragraphs.map((p) => p.text || '').join('\n')
+      : (work.content || ''))
     : '';
+  // 文案修改时：行数没变按位置沿用原样式（改错字不失排版）；增删行时按原文匹配，新增行用普通段落。
+  const deriveStyles = (lines) => {
+    const src = importedBlocks;
+    if (!Array.isArray(src) || !src.length) return lines.map(() => 'p');
+    const used = new Set();
+    return lines.map((line, i) => {
+      const exact = src.findIndex((b, idx) => !used.has(idx) && b.text === line);
+      if (exact >= 0) {
+        used.add(exact);
+        return normalizeBlockStyle(src[exact].style);
+      }
+      if (lines.length === src.length && src[i]) return normalizeBlockStyle(src[i].style);
+      return 'p';
+    });
+  };
   const { el, close } = openSheet(`<div class="sheet-head"><b>${work ? '编辑作品' : '上传我的作品'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="work-editor">
       <div class="we-grid">
@@ -2340,6 +2361,13 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const applyImport = (result, fallbackName = '') => {
     if (!result) return;
     contentEl.value = result.text || '';
+    if (Array.isArray(result.blocks) && result.blocks.length) {
+      importedBlocks = result.blocks.map((b) => ({ text: String(b.text || ''), style: normalizeBlockStyle(b.style) }));
+    } else if (Array.isArray(result.paragraphs) && result.paragraphs.length) {
+      importedBlocks = result.paragraphs.map((t) => ({ text: String(t || ''), style: 'p' }));
+    } else {
+      importedBlocks = [];
+    }
     if (!titleEl.value.trim()) {
       const base = String(fallbackName || '').replace(/\.[^.]+$/, '');
       titleEl.value = String(result.title || base || '').slice(0, 100);
@@ -2416,9 +2444,11 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
     saveBtn.disabled = true;
     saveBtn.textContent = work ? '保存中…' : '发布中…';
     try {
+      const lines = content.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const body = {
         kind: kindEl.value, title, summary: summaryEl.value.trim(),
         content, visibility: visEl.value,
+        styles: deriveStyles(lines),
       };
       if (work) body.profile_author = author;
       const saved = work
@@ -2645,22 +2675,43 @@ async function renderPerson(author, myEpoch) {
 }
 
 // 纯文本划线渲染：只按锚点偏移切片并转义，保留用户上传的原始字形与偏移一致。
-function plainAnnotatedHtml(text, anchors) {
+const WORK_STYLE_NAMES = new Set([
+  'p', 'hero', 'subtitle', 'tagline', 'label', 'toc', 'chapter-label',
+  'chapter-title', 'chapter-meta', 'callout', 'poem-index', 'poem-title',
+  'poem-meta', 'verse', 'note', 'section-title', 'end',
+]);
+
+function workParagraphClass(style) {
+  const name = WORK_STYLE_NAMES.has(style) ? style : 'p';
+  return name === 'p' ? 'work-p' : `work-p ws-${name}`;
+}
+
+// 作品正文：划线批注 + 可点诗句（点诗句弹出全诗，可在诗下写评论）。
+function plainAnnotatedHtml(text, anchors, links = []) {
   const full = String(text || '');
   const valid = (anchors || []).filter((a) => a.start >= 0 && a.end <= full.length && a.end > a.start);
-  if (!valid.length) return esc(full);
+  const validLinks = (links || []).filter((l) =>
+    l && l.verse_id && l.start >= 0 && l.end <= full.length && l.end > l.start);
+  if (!valid.length && !validLinks.length) return esc(full);
   const bounds = new Set([0, full.length]);
   valid.forEach((a) => { bounds.add(a.start); bounds.add(a.end); });
+  validLinks.forEach((l) => { bounds.add(l.start); bounds.add(l.end); });
   const pts = Array.from(bounds).sort((a, b) => a - b);
   const ownerOf = (s, e) => valid.find((a) => a.start <= s && a.end >= e) || null;
+  const linkOf = (s, e) => validLinks.find((l) => l.start <= s && l.end >= e) || null;
   let html = '';
   for (let i = 0; i < pts.length - 1; i++) {
     const s = pts[i], e = pts[i + 1];
     const seg = esc(full.slice(s, e));
     const owner = ownerOf(s, e);
-    html += owner
-      ? `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看评论">${seg}</span>`
-      : seg;
+    const link = owner ? null : linkOf(s, e);
+    if (owner) {
+      html += `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看评论">${seg}</span>`;
+    } else if (link) {
+      html += `<span class="vlink work-vlink" data-verse-id="${esc(link.verse_id || '')}" data-focus="${esc(link.content || link.text || '')}" title="点开看全诗 · 可写评论">${seg}</span>`;
+    } else {
+      html += seg;
+    }
     for (const a of valid) {
       if (a.end === e) {
         html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条评论">${a.count}</sup>`;
@@ -2721,7 +2772,7 @@ async function renderWork(workId, myEpoch) {
     </header>
     <article class="work-sheet" aria-label="${esc(work.title || '共建作品')}">
       ${paragraphs.length
-        ? paragraphs.map((p) => `<p class="pf-p work-p" data-pf-block="${esc(p.block_key)}">${plainAnnotatedHtml(p.text, anchorsByBlock.get(p.block_key) || [])}</p>`).join('')
+        ? paragraphs.map((p) => `<p class="${workParagraphClass(p.style)}" data-pf-block="${esc(p.block_key)}">${plainAnnotatedHtml(p.text, anchorsByBlock.get(p.block_key) || [], p.verse_links || [])}</p>`).join('')
         : '<div class="empty">这篇作品还没有正文</div>'}
     </article>
     <div class="work-foot">
@@ -2978,7 +3029,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.98.0`),
+      fetch(`./chronicle_sushi.html?v=0.99.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3028,7 +3079,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.98.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.99.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

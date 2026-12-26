@@ -320,6 +320,7 @@ class ProfileWorkBody(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     summary: str = Field(default="", max_length=300)
     content: str = Field(min_length=1, max_length=50000)
+    styles: list[str] | None = Field(default=None, max_length=2000)
     visibility: Literal["public", "private"] = "public"
 
 
@@ -329,6 +330,7 @@ class ProfileWorkPatchBody(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
     summary: str | None = Field(default=None, max_length=300)
     content: str | None = Field(default=None, min_length=1, max_length=50000)
+    styles: list[str] | None = Field(default=None, max_length=2000)
     visibility: Literal["public", "private"] | None = None
 
 
@@ -1266,6 +1268,7 @@ def create_profile_work(
         body.summary,
         body.content,
         body.visibility,
+        styles=body.styles,
     )
 
 

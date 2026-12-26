@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from server.db import fetch_user
+from server.db import db_path, fetch_user
 from server.errors import ApiError
 from server.ids import new_id, now_iso
 from server.profile_notes import (
@@ -34,6 +34,11 @@ MAX_TITLE = 100
 MAX_SUMMARY = 300
 MAX_CONTENT = 50000
 MAX_PARAGRAPHS = 2000
+ALLOWED_WORK_STYLES = (
+    "p", "hero", "subtitle", "tagline", "label", "toc", "chapter-label",
+    "chapter-title", "chapter-meta", "callout", "poem-index", "poem-title",
+    "poem-meta", "verse", "note", "section-title", "end",
+)
 
 
 def profile_id_for(author: str) -> str:
@@ -90,6 +95,76 @@ def _parse_paragraphs(raw: str) -> list[str]:
     return [str(x) for x in data if str(x).strip()] if isinstance(data, list) else []
 
 
+def _parse_styles(raw: str) -> list[str]:
+    try:
+        data = json.loads(raw or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [str(x) for x in data] if isinstance(data, list) else []
+
+
+def normalize_styles(styles: list[str] | None, count: int) -> list[str]:
+    """段落样式与正文逐段对齐；未知样式回退为普通段落。"""
+    source = list(styles) if isinstance(styles, list) else []
+    out: list[str] = []
+    for i in range(count):
+        value = str(source[i] or "").strip() if i < len(source) else ""
+        out.append(value if value in ALLOWED_WORK_STYLES else "p")
+    return out
+
+
+def _parse_link_map(raw: str) -> dict:
+    try:
+        data = json.loads(raw or "{}")
+    except (ValueError, TypeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
+    """只为诗句段落识别可点开的诗句（整句溯源全诗，供作品页点句看全诗/写评论）。"""
+    targets = [
+        (i, text) for i, (text, style) in enumerate(zip(paragraphs, styles))
+        if style == "verse" and len(text.strip()) >= 4
+    ]
+    if not targets:
+        return {}
+    try:
+        from scripts.poetry_search import VerseIndex
+        index = VerseIndex(db_path())
+    except Exception:  # noqa: BLE001 - 诗句库不可用时不影响作品发布
+        return {}
+    out: dict[str, list[dict]] = {}
+    try:
+        for i, text in targets:
+            try:
+                links = index.detect(text, limit=4)
+            except Exception:  # noqa: BLE001
+                continue
+            compact = []
+            for link in links:
+                if link.get("start") is None or link.get("end") is None:
+                    continue
+                compact.append({
+                    "start": int(link["start"]),
+                    "end": int(link["end"]),
+                    "verse_id": link.get("verse_id", ""),
+                    "poem_id": link.get("poem_id", ""),
+                    "author": link.get("author", ""),
+                    "title": link.get("title", ""),
+                    "content": link.get("content", ""),
+                    "text": link.get("text", ""),
+                })
+            if compact:
+                out[f"p{i}"] = compact
+    finally:
+        try:
+            index.close()
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
 def _work_dict(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
@@ -98,6 +173,7 @@ def _work_dict(
 ) -> dict:
     u = fetch_user(conn, row["author_id"])
     paragraphs = _parse_paragraphs(row["paragraphs"])
+    styles = normalize_styles(_parse_styles(row["styles"]), len(paragraphs))
     note_count = conn.execute(
         "SELECT COUNT(*) FROM profile_note WHERE work_id = ?", (row["id"],)
     ).fetchone()[0]
@@ -123,8 +199,15 @@ def _work_dict(
         "note_count": note_count,
     }
     if detail:
+        link_map = _parse_link_map(row["verse_links"])
         base["paragraphs"] = [
-            {"block_key": f"p{i}", "text": text} for i, text in enumerate(paragraphs)
+            {
+                "block_key": f"p{i}",
+                "text": text,
+                "style": styles[i],
+                "verse_links": link_map.get(f"p{i}", []),
+            }
+            for i, text in enumerate(paragraphs)
         ]
         # 供前端与长文一样就地渲染划线锚点。
         base["note_anchors"] = _work_anchors(conn, row["id"])
@@ -279,6 +362,7 @@ def create_work(
     summary: str,
     content: str,
     visibility: str = "public",
+    styles: list[str] | None = None,
 ) -> dict:
     author = str(profile_author or "").strip()
     if not author or len(author) > 40:
@@ -286,20 +370,27 @@ def create_work(
     kind = _clean_kind(kind)
     title = _clean_title(title)
     paragraphs = normalize_paragraphs(content)
+    if styles is not None and len(styles) != len(paragraphs):
+        raise ApiError("VALIDATION_ERROR", 400, "段落格式数量与正文不一致")
+    resolved_styles = normalize_styles(styles, len(paragraphs))
     summary = _clean_summary(summary, paragraphs)
     visibility = _clean_visibility(visibility)
+    verse_links = detect_verse_links(paragraphs, resolved_styles)
     work_id = new_id("wrk_")
     now = now_iso()
     conn.execute(
         """
         INSERT INTO profile_work
             (id, profile_id, profile_author, author_id, kind, title, summary,
-             paragraphs, visibility, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             paragraphs, styles, verse_links, visibility, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             work_id, profile_id_for(author), author, user_id, kind, title, summary,
-            json.dumps(paragraphs, ensure_ascii=False), visibility, now, now,
+            json.dumps(paragraphs, ensure_ascii=False),
+            json.dumps(resolved_styles, ensure_ascii=False),
+            json.dumps(verse_links, ensure_ascii=False),
+            visibility, now, now,
         ),
     )
     conn.commit()
@@ -369,6 +460,7 @@ def update_work(
     title: str | None = None,
     summary: str | None = None,
     content: str | None = None,
+    styles: list[str] | None = None,
     visibility: str | None = None,
 ) -> dict:
     row = conn.execute("SELECT * FROM profile_work WHERE id = ?", (work_id,)).fetchone()
@@ -387,9 +479,22 @@ def update_work(
         new_author = row["profile_author"]
         new_profile_id = row["profile_id"]
     paragraphs = _parse_paragraphs(row["paragraphs"])
+    old_styles = normalize_styles(_parse_styles(row["styles"]), len(paragraphs))
     content_changed = content is not None
     if content_changed:
         paragraphs = normalize_paragraphs(content)
+    if styles is not None and len(styles) != len(paragraphs):
+        raise ApiError("VALIDATION_ERROR", 400, "段落格式数量与正文不一致")
+    if styles is not None:
+        new_styles = normalize_styles(styles, len(paragraphs))
+    elif content_changed:
+        new_styles = ["p"] * len(paragraphs)
+    else:
+        new_styles = normalize_styles(old_styles, len(paragraphs))
+    if content_changed or styles is not None:
+        verse_links = detect_verse_links(paragraphs, new_styles)
+    else:
+        verse_links = _parse_link_map(row["verse_links"])
     new_summary = (
         _clean_summary(summary, paragraphs) if summary is not None else row["summary"]
     )
@@ -401,12 +506,15 @@ def update_work(
         """
         UPDATE profile_work
         SET profile_id = ?, profile_author = ?, kind = ?, title = ?, summary = ?,
-            paragraphs = ?, visibility = ?, updated_at = ?
+            paragraphs = ?, styles = ?, verse_links = ?, visibility = ?, updated_at = ?
         WHERE id = ?
         """,
         (
             new_profile_id, new_author, new_kind, new_title, new_summary,
-            json.dumps(paragraphs, ensure_ascii=False), new_visibility, now, work_id,
+            json.dumps(paragraphs, ensure_ascii=False),
+            json.dumps(new_styles, ensure_ascii=False),
+            json.dumps(verse_links, ensure_ascii=False),
+            new_visibility, now, work_id,
         ),
     )
     if new_profile_id != row["profile_id"]:

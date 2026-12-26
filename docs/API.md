@@ -478,10 +478,16 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 ```
 
 - 支持 Word（`.docx`）、Markdown（`.md`）、TXT（`.txt`）、公开网页链接与公众号文章；旧版 `.doc` 请另存为 `.docx`。
-- 返回 `{title, text, paragraphs, char_count, format, format_label, truncated, warning}`，`text` 为整理后的「一段一行」纯文本，可直接填入编辑框继续修改。
+- 返回 `{title, text, paragraphs, styles, blocks, char_count, format, format_label, truncated, warning}`，`text` 为整理后的「一段一行」纯文本，可直接填入编辑框继续修改；`blocks` 为 `[{text, style}]`，`styles` 与 `paragraphs` 一一对应，供编辑器保存时保留排版。
 - 自动整理：剥离 Markdown 标记、合并段内硬换行、去除空段与脚本/导航；超过 50,000 字自动截断并置 `truncated: true`。
 - 网页链接仅允许 `http/https`，逐跳校验并拒绝内网 / 本机地址（防 SSRF），限制 15 秒超时、最多 3 次跳转、6MB 响应；文件上限 8MB。
 - 普通网页优先提取 `article` / `main` / 常见正文容器，取不到再退回整页；公众号文章（`mp.weixin.qq.com` 或带 `js_content` / `rich_media_content` 的页面）只取正文容器与文章标题，读不到正文时提示复制正文上传。
+- 公众号文章会按内联样式识别排版层级：`hero`（封面标题）、`subtitle`、`tagline`、`label`、`toc`（卷目）、`chapter-label/title/meta`（章节）、`callout`（卷首语）、`poem-index/title/meta`（诗题信息）、`verse`（诗句）、`note`（注解）、`section-title`、`end`；文末「点个在看」等引导语会裁剪。
+
+#### 作品段落样式与诗句链接
+
+- `POST /api/v1/profiles/{author}/works` 与 `PATCH /api/v1/works/{work_id}` 可额外传 `styles: string[]`，与 `content` 按行对齐（数量不一致返回 400）；不传时每段为普通样式 `p`。编辑未传 `styles` 会退回普通段落。
+- `GET /api/v1/works/{work_id}` 返回的每个 `paragraphs[i]` 含 `{block_key, text, style, verse_links}`；`style` 取值同导入样式，`verse_links` 为 `[{start, end, verse_id, poem_id, author, title, content, text}]`，目前对 `verse` 段落自动识别，前端据此把诗句做成可点开全诗的链接。
 
 #### 作品类型与人物
 
@@ -1078,6 +1084,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.99.0`：导入接口新增 styles/blocks 字段；作品接口支持段落样式与诗句链接
 - `0.98.0`：get 作品导入：仅放宽抓取资源限制与正文抽取策略，接口与数据格式不变
 - `0.97.1`：前端界面调整，无接口与数据变更
 - `0.97.0`：新增 POST /api/v1/works/import（Word/Markdown/TXT/网页链接识别整理，网页抓取防 SSRF）；/verses/search 响应新增 works 字段；作品 kind 增加 essay，PATCH /works/{id} 支持 profile_author 改挂人物

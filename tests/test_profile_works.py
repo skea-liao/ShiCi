@@ -306,6 +306,8 @@ def test_web_profile_works_contract(client):
         "/works/import", "data-we-url", "data-we-url-go", "data-we-author",
         'list="we-author-list"', "data-we-file", "arrayBufferToBase64",
         "personWorkLinks", "workSearchSection", "other: '其他'", "essay: '随笔'",
+        "workParagraphClass", "deriveStyles", "result.blocks", "styles: deriveStyles(lines)",
+        "workParagraphClass(p.style)", "p.verse_links", "work-vlink",
     ):
         assert token in app, token
     for token in (
@@ -313,6 +315,8 @@ def test_web_profile_works_contract(client):
         ".pn-edit{", ".pn-replybar{", ".work-editor{",
         ".person-works{", ".person-works-list{", ".we-url-row{",
         ".search-works{", ".prow-works{",
+        ".ws-hero{", ".ws-subtitle{", ".ws-toc{", ".ws-chapter-title{",
+        ".ws-callout{", ".ws-poem-title{", ".ws-verse{", ".ws-note{", ".ws-end{",
     ):
         assert token in css, token
 
@@ -338,10 +342,23 @@ def test_init_schema_migrates_profile_note_and_creates_work_table(tmp_path):
         "INSERT INTO profile_note VALUES (?,?,?,?,?,?,?,?,?,?)",
         ("pnt_old", "sushi", "intro:0", 0, 2, "苏轼", "u1", "旧批注", "[]", "2026-01-01T00:00:00Z"),
     )
+    conn.execute(
+        """
+        CREATE TABLE profile_work (
+            id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, profile_author TEXT NOT NULL,
+            author_id TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'article',
+            title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '',
+            paragraphs TEXT NOT NULL DEFAULT '[]', visibility TEXT NOT NULL DEFAULT 'public',
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        )
+        """
+    )
     conn.commit()
     init_schema(conn)
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(profile_note)")}
     assert {"work_id", "parent_id", "updated_at", "anchor_key"} <= cols
+    wcols = {r["name"] for r in conn.execute("PRAGMA table_info(profile_work)")}
+    assert {"styles", "verse_links"} <= wcols
     row = conn.execute("SELECT * FROM profile_note WHERE id = 'pnt_old'").fetchone()
     assert row["work_id"] == "" and row["parent_id"] == "" and row["anchor_key"].startswith("ann_")
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -587,6 +604,118 @@ def test_url_import_article_container_and_wechat(client, monkeypatch):
     res = client.post(url, json={"source": "url", "url": "https://mp.weixin.qq.com/s/blocked"}, headers=h)
     assert res.status_code == 400
     assert "复制正文" in res.json()["error"]["message"]
+
+
+def test_work_preserves_styles_and_marks_clickable_verse(client):
+    """共建作品保存段落样式，诗句段返回可点开全诗的 verse_links；普通作品保持普通段落。"""
+    u, h = login(client, "阿岚")
+    content = "苏东坡 · 一百首\n诗与词 · 原文与生平\n床前明月光疑是地上霜\n举头望明月低头思故乡"
+    styles = ["hero", "subtitle", "verse", "verse"]
+    res = client.post(
+        "/api/v1/profiles/苏轼/works",
+        json={
+            "kind": "article", "title": "静夜思与苏轼", "content": content,
+            "styles": styles, "visibility": "public",
+        },
+        headers=h,
+    )
+    assert res.status_code == 201, res.text
+    work = res.json()
+    paragraphs = work["paragraphs"]
+    assert [p["style"] for p in paragraphs] == styles
+    verse0 = paragraphs[2]
+    assert verse0["text"] == "床前明月光疑是地上霜"
+    assert verse0["verse_links"], verse0
+    first = verse0["verse_links"][0]
+    assert first["verse_id"] and first["start"] >= 0 and first["end"] <= len(verse0["text"])
+    assert paragraphs[0]["verse_links"] == []
+    assert paragraphs[1]["style"] == "subtitle"
+
+    # 样式数量必须与正文段落一致。
+    bad = client.post(
+        "/api/v1/profiles/苏轼/works",
+        json={"kind": "article", "title": "不一致", "content": "一句。\n二句。", "styles": ["hero"]},
+        headers=h,
+    )
+    assert bad.status_code == 400
+
+    # 编辑时传 styles 保留并更新排版；不传 styles 则退回普通段落并清空诗句链接。
+    wid = work["id"]
+    edited = client.patch(
+        f"/api/v1/works/{wid}",
+        json={
+            "content": "苏东坡 · 一百首\n新的题记\n床前明月光疑是地上霜",
+            "styles": ["hero", "subtitle", "verse"],
+        },
+        headers=h,
+    )
+    assert edited.status_code == 200, edited.text
+    epara = edited.json()["paragraphs"]
+    assert [p["style"] for p in epara] == ["hero", "subtitle", "verse"]
+    assert epara[2]["verse_links"]
+
+    plain_edit = client.patch(
+        f"/api/v1/works/{wid}",
+        json={"content": "普通正文。"},
+        headers=h,
+    )
+    assert plain_edit.status_code == 200
+    p0 = plain_edit.json()["paragraphs"][0]
+    assert p0["style"] == "p" and p0["verse_links"] == []
+
+
+def test_wechat_import_keeps_article_structure_and_drops_promo(client, monkeypatch):
+    """公众号导入保留分层排版样式、清理文末引导语，返回 blocks/styles 供编辑器继续保存。"""
+    u, h = login(client, "阿岚")
+    from server import work_import as wi
+    html = (
+        "<html><head><title>微信公众平台</title>"
+        '<meta property="og:title" content="读懂苏东坡的一百首诗词"></head><body>'
+        '<h1 id="activity-name">读懂苏东坡的一百首诗词</h1>'
+        '<div class="rich_media_content" id="js_content">'
+        '<section>'
+        '<section style="text-align:center;">'
+        '<section style="font-size:29px;font-weight:600;letter-spacing:5px;">苏东坡 · 一百首</section>'
+        '<section style="font-size:13px;color:rgb(138,122,100);">诗与词 · 原文与生平</section>'
+        "</section>"
+        '<section style="font-size:10.5px;color:rgb(180,155,120);text-align:center;">卷 一</section>'
+        '<section style="font-size:19px;text-align:center;letter-spacing:5px;">出蜀与初仕</section>'
+        '<section style="background-color:rgb(243,236,221);padding:14px 16px;font-size:14px;text-align:justify;">卷首语。</section>'
+        '<section style="font-size:10.5px;color:rgb(196,174,140);">01 / 100</section>'
+        '<section style="font-size:17.5px;font-weight:600;">和子由渑池怀旧</section>'
+        '<section style="font-size:17px;line-height:2.18;color:rgb(36,30,24);">'
+        "人生到处知何似，应似飞鸿踏雪泥。<br/>泥上偶然留指爪，鸿飞那复计东西。"
+        "</section>"
+        '<section style="font-size:14.5px;text-align:justify;">赴凤翔上任，弟弟苏辙送他。</section>'
+        '<section style="text-align:center;padding:4px 0px;white-space:nowrap;">'
+        '<span style="display:inline-block;width:1.5em;"><span>一</span></span>'
+        '<span style="display:inline-block;width:7em;"><span>出蜀与初仕</span></span>'
+        '<span style="color:rgb(176,161,139);font-size:11.5px;">1037—1072</span></section>'
+        '<section style="text-align:center;font-size:11px;color:rgb(180,155,120);">— 完 —</section>'
+        "</section>"
+        '<section class="mp_common_product_iframe_wrp"></section>'
+        '<section>往期精彩回顾：扫码关注我们</section>'
+        "</div></body></html>"
+    )
+    monkeypatch.setattr(wi, "fetch_url", lambda _url: html)
+    res = client.post(
+        "/api/v1/works/import", json={"source": "url", "url": "https://mp.weixin.qq.com/s/demo"}, headers=h
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["title"] == "读懂苏东坡的一百首诗词"
+    styles = data["styles"]
+    assert styles == [
+        "hero", "subtitle", "chapter-label", "chapter-title", "callout",
+        "poem-index", "poem-title", "verse", "verse", "note", "toc", "end",
+    ], styles
+    assert data["paragraphs"][0] == "苏东坡 · 一百首"
+    assert data["paragraphs"][7] == "人生到处知何似，应似飞鸿踏雪泥。"
+    assert data["paragraphs"][8] == "泥上偶然留指爪，鸿飞那复计东西。"
+    assert data["paragraphs"][10] == "一\u2003出蜀与初仕\u20031037—1072"
+    assert data["blocks"][0] == {"text": "苏东坡 · 一百首", "style": "hero"}
+    assert all("扫码" not in p and "往期" not in p for p in data["paragraphs"])
+    assert data["truncated"] is False
 
 
 def test_works_searchable_and_cross_linked(client):

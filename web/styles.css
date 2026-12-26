@@ -1642,6 +1642,77 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
   font-size:calc(14px * var(--font-scale) * var(--viewport-scale));color:var(--ink);
   line-height:1.95;margin:0 0 14px;letter-spacing:.25px;text-align:justify;
 }
+/* 共建作品保留长文排版（公众号导入）：封面 / 卷目 / 章节 / 诗词 / 注解 */
+.work-p.ws-hero{
+  text-align:center;font-size:calc(26px * var(--font-scale) * var(--viewport-scale));
+  font-weight:600;letter-spacing:3px;line-height:1.7;color:var(--ink);margin:2px 0 6px;
+}
+.work-p.ws-subtitle{
+  text-align:center;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:2px;color:var(--ink-3);line-height:1.7;margin:0 0 16px;
+}
+.work-p.ws-tagline{
+  text-align:center;font-size:calc(16.5px * var(--font-scale) * var(--viewport-scale));
+  line-height:1.95;letter-spacing:2px;color:var(--ink);margin:0 0 2px;
+}
+.work-p.ws-label{
+  text-align:center;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:4px;color:var(--ink-3);margin:24px 0 8px;
+}
+.work-p.ws-toc{
+  text-align:center;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+  line-height:2;letter-spacing:.4px;color:var(--ink-2);margin:0;white-space:nowrap;
+}
+.work-p.ws-chapter-label{
+  text-align:center;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:5px;color:var(--ink-3);margin:28px 0 0;
+}
+.work-p.ws-chapter-title{
+  text-align:center;font-size:calc(19px * var(--font-scale) * var(--viewport-scale));
+  font-weight:600;letter-spacing:4px;line-height:1.6;color:var(--ink);margin:7px 0 0;
+}
+.work-p.ws-chapter-meta{
+  text-align:center;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:1px;color:var(--ink-3);margin:7px 0 0;
+}
+.work-p.ws-callout{
+  font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));
+  line-height:2.05;color:var(--ink-2);background:var(--accent-soft);
+  border-left:2px solid var(--accent);border-radius:4px;
+  padding:12px 14px;margin:14px 0 6px;text-align:justify;letter-spacing:.2px;
+}
+.work-p.ws-poem-index{
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:2px;color:var(--ink-3);margin:22px 0 0;
+}
+.work-p.ws-poem-title{
+  font-size:calc(17px * var(--font-scale) * var(--viewport-scale));
+  font-weight:600;color:var(--ink);letter-spacing:.5px;line-height:1.7;margin:4px 0 0;
+}
+.work-p.ws-poem-meta{
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-3);letter-spacing:.4px;line-height:1.7;margin:3px 0 0;
+}
+.work-p.ws-verse{
+  font-size:calc(16.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink);line-height:2.1;letter-spacing:.3px;margin:6px 0 0;text-align:left;
+}
+.work-p.ws-note{
+  font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-2);line-height:1.95;margin:8px 0 4px;text-align:justify;
+}
+.work-p.ws-section-title{
+  text-align:center;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:4px;color:var(--ink);margin:28px 0 14px;font-weight:600;
+}
+.work-p.ws-end{
+  text-align:center;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  letter-spacing:4px;color:var(--ink-3);margin:22px 0 8px;
+}
+.work-p.ws-verse .vlink{
+  color:var(--ink);border-bottom-color:rgba(168,80,58,.32);
+}
+.work-p.ws-verse .vlink:active{color:var(--accent);border-bottom-color:var(--accent)}
 .work-foot{margin-top:16px;display:flex;flex-direction:column;gap:10px}
 .work-tip{
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);

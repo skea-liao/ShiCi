@@ -399,18 +399,348 @@ def html_to_text(html: str) -> tuple[str, str]:
     return title[:100], text
 
 
-def wechat_to_text(html: str) -> tuple[str, str]:
-    """公众号文章：只取 #js_content 正文容器与文章标题，避开二维码、推荐等杂项。"""
-    parser = _parse_html(html, _match_wechat_scope)
-    text = "".join(parser.scope_parts)
-    if not text.strip():
-        raise _err("这篇公众号文章没有读取到正文，请复制正文后上传为 Word / TXT")
+# ── 公众号文章：保留分层排版（README 式阅读页）──
+
+BLOCK_STYLES = {
+    "p", "hero", "subtitle", "tagline", "label", "toc", "chapter-label",
+    "chapter-title", "chapter-meta", "callout", "poem-index", "poem-title",
+    "poem-meta", "verse", "note", "section-title", "end",
+}
+_VOID_TAGS = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
+    "meta", "param", "source", "track", "wbr",
+}
+_WECHAT_BLOCK_TAGS = {
+    "section", "p", "div", "article", "main", "blockquote", "pre",
+    "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li",
+    "figure", "figcaption", "table", "tr", "td", "th", "header", "footer",
+}
+
+
+class _DomNode:
+    __slots__ = ("tag", "style", "el_id", "cls", "children")
+
+    def __init__(self, tag: str, style: str = "", el_id: str = "", cls: str = "") -> None:
+        self.tag = tag
+        self.style = style
+        self.el_id = el_id
+        self.cls = cls
+        self.children: list = []
+
+
+class _WechatDomParser(HTMLParser):
+    """轻量 DOM：只建 #js_content 子树，顺带取文档 title / og:title / h1 标题。"""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.root = _DomNode("root")
+        self.stack: list[_DomNode] = []
+        self.inside = False
+        self.done = False
+        self.skip_depth = 0
+        self.title_parts: list[str] = []
+        self.h1_parts: list[str] = []
+        self.meta_title = ""
+        self.in_title = False
+        self.in_h1 = False
+
+    def _capture_meta(self, amap: dict[str, str]) -> None:
+        prop = (amap.get("property") or amap.get("name") or "").lower()
+        if prop in ("og:title", "twitter:title") and amap.get("content") and not self.meta_title:
+            self.meta_title = amap["content"]
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        if self.done:
+            return
+        tag = tag.lower()
+        amap = {str(k).lower(): str(v or "") for k, v in attrs}
+        if not self.inside:
+            if tag == "meta":
+                self._capture_meta(amap)
+            elif tag == "title":
+                self.in_title = True
+            elif tag == "h1":
+                self.in_h1 = True
+            elif tag in ("div", "section") and (
+                amap.get("id") == "js_content"
+                or "rich_media_content" in amap.get("class", "")
+            ):
+                node = _DomNode(tag, amap.get("style", ""), amap.get("id", ""), amap.get("class", ""))
+                self.root.children.append(node)
+                self.stack = [node]
+                self.inside = True
+            return
+        if self.skip_depth:
+            if tag not in _VOID_TAGS:
+                self.skip_depth += 1
+            return
+        if tag in _SKIP_TAGS or tag.startswith("mp-"):
+            if tag not in _VOID_TAGS:
+                self.skip_depth = 1
+            return
+        node = _DomNode(tag, amap.get("style", ""), amap.get("id", ""), amap.get("class", ""))
+        self.stack[-1].children.append(node)
+        if tag not in _VOID_TAGS:
+            self.stack.append(node)
+
+    def handle_startendtag(self, tag: str, attrs) -> None:
+        if self.done:
+            return
+        tag = tag.lower()
+        amap = {str(k).lower(): str(v or "") for k, v in attrs}
+        if not self.inside:
+            if tag == "meta":
+                self._capture_meta(amap)
+            return
+        if self.skip_depth or tag.startswith("mp-"):
+            return
+        if tag == "br":
+            self.stack[-1].children.append(_DomNode("br"))
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.done:
+            return
+        tag = tag.lower()
+        if not self.inside:
+            if tag == "title":
+                self.in_title = False
+            elif tag == "h1":
+                self.in_h1 = False
+            return
+        if tag in _VOID_TAGS:
+            return
+        if self.skip_depth:
+            self.skip_depth -= 1
+            return
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                break
+        if not self.stack:
+            self.inside = False
+            self.done = True
+
+    def handle_data(self, data: str) -> None:
+        if not self.inside:
+            if self.in_title:
+                self.title_parts.append(data)
+            elif self.in_h1:
+                self.h1_parts.append(data)
+            return
+        if not self.skip_depth and self.stack:
+            self.stack[-1].children.append(data)
+
+
+def _dom_has_text(node: _DomNode) -> bool:
+    for ch in node.children:
+        if isinstance(ch, str):
+            if ch.strip():
+                return True
+        elif _dom_has_text(ch):
+            return True
+    return False
+
+
+def _dom_text_len(node: _DomNode) -> int:
+    total = 0
+    for ch in node.children:
+        total += len(ch) if isinstance(ch, str) else _dom_text_len(ch)
+    return total
+
+
+def _style_map(raw: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for part in str(raw or "").split(";"):
+        if ":" in part:
+            key, val = part.split(":", 1)
+            key = key.strip().lower()
+            if key:
+                out[key] = val.strip()
+    return out
+
+
+def _px(style: dict[str, str], key: str) -> float:
+    match = re.match(r"\s*([\d.]+)px", style.get(key, ""))
+    if not match:
+        return 0.0
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return 0.0
+
+
+def _classify_wechat_block(node: _DomNode, lines: list[str]) -> str:
+    st = _style_map(node.style)
+    raw = (node.style or "").lower()
+    fs = _px(st, "font-size")
+    weight_text = st.get("font-weight", "").strip().lower()
+    if weight_text in ("bold", "bolder"):
+        weight = 700
+    else:
+        try:
+            weight = int(float(weight_text))
+        except ValueError:
+            weight = 400
+    align = st.get("text-align", "").lower()
+    bg = st.get("background-color", "").lower()
+    color = st.get("color", "").lower()
+    text = "".join(lines)
+
+    if (
+        bg and "transparent" not in bg and "rgba(0, 0, 0, 0)" not in bg
+        and ("padding" in st or "border-left" in raw)
+    ):
+        return "callout"
+    if fs >= 24:
+        return "hero"
+    if fs >= 18.5:
+        return "chapter-title" if fs >= 19 or weight >= 600 else "tagline"
+    if fs >= 17.5:
+        return "poem-title" if weight >= 600 else "tagline"
+    if fs >= 16.5:
+        return "verse"
+    if fs >= 14:
+        return "note" if "justify" in align else "p"
+    if fs >= 13:
+        return "section-title" if align == "center" else "subtitle"
+    if fs >= 12:
+        if align == "center" and ("176, 161, 139" in color or "180, 155, 120" in color):
+            return "label"
+        return "chapter-meta"
+    if fs >= 11:
+        if re.fullmatch(r"\s*\d+\s*/\s*\d+\s*", text):
+            return "poem-index"
+        if align == "center":
+            if "—" in text or "完" in text:
+                return "end"
+            return "label"
+        return "poem-meta"
+    if fs >= 10:
+        if re.fullmatch(r"\s*\d+\s*/\s*\d+\s*", text):
+            return "poem-index"
+        if align == "center":
+            return "end" if ("—" in text or "完" in text) else "chapter-label"
+        return "chapter-label" if "卷" in text else "poem-meta"
+    if "nowrap" in raw and align == "center" and "padding" in st:
+        return "toc"
+    if align == "center":
+        return "label"
+    return "p"
+
+
+def _wechat_inline_text(node: _DomNode) -> str:
+    parts: list[str] = []
+
+    def rec(n) -> None:
+        if isinstance(n, str):
+            parts.append(n)
+            return
+        if n.tag == "br":
+            parts.append("\n")
+            return
+        if n.tag in _SKIP_TAGS or n.tag.startswith("mp-"):
+            return
+        st = _style_map(n.style)
+        display = st.get("display", "").lower()
+        spaced = "inline-block" in display or "inline-flex" in display
+        if spaced:
+            parts.append("\u2003")
+        for child in n.children:
+            rec(child)
+        if spaced:
+            parts.append("\u2003")
+
+    for child in node.children:
+        rec(child)
+    return "".join(parts)
+
+
+def _wechat_clean_lines(raw: str) -> list[str]:
+    lines: list[str] = []
+    for raw_line in raw.split("\n"):
+        line = _clean_raw(raw_line)
+        line = re.sub(r"[ \t\u2003]*\u2003[ \t\u2003]*", "\u2003", line)
+        line = re.sub(r"[ \t]+", " ", line).strip(" \t\u2003")
+        if line:
+            lines.append(line)
+    return lines
+
+
+def _collect_wechat_blocks(node: _DomNode, out: list[dict]) -> None:
+    if node.tag in _SKIP_TAGS or node.tag.startswith("mp-"):
+        return
+    if not _dom_has_text(node):
+        return
+    block_children = [
+        ch for ch in node.children
+        if isinstance(ch, _DomNode) and ch.tag in _WECHAT_BLOCK_TAGS and _dom_has_text(ch)
+    ]
+    if block_children:
+        for ch in block_children:
+            _collect_wechat_blocks(ch, out)
+        return
+    lines = _wechat_clean_lines(_wechat_inline_text(node))
+    if not lines:
+        return
+    style = _classify_wechat_block(node, lines)
+    for line in lines:
+        out.append({"text": line, "style": style})
+
+
+def _trim_wechat_tail(blocks: list[dict]) -> list[dict]:
+    """去掉公众号文末的「点个在看」等引导语；有「— 完 —」则在处收尾。"""
+    for i, block in enumerate(blocks):
+        text = block["text"].strip()
+        if block.get("style") == "end" and ("完" in text or "—" in text):
+            return blocks[: i + 1]
+    for i, block in enumerate(blocks):
+        if re.search(r"点个?[「“\"]?在看", block["text"]):
+            return blocks[:i]
+    return blocks
+
+
+def wechat_blocks(html: str) -> tuple[str, list[dict]]:
+    """公众号文章：保留封面 / 卷目 / 章节 / 诗词 / 注解等排版层次。"""
+    parser = _WechatDomParser()
+    try:
+        parser.feed(html or "")
+        parser.close()
+    except Exception:  # noqa: BLE001 - 畸形 HTML 尽量使用已解析部分
+        pass
     title = _collapse_inline(parser.meta_title)
     if not title:
         title = _collapse_inline("".join(parser.h1_parts))
     if not title:
         title = _collapse_inline("".join(parser.title_parts))
-    return title[:100], text
+
+    if not parser.root.children:
+        raise _err("这篇公众号文章没有读取到正文，请复制正文后上传为 Word / TXT")
+    content = parser.root.children[0]
+    candidates = [
+        (ch, _dom_text_len(ch)) for ch in content.children
+        if isinstance(ch, _DomNode)
+        and not ch.tag.startswith("mp-")
+        and "iframe_wrp" not in ch.cls
+        and _dom_has_text(ch)
+    ]
+    if not candidates:
+        roots = [content]
+    else:
+        total = sum(length for _, length in candidates)
+        biggest, biggest_len = max(candidates, key=lambda x: x[1])
+        roots = [biggest] if total and biggest_len >= total * 0.6 else [n for n, _ in candidates]
+    blocks: list[dict] = []
+    for root in roots:
+        _collect_wechat_blocks(root, blocks)
+    blocks = _trim_wechat_tail(blocks)
+    if not blocks:
+        raise _err("这篇公众号文章没有读取到正文，请复制正文后上传为 Word / TXT")
+    return title[:100], blocks
+
+
+def wechat_to_text(html: str) -> tuple[str, str]:
+    title, blocks = wechat_blocks(html)
+    return title, "\n".join(block["text"] for block in blocks)
 
 
 def _looks_like_wechat(host: str, html: str) -> bool:
@@ -536,31 +866,44 @@ def clean_filename_title(filename: str) -> str:
     return name[:100]
 
 
-def _finalize(text: str, fmt: str, title: str, source_name: str) -> dict:
-    paragraphs = normalize_import_text(text, fmt)
-    if not paragraphs:
+def _finalize_blocks(
+    blocks: list[dict], fmt: str, title: str, source_name: str
+) -> dict:
+    cleaned: list[dict] = []
+    for block in blocks:
+        text = str(block.get("text") or "").strip()
+        if not text:
+            continue
+        style = str(block.get("style") or "p").strip()
+        if style not in BLOCK_STYLES:
+            style = "p"
+        cleaned.append({"text": text, "style": style})
+    if not cleaned:
         raise _err("没有识别到可用的正文内容")
     truncated = False
-    total = sum(len(p) for p in paragraphs)
+    total = sum(len(block["text"]) for block in cleaned)
     if total > MAX_IMPORT_CHARS:
         truncated = True
-        kept: list[str] = []
+        kept: list[dict] = []
         used = 0
-        for p in paragraphs:
+        for block in cleaned:
             remain = MAX_IMPORT_CHARS - used
             if remain <= 0:
                 break
-            if len(p) <= remain:
-                kept.append(p)
-                used += len(p)
+            text = block["text"]
+            if len(text) <= remain:
+                kept.append(block)
+                used += len(text)
             else:
                 if remain >= 20:
-                    kept.append(p[:remain])
+                    kept.append({**block, "text": text[:remain]})
                 break
-        paragraphs = kept
-    title = _collapse_inline(title)[:100]
+        cleaned = kept
+    title = _collapse_inline(title or "")[:100]
     if not title:
         title = source_name[:100] or "未命名作品"
+    paragraphs = [block["text"] for block in cleaned]
+    styles = [block["style"] for block in cleaned]
     joined = "\n".join(paragraphs)
     return {
         "title": title,
@@ -569,6 +912,8 @@ def _finalize(text: str, fmt: str, title: str, source_name: str) -> dict:
         "source_name": source_name,
         "text": joined,
         "paragraphs": paragraphs,
+        "styles": styles,
+        "blocks": cleaned,
         "char_count": sum(len(p) for p in paragraphs),
         "truncated": truncated,
         "warning": (
@@ -576,6 +921,14 @@ def _finalize(text: str, fmt: str, title: str, source_name: str) -> dict:
             if truncated else ""
         ),
     }
+
+
+def _finalize(text: str, fmt: str, title: str, source_name: str) -> dict:
+    paragraphs = normalize_import_text(text, fmt)
+    if not paragraphs:
+        raise _err("没有识别到可用的正文内容")
+    blocks = [{"text": paragraph, "style": "p"} for paragraph in paragraphs]
+    return _finalize_blocks(blocks, fmt, title, source_name)
 
 
 def import_file(filename: str, data_base64: str) -> dict:
@@ -617,9 +970,11 @@ def import_url(url: str) -> dict:
     html = fetch_url(value)
     host = urlparse(value).hostname or "网页文章"
     if _looks_like_wechat(host, html):
-        title, text = wechat_to_text(html)
-    else:
-        title, text = html_to_text(html)
+        title, blocks = wechat_blocks(html)
+        if not title:
+            title = host
+        return _finalize_blocks(blocks, "url", title, host)
+    title, text = html_to_text(html)
     if not title:
         title = host
     return _finalize(text, "url", title, host)
