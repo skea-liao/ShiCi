@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.97.0';
-import { normalizeText } from './variants.js?v=0.97.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.97.0';
+import { T2S } from './t2s.js?v=0.97.1';
+import { normalizeText } from './variants.js?v=0.97.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.97.1';
 
 const API = '/api/v1';
 
@@ -2273,9 +2273,9 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
     : '';
   const { el, close } = openSheet(`<div class="sheet-head"><b>${work ? '编辑作品' : '上传我的作品'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     <div class="work-editor">
-      <div class="we-row">
-        <label class="we-field"><span>写哪个人物（可直接输入或修改）</span>
-          <input data-we-author list="we-author-list" maxlength="40" value="${esc(currentAuthor)}" placeholder="如：苏轼，也可以填其他人物" autocomplete="off">
+      <div class="we-grid">
+        <label class="we-field"><span>写哪个人物</span>
+          <input data-we-author list="we-author-list" maxlength="40" value="${esc(currentAuthor)}" placeholder="如：苏轼" autocomplete="off">
           <datalist id="we-author-list">${authorOptions}</datalist>
         </label>
         <label class="we-field"><span>题材</span>
@@ -2288,31 +2288,33 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
       <label class="we-field"><span>一句话简介（选填）</span>
         <input data-we-summary maxlength="300" value="${esc(work ? work.summary : '')}" placeholder="留给作品列表的引子，不填自动摘正文开头">
       </label>
-      <label class="we-field"><span>正文（每段换行）</span>
+      <label class="we-field"><span>正文<em>每段换行</em></span>
         <textarea data-we-content maxlength="50000" placeholder="写下你关于这个人物的文章、小说或评论…">${esc(contentText)}</textarea>
       </label>
-      <div class="we-row we-url-row">
-        <label class="we-field"><span>从网页链接读取</span>
-          <input data-we-url maxlength="2000" placeholder="粘贴文章链接 https://… 自动提取标题与正文" autocomplete="off">
-        </label>
-        <button type="button" class="btn ghost we-url-btn" data-we-url-go>读取链接</button>
-      </div>
-      <div class="we-row we-row-bottom">
-        <label class="we-field"><span>展示范围</span>
-          <select data-we-vis>
-            <option value="public"${!work || work.visibility === 'public' ? ' selected' : ''}>公开 · 所有读者可见</option>
-            <option value="private"${work && work.visibility === 'private' ? ' selected' : ''}>仅自己可见</option>
-          </select>
-        </label>
+      <div class="we-import">
+        <div class="we-import-h"><b>读入已有内容</b><span>自动整理段落，读入后仍可修改</span></div>
+        <div class="we-url-row">
+          <label class="we-field"><span>网页链接</span>
+            <input data-we-url maxlength="2000" placeholder="粘贴文章链接 https://…" autocomplete="off">
+          </label>
+          <button type="button" class="btn ghost we-url-btn" data-we-url-go>读取</button>
+        </div>
+        <div class="we-or"><span>或选择本地文件</span></div>
         <label class="we-file">
-          <span>从文件读取 Word / Markdown / TXT</span>
           <input type="file" data-we-file accept=".docx,.doc,.txt,.md,.markdown,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+          <span class="we-file-txt" data-we-file-name>Word / Markdown / TXT 文件</span>
         </label>
       </div>
+      <label class="we-field"><span>展示范围</span>
+        <select data-we-vis>
+          <option value="public"${!work || work.visibility === 'public' ? ' selected' : ''}>公开 · 所有读者可见</option>
+          <option value="private"${work && work.visibility === 'private' ? ' selected' : ''}>仅自己可见</option>
+        </select>
+      </label>
       <div class="we-status" data-we-status hidden></div>
-      <div class="we-hint">支持 Word(.docx)、Markdown、TXT 与网页链接，读入后自动整理段落，可继续修改；最多 50,000 字。发布后仍可编辑或删除；公开作品所有人都能划线评论、互相回复。</div>
+      <div class="we-hint">支持 Word(.docx)、Markdown、TXT 与网页链接，最多 50,000 字；发布后仍可编辑，公开作品所有人可划线评论、互相回复。</div>
     </div>
-    <button class="btn" data-we-save>${work ? '保存修改' : '发布到人物志'}</button>`);
+    <div class="we-actions"><button class="btn" data-we-save>${work ? '保存修改' : '发布到人物志'}</button></div>`, { className: 'work-sheet' });
   const titleEl = $('[data-we-title]', el);
   const summaryEl = $('[data-we-summary]', el);
   const contentEl = $('[data-we-content]', el);
@@ -2323,7 +2325,13 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const urlEl = $('[data-we-url]', el);
   const urlBtn = $('[data-we-url-go]', el);
   const statusEl = $('[data-we-status]', el);
+  const fileNameEl = $('[data-we-file-name]', el);
   const saveBtn = $('[data-we-save]', el);
+  const resetFileName = () => {
+    if (!fileNameEl) return;
+    fileNameEl.textContent = 'Word / Markdown / TXT 文件';
+    if (fileNameEl.parentElement) fileNameEl.parentElement.classList.remove('on');
+  };
   const setStatus = (text) => {
     if (!statusEl) return;
     statusEl.textContent = text || '';
@@ -2365,8 +2373,13 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
           body: { source: 'file', filename: file.name, data: b64 },
         });
         applyImport(result, file.name);
+        if (fileNameEl) {
+          fileNameEl.textContent = `已读入：${file.name}`;
+          if (fileNameEl.parentElement) fileNameEl.parentElement.classList.add('on');
+        }
       } catch (error) {
         toast(error.message || '文件读取失败');
+        resetFileName();
       } finally {
         fileEl.value = '';
         setStatus('');
@@ -2965,7 +2978,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.97.0`),
+      fetch(`./chronicle_sushi.html?v=0.97.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3015,7 +3028,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.97.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.97.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4570,10 +4583,10 @@ function bindLoginForm(onSuccess) {
 
 /* ---------- 浮层 ---------- */
 
-function openSheet(html, { onClose } = {}) {
+function openSheet(html, { onClose, className = '' } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'sheet-overlay';
-  overlay.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  overlay.innerHTML = `<div class="sheet${className ? ` ${className}` : ''}" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(overlay);
 
   let closed = false;
