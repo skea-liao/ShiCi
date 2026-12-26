@@ -162,7 +162,19 @@ def test_web_profile_note_contract(client):
     css = client.get("/app/styles.css").text
     assert "bindProfileSelection" in app and "pf-sel-pop" in app
     assert "data-ann-key=" in app and "openProfileNoteSheet" in app
-    assert "/notes/${encodeURIComponent(currentKey)}" in app
+    assert "`${baseUrl()}/${encodeURIComponent(currentKey)}`" in app
+    # 四类资料（长文 / 共建作品 / 年谱 / 小说）统一划选评论规格
+    for token in (
+        "openMaterialNoteSheet", "annotateMaterialBlocks", "MATERIAL_KEY",
+        "/materials/${encodeURIComponent(targetId)}/notes",
+        "scope === 'material'", "materialTextNodes", "materialRangeFor",
+        "✎ 写评论", "[data-pf-block]",
+        "MATERIAL_KEY.chronicle", "MATERIAL_KEY.novel",
+        "annotateMaterialBlocks($('.chronicle-doc', body)",
+        "initNovelPaging(myEpoch, slug, { blocks, anchors: catalog.anchors, cursor })",
+    ):
+        assert token in app, token
+    assert "[data-pf-block]{-webkit-user-select:none" in css
     assert ".pf-annot{" in css and ".pf-annot-n{" in css
     assert "dotted" in css
     # 划选偏移/引用要剔除渲染注入的上标数字，否则已有批注的段落锚点会整体后移

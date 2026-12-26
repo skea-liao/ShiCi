@@ -500,6 +500,21 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - `POST /api/v1/works/{work_id}/restore`（需登录，仅作者）恢复作品，评论与诗句链接原样回来，返回作品详情。
 - `DELETE /api/v1/works/{work_id}/permanent`（需登录，仅作者）彻底删除回收站里的作品并清理其划线评论；作品不在回收站时返回 400。
 
+#### 人物志资料的统一划线评论
+
+长文、年谱、小说、共建作品共用 `profile_note` 与同一套划选评论规格：划选任意一句写评论、作者可编辑/删除自己的评论、其他用户可回复且回复可再回复；每个域的锚点相互隔离。评论域由 `profile_id + work_id` 决定：
+
+| 资料 | `work_id` | `block_key` |
+| --- | --- | --- |
+| 策展长文 | `''` | `intro:0` / `s{si}:b{bi}` / `outro:0` |
+| 共建作品 | `<作品ID>` | `p0`、`p1`… |
+| 年谱 / 小说等静态素材 | `mat:<material_key>` | `b0`、`b1`…（按 `<p>` 顺序） |
+
+静态素材接口（`material_key` 取 `chronicle:sushi`、`novel:xinqiji`）：
+- `GET /api/v1/materials/{material_key}` 返回 `{key, title, kind, profile_author, blocks: [{block_key, text}], anchors, total}`，供前端给静态段落赋稳定 `data-pf-block` 并就地渲染批注虚线与上标数字。
+- `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）。
+- `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点。
+
 #### GET `/api/v1/verses/{verse_id}`
 
 `200` 返回 `Verse`（含 `poem`）；不存在 `404`。`kind` 为体裁大类（`shi`/`ci`/`wen`），`genre` 为古文体裁标签（赋/记/说/序/论/表/铭，诗词为空，见 0.34.0）。
@@ -1091,6 +1106,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.4`：新增 /api/v1/materials/{key} 与素材评论接口，复用 profile_note 锚点域；四类资料共用同一套划选与评论弹层
 - `0.100.3`：人物志列表与人物资料页的共建作品入口统一加共建标签
 - `0.100.2`：兼容旧链接 #/people/<author>；作品页统一返回 #/people
 - `0.100.1`：正文编辑保留划线评论锚点，支持 Enter 拆段、段首退格合并、纯文本粘贴与 Ctrl/Cmd+S 保存

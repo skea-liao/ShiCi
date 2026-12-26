@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.3';
-import { normalizeText } from './variants.js?v=0.100.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.3';
+import { T2S } from './t2s.js?v=0.100.4';
+import { normalizeText } from './variants.js?v=0.100.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.4';
 
 const API = '/api/v1';
 
@@ -3266,11 +3266,11 @@ async function renderProfile(author, myEpoch) {
       const seg = sliceHtml(s, e);
       const owner = ownerOf(s, e);
       html += owner
-        ? `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看想法">${seg}</span>`
+        ? `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看评论">${seg}</span>`
         : seg;
       for (const a of valid) {
         if (a.end === e) {
-          html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条想法">${a.count}</sup>`;
+          html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条评论">${a.count}</sup>`;
         }
       }
     }
@@ -3361,7 +3361,17 @@ async function renderProfile(author, myEpoch) {
 }
 
 // 苏轼一生年谱长卷：原样嵌入静态片段（保留原排版与六处底色转弯年份），
-// 独立路由、独立样式作用域，不挂人物志批注与诗句链接，避免与现有长文页冲突。
+// 与长文、共建作品统一接入划线评论：划选任意一句写评论、编辑/删除、相互回复。
+const MATERIAL_KEY = { chronicle: 'chronicle:sushi', novel: 'novel:xinqiji' };
+
+function materialBlockMap(catalog) {
+  const out = {};
+  (catalog && Array.isArray(catalog.blocks) ? catalog.blocks : []).forEach((b) => {
+    out[b.block_key] = b.text;
+  });
+  return out;
+}
+
 async function renderChronicle(slug, myEpoch) {
   if (pfSelState) pfSelState.hide();
   const author = Object.keys(CHRONICLE_SLUGS).find((k) => CHRONICLE_SLUGS[k] === slug);
@@ -3379,11 +3389,12 @@ async function renderChronicle(slug, myEpoch) {
     <div class="pf-read" id="chronicle-read"></div>
   </section>`;
   try {
-    const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.3`),
+    const [res, pdata, wdata, catalog] = await Promise.all([
+      fetch(`./chronicle_sushi.html?v=0.100.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
+      api(`/materials/${encodeURIComponent(MATERIAL_KEY.chronicle)}`),
     ]);
     if (!res.ok) throw new Error('年谱载入失败');
     const html = await res.text();
@@ -3392,6 +3403,22 @@ async function renderChronicle(slug, myEpoch) {
     if (!body || !body.isConnected) return;
     body.innerHTML = `<div class="chronicle-doc">${html}</div>
       <div class="chronicle-source">原载：若夫水与月《苏轼一生年谱长卷增补版（1036—1101）》</div>`;
+    const blocks = materialBlockMap(catalog);
+    annotateMaterialBlocks($('.chronicle-doc', body), blocks, catalog.anchors);
+    viewEl.onclick = (event) => {
+      const ann = event.target.closest('[data-ann-key]');
+      if (!ann) return;
+      openMaterialNoteSheet({
+        materialKey: MATERIAL_KEY.chronicle,
+        anchorKey: ann.dataset.annKey,
+        onDone: () => renderChronicle(slug, myEpoch),
+      });
+    };
+    bindTextSelection(myEpoch, (draft) => openMaterialNoteSheet({
+      materialKey: MATERIAL_KEY.chronicle,
+      draft,
+      onDone: () => renderChronicle(slug, myEpoch),
+    }));
     const others = personMaterialLinks(author, (pdata.items || []), '年谱');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -3408,7 +3435,7 @@ async function renderChronicle(slug, myEpoch) {
 
 // 辛弃疾长篇小说《刀与词 · 稼轩自叙》：原样排版静态片段，按章分批加载。
 // 首屏只取 index.html（封面 + 目录 + 前两章），滚动到底追加下一章，目录点选自动补齐到对应章。
-// 独立路由、.novel-doc 作用域样式，不碰数据库/API/检索，也不挂人物志批注。
+// 与长文、年谱、共建作品统一接入划线评论，新追加章节沿用同一套块键与批注渲染。
 async function renderNovel(slug, myEpoch) {
   if (pfSelState) pfSelState.hide();
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
@@ -3429,11 +3456,12 @@ async function renderNovel(slug, myEpoch) {
     <div class="pf-read" id="novel-read"></div>
   </section>`;
   try {
-    const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.3`),
+    const [res, pdata, wdata, catalog] = await Promise.all([
+      fetch(`./novel_xinqiji/index.html?v=0.100.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
+      api(`/materials/${encodeURIComponent(MATERIAL_KEY.novel)}`),
     ]);
     if (!res.ok) throw new Error('小说载入失败');
     const html = await res.text();
@@ -3441,6 +3469,22 @@ async function renderNovel(slug, myEpoch) {
     const body = $('#novel-body');
     if (!body || !body.isConnected) return;
     body.innerHTML = html;
+    const blocks = materialBlockMap(catalog);
+    const cursor = annotateMaterialBlocks(body, blocks, catalog.anchors);
+    viewEl.onclick = (event) => {
+      const ann = event.target.closest('[data-ann-key]');
+      if (!ann) return;
+      openMaterialNoteSheet({
+        materialKey: MATERIAL_KEY.novel,
+        anchorKey: ann.dataset.annKey,
+        onDone: () => renderNovel(slug, myEpoch),
+      });
+    };
+    bindTextSelection(myEpoch, (draft) => openMaterialNoteSheet({
+      materialKey: MATERIAL_KEY.novel,
+      draft,
+      onDone: () => renderNovel(slug, myEpoch),
+    }));
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -3448,7 +3492,7 @@ async function renderNovel(slug, myEpoch) {
     if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
       + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
       + personWorkLinks(author, wdata);
-    initNovelPaging(myEpoch, slug);
+    initNovelPaging(myEpoch, slug, { blocks, anchors: catalog.anchors, cursor });
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#novel-body');
@@ -3456,7 +3500,7 @@ async function renderNovel(slug, myEpoch) {
   }
 }
 
-function initNovelPaging(myEpoch, slug) {
+function initNovelPaging(myEpoch, slug, material = null) {
   const TOTAL = 40;
   let loaded = 2; // index.html 已内嵌第 1—2 章
   let busy = false;
@@ -3464,6 +3508,15 @@ function initNovelPaging(myEpoch, slug) {
   const article = $('#novel-article');
   const more = $('#novel-more');
   if (!article || !more) return;
+  // 追加章节时沿用同一套块键与批注高亮，块序号与服务端目录顺序严格一致。
+  const appendChapter = (html) => {
+    article.insertAdjacentHTML('beforeend', html);
+    if (material) {
+      material.cursor = annotateMaterialBlocks(
+        article, material.blocks, material.anchors, material.cursor
+      );
+    }
+  };
 
   // 阅读进度存本机，仅记章号；下次进来顶部给「继续读」入口，不自动跳走封面与目录
   const KEY = `shici.novel.${slug || 'xinqiji'}`;
@@ -3516,7 +3569,7 @@ function initNovelPaging(myEpoch, slug) {
       if (!res.ok) throw new Error('章节载入失败');
       const html = await res.text();
       if (epoch !== myEpoch || !article.isConnected) return false;
-      article.insertAdjacentHTML('beforeend', html);
+      appendChapter(html);
       loaded += 1;
       ok = true;
       updateMore();
@@ -3543,7 +3596,7 @@ function initNovelPaging(myEpoch, slug) {
           return res.text();
         }));
         if (epoch !== myEpoch || !article.isConnected) return false;
-        article.insertAdjacentHTML('beforeend', parts.join(''));
+        for (const part of parts) appendChapter(part);
         loaded += want;
         updateMore();
       }
@@ -3657,16 +3710,17 @@ function openNovelTocSheet(current, onPick) {
   return { el, close };
 }
 
-// 划选批注：桌面端鼠标划选任意连续片段（2–80 字）浮出「写想法」按钮；
+// 划选批注：桌面端鼠标划选任意连续片段（2–80 字）浮出「写评论」按钮；
 // 手机端长按按语义句锚定，绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
-// 全局单例：进出错长文页不会重复绑 document 监听或残留浮钮。
+// 长文 / 年谱 / 小说 / 共建作品统一用 [data-pf-block] 锚定段落。
+// 全局单例：进出错页面不会重复绑 document 监听或残留浮钮。
 let pfSelState = null;
 function bindTextSelection(myEpoch, onPick) {
   if (!pfSelState) {
     const pop = document.createElement('button');
     pop.className = 'pf-sel-pop';
     pop.type = 'button';
-    pop.textContent = '✎ 写想法';
+    pop.textContent = '✎ 写评论';
     pop.hidden = true;
     document.body.appendChild(pop);
     const state = {
@@ -3820,7 +3874,7 @@ function bindTextSelection(myEpoch, onPick) {
     }, true);
     // 手机端长按只要落在长文正文里，就由自建手势接管，禁止系统原生选择菜单。
     document.addEventListener('contextmenu', (e) => {
-      if (epoch === state.epoch && e.target.closest('.pf-p[data-pf-block]')) e.preventDefault();
+      if (epoch === state.epoch && e.target.closest('[data-pf-block]')) e.preventDefault();
     });
     document.addEventListener('touchstart', (e) => {
       if (epoch !== state.epoch) return;
@@ -3828,7 +3882,7 @@ function bindTextSelection(myEpoch, onPick) {
       hide();
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
-      const p = e.target.closest('.pf-p[data-pf-block]');
+      const p = e.target.closest('[data-pf-block]');
       if (!p || !viewEl.contains(p)) return;
       const hold = { x: t.clientX, y: t.clientY, p, timer: null };
       state.hold = hold;
@@ -3860,8 +3914,8 @@ function bindTextSelection(myEpoch, onPick) {
       if (quote.length < 2 || quote.length > 80) { hide(); return; }
       const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
       const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
-      const pStart = startEl && startEl.closest('.pf-p[data-pf-block]');
-      const pEnd = endEl && endEl.closest('.pf-p[data-pf-block]');
+      const pStart = startEl && startEl.closest('[data-pf-block]');
+      const pEnd = endEl && endEl.closest('[data-pf-block]');
       if (!pStart || pStart !== pEnd || !viewEl.contains(pStart)) { hide(); return; }
       const host = range.commonAncestorContainer.parentElement;
       if (host && host.closest('[data-verse-id], [data-profile-person]')) { hide(); return; }
@@ -3901,8 +3955,84 @@ function bindWorkSelection(workId, myEpoch) {
   }));
 }
 
-// 共建评论弹层：长文与上传作品通用；看评论、划线写新评论、编辑自己的、相互回复。
-// scope: 'profile'（策展长文）| 'work'（用户上传的共建作品）。
+// 静态素材（年谱 / 小说）的可见文本节点，跳过渲染注入的上标数字，附带段内起始偏移。
+function materialTextNodes(p) {
+  const nodes = [];
+  let offset = 0;
+  const walk = (n) => {
+    if (n.nodeType === 3) {
+      nodes.push({ node: n, start: offset });
+      offset += n.nodeValue.length;
+      return;
+    }
+    if (n.nodeType === 1 && n.classList.contains('pf-annot-n')) return;
+    for (const c of n.childNodes) walk(c);
+  };
+  walk(p);
+  return nodes;
+}
+
+function materialRangeFor(nodes, s, e) {
+  const r = document.createRange();
+  let started = false;
+  for (const { node, start } of nodes) {
+    const end = start + node.nodeValue.length;
+    if (end <= s || start >= e) continue;
+    const a = Math.max(0, s - start), b = Math.min(node.nodeValue.length, e - start);
+    if (!started) { r.setStart(node, a); started = true; }
+    r.setEnd(node, b);
+  }
+  return started ? r : null;
+}
+
+// 给静态素材 HTML 的 <p> 赋稳定块键（与服务端 blocks 顺序严格对应），并就地渲染
+// 与长文/共建作品一致的批注虚线与上标数字；文本不一致就跳过，绝不锚错段落。
+// 返回下一个可用的块序号，供小说分批追加章节时继续编号。
+function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
+  const byBlock = new Map();
+  (anchors || []).forEach((a) => {
+    if (!byBlock.has(a.block_key)) byBlock.set(a.block_key, []);
+    byBlock.get(a.block_key).push(a);
+  });
+  let cursor = startIndex;
+  for (const p of root.querySelectorAll('p')) {
+    if (p.dataset.pfBlock) continue;
+    const key = `b${cursor}`;
+    cursor += 1;
+    if (blocks[key] === undefined || p.textContent !== blocks[key]) continue;
+    p.dataset.pfBlock = key;
+    const list = byBlock.get(key) || [];
+    if (!list.length) continue;
+    const full = materialTextNodes(p).map((n) => n.node.nodeValue).join('');
+    const valid = list.filter((a) => a.start >= 0 && a.end <= full.length && a.end > a.start);
+    // 倒序包裹：先处理靠后的锚点，确保靠前锚点的字符偏移不受影响。
+    for (const a of valid.sort((x, y) => y.start - x.start)) {
+      const range = materialRangeFor(materialTextNodes(p), a.start, a.end);
+      if (!range) continue;
+      const span = document.createElement('span');
+      span.className = 'pf-annot';
+      span.dataset.annKey = a.anchor_key;
+      span.title = '点开看评论';
+      try {
+        range.surroundContents(span);
+      } catch (_) {
+        const frag = range.extractContents();
+        span.appendChild(frag);
+        range.insertNode(span);
+      }
+      const sup = document.createElement('sup');
+      sup.className = 'pf-annot-n';
+      sup.dataset.annKey = a.anchor_key;
+      sup.title = `${a.count} 条评论`;
+      sup.textContent = String(a.count);
+      span.insertAdjacentElement('afterend', sup);
+    }
+  }
+  return cursor;
+}
+
+// 共建评论弹层：长文、年谱、小说与上传作品通用；看评论、划线写新评论、编辑自己的、相互回复、回复可再回复。
+// scope: 'profile'（策展长文）| 'work'（用户上传的共建作品）| 'material'（年谱/小说等静态素材）。
 async function openAnnotationSheet({
   scope = 'profile', targetId, anchorKey = '', draft = null, onDone,
 } = {}) {
@@ -3936,15 +4066,14 @@ async function openAnnotationSheet({
   let editingId = '';
   let itemsCache = [];
 
-  const detailUrl = () => scope === 'profile'
-    ? `/profiles/${encodeURIComponent(targetId)}/notes/${encodeURIComponent(currentKey)}`
-    : `/works/${encodeURIComponent(targetId)}/notes/${encodeURIComponent(currentKey)}`;
-  const createUrl = () => scope === 'profile'
+  const baseUrl = () => scope === 'profile'
     ? `/profiles/${encodeURIComponent(targetId)}/notes`
-    : `/works/${encodeURIComponent(targetId)}/notes`;
-  const itemUrl = (id) => scope === 'profile'
-    ? `/profiles/${encodeURIComponent(targetId)}/notes/${encodeURIComponent(id)}`
-    : `/works/${encodeURIComponent(targetId)}/notes/${encodeURIComponent(id)}`;
+    : scope === 'material'
+      ? `/materials/${encodeURIComponent(targetId)}/notes`
+      : `/works/${encodeURIComponent(targetId)}/notes`;
+  const detailUrl = () => `${baseUrl()}/${encodeURIComponent(currentKey)}`;
+  const createUrl = () => baseUrl();
+  const itemUrl = (id) => `${baseUrl()}/${encodeURIComponent(id)}`;
 
   function clearReply() {
     replyTo = null;
@@ -4152,6 +4281,12 @@ function openProfileNoteSheet(args = {}) {
 function openWorkNoteSheet(args = {}) {
   return openAnnotationSheet({
     ...args, scope: 'work', targetId: args.workId,
+  });
+}
+
+function openMaterialNoteSheet(args = {}) {
+  return openAnnotationSheet({
+    ...args, scope: 'material', targetId: args.materialKey,
   });
 }
 

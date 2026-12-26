@@ -56,6 +56,7 @@ from server.db import (
     remove_subscription,
 )
 from server import collections as collections_mod
+from server import materials as materials_mod
 from server import profile_notes as profile_notes_mod
 from server import profile_works as profile_works_mod
 from server import work_import as work_import_mod
@@ -1468,6 +1469,152 @@ def reply_work_note(
         verse_links=links,
         profile_id=row["profile_id"],
         work_id=work_id,
+    )
+
+
+# 人物志静态素材（年谱 / 小说等）的划线评论：与长文、共建作品完全同一套规格。
+@app.get("/api/v1/materials/{material_key}")
+def get_material_notes_catalog(
+    material_key: str, conn=Depends(get_db)
+):
+    """素材可批注段落目录与锚点汇总，供正文就地渲染淡虚线、上标数字与划选锚定。"""
+    mat = materials_mod.get_material(material_key)
+    anchors = profile_notes_mod.list_anchors(
+        conn, mat["profile_id"], work_id=mat["work_id"]
+    )
+    return {
+        "key": mat["key"],
+        "title": mat["title"],
+        "kind": mat["kind"],
+        "profile_author": mat["profile_author"],
+        "blocks": [{"block_key": k, "text": v} for k, v in mat["blocks"].items()],
+        "anchors": anchors["anchors"],
+        "total": anchors["total"],
+    }
+
+
+@app.get("/api/v1/materials/{material_key}/notes")
+def get_material_note_anchors(
+    material_key: str, conn=Depends(get_db)
+):
+    """静态素材划线评论的锚点汇总（匿名可用）。"""
+    mat = materials_mod.get_material(material_key)
+    return profile_notes_mod.list_anchors(
+        conn, mat["profile_id"], work_id=mat["work_id"]
+    )
+
+
+@app.get("/api/v1/materials/{material_key}/notes/{anchor_key}")
+def get_material_note_items(
+    material_key: str,
+    anchor_key: str,
+    user=Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """某一句下的全部评论与回复（匿名可读）。"""
+    mat = materials_mod.get_material(material_key)
+    return profile_notes_mod.list_notes(
+        conn,
+        mat["profile_id"],
+        anchor_key,
+        viewer_id=user["id"] if user else None,
+        work_id=mat["work_id"],
+    )
+
+
+@app.post("/api/v1/materials/{material_key}/notes", status_code=201)
+def create_material_note(
+    material_key: str,
+    body: ProfileNoteBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """在年谱/小说里选中的一句下写评论；诗句走 detect 识别挂链。"""
+    mat = materials_mod.get_material(material_key)
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_note(
+        conn,
+        mat["profile_id"],
+        user["id"],
+        body.block_key,
+        body.start,
+        body.end,
+        body.quote,
+        body.content,
+        verse_links=links,
+        work_id=mat["work_id"],
+        blocks=mat["blocks"],
+    )
+
+
+@app.patch("/api/v1/materials/{material_key}/notes/{note_id}")
+def edit_material_note(
+    material_key: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者编辑自己写在年谱/小说上的评论。"""
+    mat = materials_mod.get_material(material_key)
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.edit_note(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=mat["profile_id"],
+        work_id=mat["work_id"],
+    )
+
+
+@app.delete("/api/v1/materials/{material_key}/notes/{note_id}", status_code=204)
+def remove_material_note(
+    material_key: str,
+    note_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """作者删除自己写在年谱/小说上的评论。"""
+    mat = materials_mod.get_material(material_key)
+    profile_notes_mod.delete_note(
+        conn, note_id, user["id"], profile_id=mat["profile_id"], work_id=mat["work_id"]
+    )
+    return Response(status_code=204)
+
+
+@app.post("/api/v1/materials/{material_key}/notes/{note_id}/replies", status_code=201)
+def reply_material_note(
+    material_key: str,
+    note_id: str,
+    body: ProfileNoteTextBody,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """在年谱/小说的一条评论下回复，回复可再回复。"""
+    mat = materials_mod.get_material(material_key)
+    index = VerseIndex(db_path())
+    try:
+        links = index.detect(body.content.strip(), limit=6)
+    finally:
+        index.close()
+    return profile_notes_mod.add_reply(
+        conn,
+        note_id,
+        user["id"],
+        body.content,
+        verse_links=links,
+        profile_id=mat["profile_id"],
+        work_id=mat["work_id"],
     )
 
 

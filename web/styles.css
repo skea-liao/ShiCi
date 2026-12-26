@@ -355,9 +355,9 @@ input,textarea{font:inherit;color:inherit}
   padding:5px 11px;box-shadow:var(--shadow);cursor:pointer;
 }
 .pf-sel-pop[hidden]{display:none}
-/* 手机端长按长文正文走自建按句锚定，关掉系统原生选词与 callout，避免本地菜单盖住「写想法」 */
+/* 手机端长按四类资料正文走自建按句锚定，关掉系统原生选词与 callout，避免本地菜单盖住「写评论」 */
 @media (hover: none) and (pointer: coarse){
-  .pf-p[data-pf-block]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  [data-pf-block]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
 .pf-hold-hl{background:rgba(168,80,58,.12);border-bottom:1px dotted rgba(168,80,58,.55);border-radius:2px}
 .pn-body{padding:6px 16px 4px;max-height:55vh;overflow:auto}
