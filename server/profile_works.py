@@ -123,6 +123,7 @@ def _parse_link_map(raw: str) -> dict:
 
 
 _VERSE_SENTENCE_SPLIT = re.compile(r"[。！？；!?;\n]+")
+_VERSE_CLAUSE_SPLIT = re.compile(r"[。！？；!?;，,、：:\n]+")
 
 
 def _compact_verse_link(start: int, end: int, row, text: str, clean_title) -> dict:
@@ -166,23 +167,29 @@ def _fallback_verse_links(links: list[dict], index, text: str, clean_title) -> l
         if row is not None:
             return [_compact_verse_link(start, end, row, text, clean_title)]
     out = list(links)
-    cursor = 0
-    spans: list[tuple[int, int]] = []
-    for sep in _VERSE_SENTENCE_SPLIT.finditer(text):
-        if sep.start() > cursor:
-            spans.append((cursor, sep.start()))
-        cursor = sep.end()
-    if cursor < len(text):
-        spans.append((cursor, len(text)))
-    for raw_start, raw_end in spans:
-        start, end = _trim_span(text, raw_start, raw_end)
-        if end - start < 4:
-            continue
-        if any(link["start"] < end and link["end"] > start for link in out):
-            continue
-        row = match(text[start:end])
-        if row is not None:
-            out.append(_compact_verse_link(start, end, row, text, clean_title))
+
+    def spans_by(pattern):
+        spans: list[tuple[int, int]] = []
+        cursor = 0
+        for sep in pattern.finditer(text):
+            if sep.start() > cursor:
+                spans.append((cursor, sep.start()))
+            cursor = sep.end()
+        if cursor < len(text):
+            spans.append((cursor, len(text)))
+        return spans
+
+    # 先按整句匹配，整句仍有缺口再按分句补（仍要求逐字一致，短语不足 4 字不猜）
+    for pattern in (_VERSE_SENTENCE_SPLIT, _VERSE_CLAUSE_SPLIT):
+        for raw_start, raw_end in spans_by(pattern):
+            start, end = _trim_span(text, raw_start, raw_end)
+            if end - start < 4:
+                continue
+            if any(link["start"] < end and link["end"] > start for link in out):
+                continue
+            row = match(text[start:end])
+            if row is not None:
+                out.append(_compact_verse_link(start, end, row, text, clean_title))
     out.sort(key=lambda link: link["start"])
     return out
 

@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.99.3",
+        "date": "2026-12-26",
+        "title": '作品内诗句全部可点',
+        "changes": [
+            '补全分句级异文匹配，公众号文章 446 处诗句全部可点开全诗写评论',
+        ],
+    },
+    {
         "version": "0.99.2",
         "date": "2026-12-26",
         "title": '异文诗句也能点开',
