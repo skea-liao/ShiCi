@@ -724,7 +724,7 @@ v0.62.0 新增。一份诗单的全部诗词，附 `done`（是否遇见过）�
 
 v0.67.0 新增，v0.70.0 重写。静态精修的「人物串诗长文」（`server/profiles_data.py`）：以「处境与矛盾 → 真实反应 → 诗句作证」为骨，按年岁分段，在叙事中引出经典名句（含《狱中寄子由》《寒食雨》《纵笔》等课本外篇目）。匿名可用；首位上架苏轼（`#/profile/苏轼`）。
 
-- `GET /api/v1/profiles` 返回 `{"items": [{id, author, dynasty, title, subtitle}]}`，供人物志列表 `#/people` 与人物主页 `#/people/<author>` 展示；v0.70.0 起对所有读者可见（不依赖订阅），订阅者仅在人物行显示「已订阅」小标。v0.81.0 起人物志列表按固定人序一行一人展示，长文按钮（有 `/profiles` 记录才出，`#/profile/<author>`）、年谱按钮（有年谱映射才出，`#/chronicle/<slug>`）、诗作按钮（常驻，`#/author/<author>`）直达资料，不再整行跳转；灵感页顶部展示框直接摘苏轼长文原文，不由本接口提供。
+- `GET /api/v1/profiles` 返回 `{"items": [{id, author, dynasty, title, subtitle}]}`，供人物志列表 `#/people` 与人物主页 `#/people/<author>` 展示；v0.70.0 起对所有读者可见（不依赖订阅），订阅者仅在人物行显示「已订阅」小标。v0.81.0 起人物志列表按固定人序一行一人展示，长文按钮（有 `/profiles` 记录才出，`#/profile/<author>`）、年谱按钮（有年谱映射才出，`#/chronicle/<slug>`）、诗作按钮（常驻，`#/author/<author>`）直达资料，不再整行跳转；灵感页顶部展示框直接摘苏轼长文原文，不由本接口提供。v0.100.2 起共建作品页顶部「返回人物志」与底部出口不再经过人物主页 `#/people/<author>`，直接回人物志列表 `#/people`（`#/people/<author>` 路由仅保留兼容旧链接）。
 - `GET /api/v1/profiles/{author}` 接受作者名或 `id`，返回 `{id, author, dynasty, title, subtitle, intro, sections, outro, linkable_people, reading_counts}`；`sections[].blocks` 为有序块，`t="p"` 为正文段落（`v` 文本，其中 `[[人名]]` 标记可点人物），`t="q"` 为一首词/一篇的引诗块（`poem_id` 所属诗、`source` 出处、`note` 硬信息——年月/地点/处境/史实，异文须注明、`lines[]` 为该首各句，每句含 `text`/`verse_id`/`focus`），一首一块、出处不重复；`reading_counts` 为 `{poem_id: {total, participants}}`，即各首词的共读条数与参与人数。前端把引诗行渲染为可点诗句（引用块而非卡片），复用全局「看全文」委托打开全诗弹层并高亮 `focus`；`linkable_people` 为正文提及且在诗库确有作者页的人名，渲染为可点链接跳作者索引；篇末提供「看作者全部诗作」与「进入诗单 · 接着打卡」两个出口（不再重复罗列引句）；作者页顶部也挂该人物志入口。v0.71.0 起校验同时核对整句 `text` 去标点后须能在同一首诗的 verse 原文中连续找到，拦住 `focus` 之外混入的异文。
 - 引用完整性由 `server/profiles.validate_profiles(conn)` 确定性校验（verse_id 存在、作者一致、focus 与库内原文逐字相同、`[[人名]]` 有作者页、note 非空），并由 `QUOTE_VARIANT_NOTES` 单独拦「把异文当唯一正文」的引用（引到异文句须在 note 写明「异文」，如《卜算子》末句“枫落吴江冷” vs 通行本“寂寞沙洲冷”）；文档明确其边界：只保证「与库一致」，不保证「库的内文即通行定本」。`tests/test_profiles.py` 覆盖；新增人物按同一体例追加即可自动上架。
 
@@ -1091,6 +1091,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.2`：兼容旧链接 #/people/<author>；作品页统一返回 #/people
 - `0.100.1`：正文编辑保留划线评论锚点，支持 Enter 拆段、段首退格合并、纯文本粘贴与 Ctrl/Cmd+S 保存
 - `0.100.0`：新增 GET /works/recycle、POST /works/{id}/restore、DELETE /works/{id}/permanent；DELETE /works/{id} 改为软删除
 - `0.99.3`：诗句回退增加分句级精确匹配

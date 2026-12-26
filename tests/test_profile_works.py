@@ -401,8 +401,12 @@ def test_web_profile_works_contract(client):
         "enterWorkEdit", "workStyleOptions", "data-we-body", "data-we-tools",
         "data-we-style", "data-we-act", "data-we-save", "data-we-info-btn",
         "work-body-editing", "编辑正文", "＋上方插入", "＋下方插入",
+        'data-back-to="#/people">‹ 返回人物志<',
     ):
         assert token in app, token
+    for token in ('data-back-to="#/people/${encodeURIComponent(work.profile_author)}"',
+                  '看${disp(work.profile_author)}人物志'):
+        assert token not in app, token
     for token in (
         ".gm-module{", ".wcard{", ".work-sheet{", ".pn-replies{",
         ".pn-edit{", ".pn-replybar{", ".work-editor{",

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.1';
-import { normalizeText } from './variants.js?v=0.100.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.1';
+import { T2S } from './t2s.js?v=0.100.2';
+import { normalizeText } from './variants.js?v=0.100.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.2';
 
 const API = '/api/v1';
 
@@ -3053,7 +3053,7 @@ async function renderWork(workId, myEpoch) {
     ...(isPrivate ? ['<span class="work-priv">仅自己可见</span>'] : []),
   ];
   viewEl.innerHTML = `<section class="page work-page">
-    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people/${encodeURIComponent(work.profile_author)}">‹ ${disp(work.profile_author)} · 人物志</button></div>
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
     <header class="work-head">
       <div class="pf-kicker">人物志 · 诗词共建 · ${disp(work.profile_author)}</div>
       <h2 class="work-title">${disp(work.title || '')}</h2>
@@ -3072,7 +3072,6 @@ async function renderWork(workId, myEpoch) {
     <div class="work-foot">
       <span class="work-tip">${session.token ? '划选任意一句，就能写下划线评论；点句末数字看大家的评论与回复。' : '登录后可以划选任意一句写下评论，也能回复其他读者。'}</span>
       <div class="work-links">
-        <a class="btn ghost" href="#/people/${encodeURIComponent(work.profile_author)}">看${disp(work.profile_author)}人物志</a>
         ${workHasProfile ? `<a class="btn ghost" href="#/profile/${encodeURIComponent(work.profile_author)}">读${disp(work.profile_author)}长文</a>` : ''}
         ${workChronicle ? `<a class="btn ghost" href="#/chronicle/${esc(workChronicle)}">看${disp(work.profile_author)}年谱</a>` : ''}
         <a class="btn ghost" href="#/author/${encodeURIComponent(work.profile_author)}">看${disp(work.profile_author)}诗作</a>
@@ -3394,7 +3393,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.1`),
+      fetch(`./chronicle_sushi.html?v=0.100.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3444,7 +3443,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
