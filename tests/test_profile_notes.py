@@ -175,6 +175,7 @@ def test_web_profile_note_contract(client):
     ):
         assert token in app, token
     assert "[data-pf-block]{-webkit-user-select:none" in css
+    assert "这条评论已经不在了" not in app  # 新写评论时不该提示「评论已不在」
     assert ".pf-annot{" in css and ".pf-annot-n{" in css
     assert "dotted" in css
     # 划选偏移/引用要剔除渲染注入的上标数字，否则已有批注的段落锚点会整体后移

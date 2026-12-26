@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.5",
+        "date": "2026-12-26",
+        "title": '新写评论弹层更干净',
+        "changes": [
+            '首次划选写评论时不再误显示「这条评论已经不在了」提示',
+            '四类资料评论弹层统一',
+        ],
+    },
+    {
         "version": "0.100.4",
         "date": "2026-12-26",
         "title": '人物志资料统一划线评论',
