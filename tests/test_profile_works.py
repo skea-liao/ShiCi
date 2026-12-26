@@ -99,6 +99,81 @@ def test_profile_work_upload_visibility_and_management(client, db_file):
     assert client.get("/api/v1/works", headers=h1).json()["total"] == 0
 
 
+def test_work_recycle_bin_soft_delete_restore_and_purge(client, db_file):
+    """删除作品先移入回收站：普通列表/搜索/详情不可见，评论保留；可恢复，彻底删除才清掉。"""
+    u1, h1 = login(client, "阿岚")
+    u2, h2 = login(client, "老廖")
+    created = _create_work(client, h1, title="黄州慢生活手记")
+    assert created.status_code == 201, created.text
+    wid = created.json()["id"]
+    quote = "黄州"
+    start = WORK_TEXT.find(quote)
+    note = client.post(
+        f"/api/v1/works/{wid}/notes",
+        json={"block_key": "p0", "start": start, "end": start + 2, "quote": quote, "content": "黄州是关键。"},
+        headers=h2,
+    )
+    assert note.status_code == 201, note.text
+    anchor = note.json()["anchor_key"]
+
+    assert client.get("/api/v1/works/recycle").status_code == 401
+    assert client.delete(f"/api/v1/works/{wid}", headers=h2).status_code == 403
+    assert client.delete(f"/api/v1/works/{wid}", headers=h1).status_code == 204
+
+    # 回收站只对该作者可见，列表带删除时间与评论数。
+    assert client.get("/api/v1/works/recycle", headers=h2).json()["total"] == 0
+    recycle = client.get("/api/v1/works/recycle", headers=h1).json()
+    assert recycle["total"] == 1
+    item = recycle["items"][0]
+    assert item["id"] == wid and item["title"] == "黄州慢生活手记"
+    assert item["note_count"] == 1 and item["deleted_at"]
+    assert item["profile_author"] == "苏轼" and item["can_edit"] is True
+
+    # 回收站里的作品不出现在公开列表、我的作品、搜索结果与详情里。
+    assert client.get("/api/v1/works", params={"profile_author": "苏轼"}).json()["total"] == 0
+    assert client.get("/api/v1/works", params={"mine": "true"}, headers=h1).json()["total"] == 0
+    sr = client.post("/api/v1/verses/search", json={"q": "慢生活手记", "limit": 5}, headers=h1)
+    assert sr.status_code == 200 and sr.json()["works"]["total"] == 0
+    assert client.get(f"/api/v1/works/{wid}").status_code == 404
+    mine_detail = client.get(f"/api/v1/works/{wid}", headers=h1)
+    assert mine_detail.status_code == 404 and "回收站" in mine_detail.json()["error"]["message"]
+    assert client.patch(f"/api/v1/works/{wid}", json={"title": "改一下"}, headers=h1).status_code == 404
+    assert client.get(f"/api/v1/works/{wid}/notes/{anchor}").status_code == 404
+    assert client.post(
+        f"/api/v1/works/{wid}/notes",
+        json={"block_key": "p0", "start": start, "end": start + 2, "quote": quote, "content": "再写一条。"},
+        headers=h2,
+    ).status_code == 404
+
+    # 其他人不能恢复/彻底删除；作者恢复后内容与评论原样回来。
+    assert client.post(f"/api/v1/works/{wid}/restore", headers=h2).status_code == 403
+    assert client.delete(f"/api/v1/works/{wid}/permanent", headers=h2).status_code == 403
+    restored = client.post(f"/api/v1/works/{wid}/restore", headers=h1)
+    assert restored.status_code == 200, restored.text
+    data = restored.json()
+    assert data["id"] == wid and data["note_count"] == 1 and data["deleted_at"] == ""
+    assert data["paragraphs"][0]["text"] == WORK_TEXT.split("\n")[0]
+    assert client.get("/api/v1/works/recycle", headers=h1).json()["total"] == 0
+    assert client.get("/api/v1/works", params={"profile_author": "苏轼"}).json()["total"] == 1
+    detail = client.get(f"/api/v1/works/{wid}/notes/{anchor}")
+    assert detail.status_code == 200 and detail.json()["items"][0]["content"] == "黄州是关键。"
+    sr2 = client.post("/api/v1/verses/search", json={"q": "慢生活手记", "limit": 5}, headers=h1)
+    assert sr2.json()["works"]["total"] == 1
+
+    # 未在回收站的作品不能直接彻底删除；移入后彻底删除会连评论一起清掉。
+    assert client.delete(f"/api/v1/works/{wid}/permanent", headers=h1).status_code == 400
+    assert client.delete(f"/api/v1/works/{wid}", headers=h1).status_code == 204
+    # 重复移入回收站幂等，不重置删除时间语义，也不报错。
+    assert client.delete(f"/api/v1/works/{wid}", headers=h1).status_code == 204
+    assert client.delete(f"/api/v1/works/{wid}/permanent", headers=h1).status_code == 204
+    assert client.get("/api/v1/works/recycle", headers=h1).json()["total"] == 0
+    conn = sqlite3.connect(db_file)
+    left = conn.execute("SELECT COUNT(*) FROM profile_note WHERE work_id = ?", (wid,)).fetchone()[0]
+    conn.close()
+    assert left == 0
+    assert client.get(f"/api/v1/works/{wid}", headers=h1).status_code == 404
+
+
 def test_profile_work_validation(client):
     u, h = login(client, "阿岚")
     bad_cases = [
@@ -192,13 +267,26 @@ def test_work_annotations_edit_reply_delete(client, db_file):
     assert n1["id"] not in ids
     assert n2["id"] in ids
 
-    # 删除作品：作品与其全部评论一并清理。
+    # 删除作品：先移入回收站，评论保留；恢复后评论仍在，彻底删除才清理。
     assert client.delete(f"/api/v1/works/{wid}", headers=h1).status_code == 204
+    conn = sqlite3.connect(db_file)
+    kept = conn.execute("SELECT COUNT(*) FROM profile_note WHERE work_id = ?", (wid,)).fetchone()[0]
+    conn.close()
+    assert kept > 0
+    assert client.get(endpoint).status_code == 404
+    recycle = client.get("/api/v1/works/recycle", headers=h1).json()
+    assert recycle["total"] == 1 and recycle["items"][0]["id"] == wid
+    assert recycle["items"][0]["deleted_at"]
+    restored = client.post(f"/api/v1/works/{wid}/restore", headers=h1)
+    assert restored.status_code == 200 and restored.json()["note_count"] > 0
+    assert client.get(endpoint).status_code == 200
+    assert client.delete(f"/api/v1/works/{wid}", headers=h1).status_code == 204
+    assert client.delete(f"/api/v1/works/{wid}/permanent", headers=h1).status_code == 204
     conn = sqlite3.connect(db_file)
     left = conn.execute("SELECT COUNT(*) FROM profile_note WHERE work_id = ?", (wid,)).fetchone()[0]
     conn.close()
     assert left == 0
-    assert client.get(endpoint).status_code == 404
+    assert client.get(f"/api/v1/works/{wid}", headers=h1).status_code == 404
 
 
 def test_work_content_edit_relocates_annotations(client, db_file):
@@ -308,6 +396,8 @@ def test_web_profile_works_contract(client):
         "personWorkLinks", "workSearchSection", "other: '其他'", "essay: '随笔'",
         "workParagraphClass", "deriveStyles", "result.blocks", "styles: deriveStyles(lines)",
         "workParagraphClass(p.style)", "p.verse_links", "work-vlink",
+        "renderRecycle", "/works/recycle", "data-recycle-restore",
+        "data-recycle-purge", "/restore", "/permanent", "已移入回收站",
     ):
         assert token in app, token
     for token in (
@@ -317,6 +407,7 @@ def test_web_profile_works_contract(client):
         ".search-works{", ".prow-works{",
         ".ws-hero{", ".ws-subtitle{", ".ws-toc{", ".ws-chapter-title{",
         ".ws-callout{", ".ws-poem-title{", ".ws-verse{", ".ws-note{", ".ws-end{",
+        ".recycle-title{", ".recycle-item{", ".recycle-btns{",
     ):
         assert token in css, token
 
@@ -358,7 +449,7 @@ def test_init_schema_migrates_profile_note_and_creates_work_table(tmp_path):
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(profile_note)")}
     assert {"work_id", "parent_id", "updated_at", "anchor_key"} <= cols
     wcols = {r["name"] for r in conn.execute("PRAGMA table_info(profile_work)")}
-    assert {"styles", "verse_links"} <= wcols
+    assert {"styles", "verse_links", "deleted_at"} <= wcols
     row = conn.execute("SELECT * FROM profile_note WHERE id = 'pnt_old'").fetchone()
     assert row["work_id"] == "" and row["parent_id"] == "" and row["anchor_key"].startswith("ann_")
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}

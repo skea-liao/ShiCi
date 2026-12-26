@@ -1721,6 +1721,49 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
 .work-links{display:flex;gap:8px;flex-wrap:wrap}
 .work-links .btn{flex:1;min-width:130px;margin-top:0;padding:9px 10px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale))}
 
+/* 作品回收站：误删作品可恢复 / 彻底删除 */
+.recycle-head{margin:4px 0 14px}
+.recycle-title{
+  font-size:calc(20px * var(--font-scale) * var(--viewport-scale));font-weight:700;
+  color:var(--ink);letter-spacing:1px;margin:4px 0 6px;line-height:1.4;
+}
+.recycle-sub{
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-3);line-height:1.75;margin:0;
+}
+.recycle-list{display:flex;flex-direction:column;gap:10px}
+.recycle-item{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:12px 13px;box-shadow:var(--shadow);
+}
+.recycle-main{min-width:0;flex:1}
+.recycle-name{
+  font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+  color:var(--ink);line-height:1.5;word-break:break-word;
+}
+.recycle-meta{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
+  color:var(--ink-3);line-height:1.5;
+}
+.recycle-meta i{width:1px;height:9px;background:var(--line);display:inline-block}
+.recycle-btns{display:flex;gap:7px;flex:none}
+.recycle-btns .btn{
+  margin-top:0;padding:7px 13px;width:auto;border-radius:999px;
+  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+}
+.recycle-restore{background:var(--accent);color:#fff;border:1px solid var(--accent)}
+.recycle-btns .danger{color:#a43a29;border-color:#e3c1b8}
+.recycle-empty{
+  text-align:center;color:var(--ink-3);padding:36px 0;
+  font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));
+}
+@media(max-width:520px){
+  .recycle-item{flex-direction:column;align-items:stretch;gap:10px}
+  .recycle-btns .btn{flex:1}
+}
+
 /* 上传 / 编辑作品表单：字段统一全宽、对齐，导入区独立成卡 */
 .work-editor{display:flex;flex-direction:column;gap:10px;margin-bottom:2px}
 .we-field{display:flex;flex-direction:column;gap:5px;min-width:0}

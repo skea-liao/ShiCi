@@ -493,6 +493,13 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 `GET /api/v1/works` / `POST /api/v1/profiles/{author}/works` / `PATCH /api/v1/works/{work_id}` 的 `kind` 取 `article`（文章）、`novel`（小说）、`comment`（评论）、`essay`（随笔）、`other`（其他）。`PATCH` 可传 `profile_author` 改挂人物，作品评论随人物迁移并重算锚点。
 
+#### 作品回收站（软删除）
+
+- `DELETE /api/v1/works/{work_id}` 改为把作品移入作者自己的回收站（写入 `deleted_at`），作品与划线评论先保留；普通列表、搜索、详情、评论接口都看不到回收站里的作品（作者本人访问详情返回 404 并提示到回收站恢复）。
+- `GET /api/v1/works/recycle`（需登录）返回自己的回收站：`{total, items}`，条目含 `deleted_at`、`note_count` 等作品字段，按删除时间倒序。
+- `POST /api/v1/works/{work_id}/restore`（需登录，仅作者）恢复作品，评论与诗句链接原样回来，返回作品详情。
+- `DELETE /api/v1/works/{work_id}/permanent`（需登录，仅作者）彻底删除回收站里的作品并清理其划线评论；作品不在回收站时返回 400。
+
 #### GET `/api/v1/verses/{verse_id}`
 
 `200` 返回 `Verse`（含 `poem`）；不存在 `404`。`kind` 为体裁大类（`shi`/`ci`/`wen`），`genre` 为古文体裁标签（赋/记/说/序/论/表/铭，诗词为空，见 0.34.0）。
@@ -1084,6 +1091,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.0`：新增 GET /works/recycle、POST /works/{id}/restore、DELETE /works/{id}/permanent；DELETE /works/{id} 改为软删除
 - `0.99.3`：诗句回退增加分句级精确匹配
 - `0.99.2`：诗句别名表补充整句异文映射
 - `0.99.1`：诗句识别新增整行/整句精确匹配回退

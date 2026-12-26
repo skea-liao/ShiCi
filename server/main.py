@@ -1286,6 +1286,14 @@ def import_profile_work(
     return work_import_mod.import_file(body.filename, body.data)
 
 
+@app.get("/api/v1/works/recycle")
+def list_recycled_profile_works(
+    user=Depends(require_user), conn=Depends(get_db)
+):
+    """作者自己的共建作品回收站（仅显示已移入回收站的作品）。"""
+    return profile_works_mod.list_recycled_works(conn, user["id"])
+
+
 @app.get("/api/v1/works/{work_id}")
 def get_profile_work(work_id: str, user=Depends(optional_user), conn=Depends(get_db)):
     """共建作品全文与可用批注锚点。"""
@@ -1310,8 +1318,29 @@ def remove_profile_work(
     user=Depends(require_user),
     conn=Depends(get_db),
 ):
-    """作者删除自己的共建作品，连同其划线评论一并清理。"""
+    """作者删除自己的共建作品：移入回收站，可恢复；评论一并保留直到彻底删除。"""
     profile_works_mod.delete_work(conn, work_id, user["id"])
+    return Response(status_code=204)
+
+
+@app.post("/api/v1/works/{work_id}/restore")
+def restore_profile_work(
+    work_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """从回收站恢复自己的作品。"""
+    return profile_works_mod.restore_work(conn, work_id, user["id"])
+
+
+@app.delete("/api/v1/works/{work_id}/permanent", status_code=204)
+def purge_profile_work(
+    work_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """彻底删除回收站里的作品，连同其划线评论一并清理，不可恢复。"""
+    profile_works_mod.purge_work(conn, work_id, user["id"])
     return Response(status_code=204)
 
 

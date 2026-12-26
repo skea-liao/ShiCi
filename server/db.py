@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS profile_work (
     styles         TEXT NOT NULL DEFAULT '[]',
     verse_links    TEXT NOT NULL DEFAULT '{}',
     visibility     TEXT NOT NULL DEFAULT 'public',
+    deleted_at     TEXT NOT NULL DEFAULT '',
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL
 );
@@ -247,6 +248,9 @@ def init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE profile_work ADD COLUMN styles TEXT NOT NULL DEFAULT '[]'")
     if "verse_links" not in work_columns:
         conn.execute("ALTER TABLE profile_work ADD COLUMN verse_links TEXT NOT NULL DEFAULT '{}'")
+    # v0.99.4：作品删除改为移入回收站（软删除），保留评论可恢复。
+    if "deleted_at" not in work_columns:
+        conn.execute("ALTER TABLE profile_work ADD COLUMN deleted_at TEXT NOT NULL DEFAULT ''")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_profile_work_profile "
         "ON profile_work(profile_author, visibility, created_at)"

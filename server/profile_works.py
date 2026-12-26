@@ -268,6 +268,7 @@ def _work_dict(
         "char_count": sum(len(p) for p in paragraphs),
         "paragraph_count": len(paragraphs),
         "visibility": row["visibility"],
+        "deleted_at": row["deleted_at"] or "",
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
         "edited": bool(row["updated_at"] and row["updated_at"] != row["created_at"]),
@@ -318,9 +319,10 @@ def _work_anchors(conn: sqlite3.Connection, work_id: str) -> list[dict]:
 
 
 def _visible_clause(viewer_id: str | None) -> tuple[str, tuple]:
+    """公开作品与自己的私密作品可见；回收站里的作品一律不在普通列表/搜索出现。"""
     if viewer_id:
-        return "(w.visibility = 'public' OR w.author_id = ?)", (viewer_id,)
-    return "w.visibility = 'public'", ()
+        return "(w.deleted_at = '' AND (w.visibility = 'public' OR w.author_id = ?))", (viewer_id,)
+    return "w.deleted_at = '' AND w.visibility = 'public'", ()
 
 
 def search_works(
@@ -365,8 +367,8 @@ def list_works(
     limit: int = 20,
     mine: bool = False,
 ) -> dict:
-    """列出公开作品；登录用户额外能看到自己的私密作品。"""
-    where = []
+    """列出公开作品；登录用户额外能看到自己的私密作品（不含回收站）。"""
+    where = ["w.deleted_at = ''"]
     args: list[object] = []
     if mine:
         if not viewer_id:
@@ -414,7 +416,13 @@ def list_works(
 
 def _row_if_visible(conn: sqlite3.Connection, work_id: str, viewer_id: str | None) -> sqlite3.Row:
     row = conn.execute("SELECT * FROM profile_work WHERE id = ?", (work_id,)).fetchone()
-    if row is None or (row["visibility"] != "public" and row["author_id"] != viewer_id):
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在或仅作者可见")
+    if row["deleted_at"]:
+        if viewer_id and row["author_id"] == viewer_id:
+            raise ApiError("NOT_FOUND", 404, "这篇作品在回收站里，可到「我的 › 回收站」恢复")
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在或仅作者可见")
+    if row["visibility"] != "public" and row["author_id"] != viewer_id:
         raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在或仅作者可见")
     return row
 
@@ -545,6 +553,8 @@ def update_work(
         raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
     if row["author_id"] != user_id:
         raise ApiError("FORBIDDEN", 403, "只能编辑自己上传的作品")
+    if row["deleted_at"]:
+        raise ApiError("NOT_FOUND", 404, "这篇作品在回收站里，请先恢复再编辑")
     new_kind = _clean_kind(kind) if kind is not None else row["kind"]
     new_title = _clean_title(title) if title is not None else row["title"]
     if profile_author is not None:
@@ -620,11 +630,69 @@ def update_work(
 
 
 def delete_work(conn: sqlite3.Connection, work_id: str, user_id: str) -> None:
-    row = conn.execute("SELECT author_id, profile_id FROM profile_work WHERE id = ?", (work_id,)).fetchone()
+    """软删除：移入回收站，作品与划线评论先保留，可恢复；彻底删除走 purge_work。"""
+    row = conn.execute(
+        "SELECT author_id, deleted_at FROM profile_work WHERE id = ?", (work_id,)
+    ).fetchone()
     if row is None:
         raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
     if row["author_id"] != user_id:
         raise ApiError("FORBIDDEN", 403, "只能删除自己上传的作品")
+    if row["deleted_at"]:
+        return
+    conn.execute(
+        "UPDATE profile_work SET deleted_at = ? WHERE id = ?", (now_iso(), work_id)
+    )
+    conn.commit()
+
+
+def list_recycled_works(
+    conn: sqlite3.Connection, user_id: str, limit: int = 50
+) -> dict:
+    """作者自己的作品回收站：按删除时间倒序，仅本人可见。"""
+    limit = max(1, min(50, int(limit)))
+    total = conn.execute(
+        "SELECT COUNT(*) FROM profile_work WHERE author_id = ? AND deleted_at != ''",
+        (user_id,),
+    ).fetchone()[0]
+    rows = conn.execute(
+        """
+        SELECT * FROM profile_work
+        WHERE author_id = ? AND deleted_at != ''
+        ORDER BY deleted_at DESC, id DESC
+        LIMIT ?
+        """,
+        (user_id, limit),
+    ).fetchall()
+    return {"total": total, "items": [_work_dict(conn, r, user_id) for r in rows]}
+
+
+def restore_work(conn: sqlite3.Connection, work_id: str, user_id: str) -> dict:
+    """从回收站恢复作品（连同原有划线评论与诗句链接）。"""
+    row = conn.execute(
+        "SELECT author_id, deleted_at FROM profile_work WHERE id = ?", (work_id,)
+    ).fetchone()
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
+    if row["author_id"] != user_id:
+        raise ApiError("FORBIDDEN", 403, "只能恢复自己上传的作品")
+    if row["deleted_at"]:
+        conn.execute("UPDATE profile_work SET deleted_at = '' WHERE id = ?", (work_id,))
+        conn.commit()
+    return get_work(conn, work_id, user_id)
+
+
+def purge_work(conn: sqlite3.Connection, work_id: str, user_id: str) -> None:
+    """彻底删除回收站里的作品，连同其划线评论一并清理；不可恢复。"""
+    row = conn.execute(
+        "SELECT author_id, deleted_at FROM profile_work WHERE id = ?", (work_id,)
+    ).fetchone()
+    if row is None:
+        raise ApiError("NOT_FOUND", 404, "这篇共建作品不存在")
+    if row["author_id"] != user_id:
+        raise ApiError("FORBIDDEN", 403, "只能删除自己上传的作品")
+    if not row["deleted_at"]:
+        raise ApiError("VALIDATION_ERROR", 400, "请先将作品移入回收站再彻底删除")
     delete_work_notes(conn, work_id)
     conn.execute("DELETE FROM profile_work WHERE id = ?", (work_id,))
     conn.commit()

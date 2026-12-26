@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.99.3';
-import { normalizeText } from './variants.js?v=0.99.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.99.3';
+import { T2S } from './t2s.js?v=0.100.0';
+import { normalizeText } from './variants.js?v=0.100.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.0';
 
 const API = '/api/v1';
 
@@ -823,7 +823,7 @@ function setActiveTab(path) {
       ? 'library'
       : path === '/discover' || path.startsWith('/theme/')
         ? 'discover'
-        : path === '/me' || path === '/changelog'
+        : path === '/me' || path === '/changelog' || path === '/recycle'
           ? 'me'
           : '';
   $$('.tab').forEach((el) => {
@@ -894,6 +894,8 @@ async function route(options = {}) {
       const scope = query.get('scope') || '';
       globalQ.value = q;
       await renderLibrary(q, myEpoch, scope);
+    } else if (path === '/recycle') {
+      await renderRecycle(myEpoch);
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/changelog') {
@@ -2805,12 +2807,12 @@ async function renderWork(workId, myEpoch) {
     }
     if (event.target.closest('[data-work-del]')) {
       (async () => {
-        const ok = await confirmSheet('删除后作品与上面的划线评论都会消失，且不可恢复。', '删除作品');
+        const ok = await confirmSheet('作品会移入回收站，划线评论一并保留，可随时恢复；彻底删除后才不可恢复。', '移入回收站');
         if (!ok) return;
         try {
           await api(`/works/${encodeURIComponent(workId)}`, { method: 'DELETE' });
-          toast('作品已删除');
-          navigate(`/people/${encodeURIComponent(work.profile_author)}`);
+          toast('已移入回收站，可随时恢复');
+          navigate('/recycle');
         } catch (error) {
           toast(error.message || '删除失败');
         }
@@ -2818,6 +2820,81 @@ async function renderWork(workId, myEpoch) {
     }
   };
   bindWorkSelection(workId, myEpoch);
+}
+
+// 作品回收站：删除的共建作品先留在这里，可恢复（含划线评论），也可彻底删除。
+async function renderRecycle(myEpoch) {
+  if (!session.token) {
+    toast('登录后才能查看回收站');
+    navigate('/me');
+    return;
+  }
+  viewEl.innerHTML = `<section class="page recycle-page">${loading('读取回收站…')}</section>`;
+  let data;
+  try {
+    data = await api('/works/recycle');
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+  const items = Array.isArray(data.items) ? data.items : [];
+  viewEl.innerHTML = `<section class="page recycle-page">
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/me">‹ 我的</button></div>
+    <header class="recycle-head">
+      <div class="pf-kicker">诗词共建 · 作品回收站</div>
+      <h2 class="recycle-title">回收站</h2>
+      <p class="recycle-sub">误删的作品会留在这里，可恢复原样，划线评论一并保留；彻底删除后不可恢复。</p>
+    </header>
+    ${items.length
+      ? `<div class="recycle-list">${items.map((it) => `<article class="recycle-item" data-recycle-id="${esc(it.id)}">
+          <div class="recycle-main">
+            <div class="recycle-name">${disp(it.title || '')}</div>
+            <div class="recycle-meta">
+              <span>${esc(workKindLabel(it.kind))}</span><i></i>
+              <span>${disp(it.profile_author || '')}人物志</span><i></i>
+              <span>${it.note_count || 0} 条评论</span><i></i>
+              <span>删除于 ${disp((it.deleted_at || '').slice(0, 16).replace('T', ' '))}</span>
+            </div>
+          </div>
+          <div class="recycle-btns">
+            <button type="button" class="btn recycle-restore" data-recycle-restore="${esc(it.id)}">恢复</button>
+            <button type="button" class="btn ghost danger" data-recycle-purge="${esc(it.id)}">彻底删除</button>
+          </div>
+        </article>`).join('')}</div>`
+      : '<div class="recycle-empty">回收站是空的</div>'}
+  </section>`;
+  const byId = new Map(items.map((it) => [it.id, it]));
+  viewEl.onclick = (event) => {
+    const restoreBtn = event.target.closest('[data-recycle-restore]');
+    const purgeBtn = event.target.closest('[data-recycle-purge]');
+    if (!restoreBtn && !purgeBtn) return;
+    const id = restoreBtn ? restoreBtn.dataset.recycleRestore : purgeBtn.dataset.recyclePurge;
+    const item = byId.get(id);
+    if (!item) return;
+    (async () => {
+      if (restoreBtn) {
+        try {
+          await api(`/works/${encodeURIComponent(id)}/restore`, { method: 'POST' });
+          toast(`已恢复到${item.profile_author || ''}人物志`);
+          await renderRecycle(myEpoch);
+        } catch (error) {
+          toast(error.message || '恢复失败');
+        }
+        return;
+      }
+      const ok = await confirmSheet(`彻底删除后不可恢复，作品与 ${item.note_count || 0} 条划线评论都会永久消失。`, '彻底删除');
+      if (!ok) return;
+      try {
+        await api(`/works/${encodeURIComponent(id)}/permanent`, { method: 'DELETE' });
+        toast('已彻底删除');
+        await renderRecycle(myEpoch);
+      } catch (error) {
+        toast(error.message || '删除失败');
+      }
+    })();
+  };
 }
 
 // 人物串诗长文阅读页：以生平为骨、名句为肉，文中每句引诗可点开全诗。
@@ -3029,7 +3106,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.99.3`),
+      fetch(`./chronicle_sushi.html?v=0.100.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3079,7 +3156,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.99.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4044,6 +4121,7 @@ const ME_ICONS = {
   visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"></rect><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"></path><circle cx="12" cy="15.5" r="1.2"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
   font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"></path><path d="M10 11v6M14 11v6"></path></svg>',
 };
 // 「我的」页字号调整行：减号 / 当前档位 / 加号，整体同比例增减。
 function fontScaleRow() {
@@ -4136,6 +4214,15 @@ async function renderMe(myEpoch) {
     ${meToolsRow()}
 
     <div class="me-group">${fontScaleRow()}</div>
+
+    <div class="me-group">
+      <a class="me-item me-item-link" href="#/recycle">
+        <span class="me-ico">${ME_ICONS.trash}</span>
+        <span class="me-label">回收站</span>
+        <span class="me-value">误删的共建作品</span>
+        <span class="me-arrow">›</span>
+      </a>
+    </div>
 
     <div class="me-group">
       <div class="me-item me-item-link" id="vis-manage-entry">
