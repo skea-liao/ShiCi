@@ -33,17 +33,24 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "selectPoemLines(poem.paragraphs)" in card
     # 逐句短句按标点合并排版，避免《如梦令》因行数虚高被误截断
     assert "if (buf && (bufEnds || tooLong))" in card
-    # 顶部「一句一世界」，去掉顶部「评」印章与底部重复落款
+    # 顶部「一句一世界」，去掉顶部「评」印章；底部改为品牌两句，不显示来源与保存提示
     assert "ctx.fillText('一句一世界', contentX, y);" in card
     assert "'评'" not in card
     assert "诗词互联 · 一句一世界" not in card
+    assert "ctx.fillText('以诗达意，以文会友', contentX + 2, footY + 2);" in card
+    assert "ctx.fillText('93万首诗词，随便查', contentX + 2, footY + 23);" in card
+    assert "sourceText(" not in card
+    assert "长按保存，回站内读全诗与更多评论" not in card
 
-    # 视觉：宣纸风 2x 高清长图，诗句与评论正文里引用的诗句都朱砂标红
+    # 视觉：宣纸风 2x 高清长图，诗句标红加粗、评论正文标红保持常规
     assert "const DPR = 2;" in card
     assert "ctx.scale(DPR, DPR)" in card
     assert "findPhraseRanges(line, linkPhrases)" in card
     assert "const allRanges = directRanges.length ? directRanges : bodyRanges;" in card
-    assert "sourceText(data, poem)" in card
+    assert "const poemBoldFont = `700 15.5px ${SERIF}`;" in card
+    assert "align: 'center', font: poemFont, accentFont: poemBoldFont" in card
+    assert "ctx.font = p.hi ? accentFont : font;" in card
+    assert "font: bodyFont,\n      color: C.ink," in card
     assert "seal(ctx," in card
     assert "canvas.toDataURL('image/png')" in card
 

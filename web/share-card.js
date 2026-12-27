@@ -64,7 +64,7 @@ function mergeRanges(ranges) {
 }
 
 // 按高亮区间把一行拆成「普通 / 朱砂」片段，逐段测量绘制，支持左对齐与居中。
-function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font, color = C.ink, accent = C.accent } = {}) {
+function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font, accentFont = font, color = C.ink, accent = C.accent } = {}) {
   ctx.font = font;
   ctx.textBaseline = 'top';
   const parts = [];
@@ -80,6 +80,7 @@ function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font,
   if (cursor < text.length) parts.push({ text: text.slice(cursor), hi: false });
   let total = 0;
   for (const p of parts) {
+    ctx.font = p.hi ? accentFont : font;
     p.w = ctx.measureText(p.text).width;
     total += p.w;
   }
@@ -95,6 +96,7 @@ function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font,
     // 居中时已算好起点，无需额外平移
   }
   for (const p of parts) {
+    ctx.font = p.hi ? accentFont : font;
     ctx.fillStyle = p.hi ? accent : color;
     ctx.fillText(p.text, curX, scale !== 1 ? 0 : y);
     curX += p.w;
@@ -269,15 +271,6 @@ async function resolvePoem(data) {
   return { title, author, dynasty, paragraphs, verses: [] };
 }
 
-function sourceText(data, poem) {
-  if (data.source === 'profile') {
-    if (data.source_kind === 'profile') return `人物志 · ${data.profile_author || ''}长文`;
-    return data.source_title ? `人物志 · 《${data.source_title}》` : '人物志';
-  }
-  const title = poem.title ? `《${poem.title.replace(/^《|》$/g, '')}》` : '';
-  return title ? `来自 ${title} 的评论` : '来自诗词互联的评论';
-}
-
 function renderCanvas(data, poem) {
   const canvas = document.createElement('canvas');
   canvas.width = W * DPR;
@@ -296,7 +289,6 @@ function renderCanvas(data, poem) {
     ? comment.slice(0, MAX_COMMENT_CHARS) + '……'
     : comment;
   const clueList = Array.isArray(data.clues) ? data.clues.slice(0, 5) : [];
-  const src = sourceText(data, poem);
 
   // 先量后画：精确计算长图高度，不留白边也不裁切。
   const cardX = PAD, cardY = PAD, cardW = W - PAD * 2;
@@ -307,6 +299,7 @@ function renderCanvas(data, poem) {
   const titleFont = `700 20px ${SERIF}`;
   const metaFont = `11px ${SANS}`;
   const poemFont = `15.5px ${SERIF}`;
+  const poemBoldFont = `700 15.5px ${SERIF}`;
   const bodyFont = `14.5px ${SANS}`;
   const smallFont = `10.5px ${SANS}`;
 
@@ -333,8 +326,7 @@ function renderCanvas(data, poem) {
     + 10
     + (commentLines.length ? commentLines.length * commentLineHeight : 18)
     + (clueList.length ? 34 : 0)
-    + 38                                       // 来源
-    + 44                                       // 底部落款
+    + 50                                       // 底部落款
     + cardY
   );
   canvas.height = totalH * DPR;
@@ -399,7 +391,9 @@ function renderCanvas(data, poem) {
   // 诗句全文（引用句朱砂标红）
   for (const line of poemSel.lines) {
     const ranges = findPhraseRanges(line, linkPhrases);
-    drawRichLine(ctx, line, contentX, y, contentW, ranges, { align: 'center', font: poemFont, color: C.ink });
+    drawRichLine(ctx, line, contentX, y, contentW, ranges, {
+      align: 'center', font: poemFont, accentFont: poemBoldFont, color: C.ink,
+    });
     y += poemLineHeight;
   }
   if (poemSel.omitted) {
@@ -503,23 +497,20 @@ function renderCanvas(data, poem) {
     y += 30;
   }
 
-  // 来源
-  y += 10;
-  ctx.fillStyle = C.ink3;
-  ctx.font = smallFont;
-  ctx.fillText(src, contentX + 2, y);
-
-  // 底部落款
-  const footY = totalH - cardY - 44;
+  // 底部落款：品牌主张 + 规模，与「诗」印章并列
+  const footY = totalH - cardY - 50;
   ctx.strokeStyle = C.line;
   ctx.beginPath();
   ctx.moveTo(contentX, footY - 10.5);
   ctx.lineTo(contentX + contentW, footY - 10.5);
   ctx.stroke();
+  ctx.fillStyle = C.ink2;
+  ctx.font = `13px ${SERIF}`;
+  ctx.fillText('以诗达意，以文会友', contentX + 2, footY + 2);
   ctx.fillStyle = C.ink3;
   ctx.font = smallFont;
-  ctx.fillText('长按保存，回站内读全诗与更多评论', contentX + 2, footY + 12);
-  seal(ctx, cardX + cardW - INNER - 26, footY, 26, '诗');
+  ctx.fillText('93万首诗词，随便查', contentX + 2, footY + 23);
+  seal(ctx, cardX + cardW - INNER - 26, footY + 2, 26, '诗');
 
   return canvas;
 }
