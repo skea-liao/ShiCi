@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.10",
+        "date": "2026-12-27",
+        "title": '划线评论弹层隐藏划线原文并加宽输入框',
+        "changes": [
+            '划线评论弹层隐藏划线原文并加宽输入框',
+        ],
+    },
+    {
         "version": "0.100.9",
         "date": "2026-12-27",
         "title": '移除侧边写一句按钮并还原页面左右留白',

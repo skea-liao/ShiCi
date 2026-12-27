@@ -361,15 +361,11 @@ input,textarea{font:inherit;color:inherit}
 }
 .pf-hold-hl{background:rgba(168,80,58,.12);border-bottom:1px dotted rgba(168,80,58,.55);border-radius:2px}
 .pn-body{padding:6px 16px 4px;max-height:55vh;overflow:auto}
-.pn-quote{
-  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
-  border-left:2px solid var(--line);padding-left:9px;line-height:1.7;
-}
 .pn-del{
   background:none;border:none;padding:0 0 0 6px;color:var(--ink-3);
   font-size:calc(10px * var(--font-scale) * var(--viewport-scale));cursor:pointer;
 }
-.pn-compose{padding:10px 16px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.pn-compose{padding:10px 6px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .pn-compose textarea{
   min-height:66px;resize:vertical;border:1px solid var(--line);border-radius:8px;
   padding:9px 11px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));
