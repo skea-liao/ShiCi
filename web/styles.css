@@ -989,17 +989,17 @@ a.me-item:active{background:var(--accent-soft)}
 /* 左侧贴边常驻「写一句」：竖排贴边按钮，配色跟全站主色（朱砂）一致 */
 .float-write{
   position:fixed;left:max(0px,calc((100vw - 480px) / 2));top:50%;transform:translateY(-50%);
-  z-index:55;display:flex;flex-direction:column;align-items:center;gap:6px;
-  width:34px;padding:11px 0 12px;
-  border-radius:0 11px 11px 0;
+  z-index:55;display:flex;flex-direction:column;align-items:center;gap:5px;
+  width:26px;padding:10px 0 11px;
+  border-radius:0 9px 9px 0;
   background:var(--accent);color:#fff;
   box-shadow:0 3px 12px rgba(168,80,58,.28);
   -webkit-tap-highlight-color:transparent;
 }
-.float-write svg{width:15px;height:15px;flex:none}
+.float-write svg{width:13px;height:13px;flex:none}
 .float-write span{
-  writing-mode:vertical-rl;letter-spacing:3px;
-  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
+  writing-mode:vertical-rl;letter-spacing:2px;
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
   font-weight:600;line-height:1.1;
 }
 .float-write:active{filter:brightness(.92);transform:translateY(-50%) scale(.97)}
