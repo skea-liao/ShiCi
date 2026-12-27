@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.14';
-import { normalizeText } from './variants.js?v=0.100.14';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.14';
+import { T2S } from './t2s.js?v=0.100.15';
+import { normalizeText } from './variants.js?v=0.100.15';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.15';
 
 const API = '/api/v1';
 
@@ -1209,13 +1209,11 @@ function renderFeedFeatured(tree) {
   if (!tree) { box.innerHTML = ''; return; }
   const root = tree.root || {};
   const shown = completeVerse(root.content || root.title || '', root.paragraphs);
-  const preview = nextLinesPreview({ content: shown, paragraphs: root.paragraphs }, 2);
   const note = tree.last_note;
   const excerpt = note ? note.content.slice(0, 70) + (note.content.length > 70 ? '…' : '') : '';
   box.innerHTML = `<a class="ftree" href="#/tree/${encodeURIComponent(tree.tree_id)}">
     <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
     <div class="ftree-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}</div>
-    ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
     ${note ? `<div class="ftree-note">${disp(note.author)}：「${disp(excerpt)}」</div>` : ''}
     <div class="ftree-foot"><span>${fmtNumber(tree.public_nodes)} 条接力</span><span>接着评 ›</span></div>
   </a>`;
@@ -1227,9 +1225,8 @@ function renderFeedHighlights(items) {
   box.innerHTML = items.map((item) => {
     const root = item.root || {};
     return commentCard(item, {
-      tag: 'a',
       cls: 'acmt',
-      attrs: `href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}"`,
+      href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
       extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
     });
   }).join('');
@@ -1245,13 +1242,11 @@ function renderFeedTrees(trees) {
   box.innerHTML = trees.map((tree) => {
     const root = tree.root || {};
     const shown = completeVerse(root.content || root.title || '', root.paragraphs);
-    const preview = nextLinesPreview({ content: shown, paragraphs: root.paragraphs }, 2);
     const note = tree.last_note;
     const excerpt = note ? note.content.slice(0, 60) + (note.content.length > 60 ? '…' : '') : '';
     return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
       <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
       <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力</div>
-      ${preview ? `<div class="prev">${disp(preview)}</div>` : ''}
       ${note ? `<div class="prev">${disp(note.author)}：${disp(excerpt)}</div>` : ''}
     </a>`;
   }).join('');
@@ -1539,7 +1534,12 @@ function commentCard(item, opts = {}) {
   const menu = opts.menu || [];
   const hasMenu = menu.length > 0;
   const tag = opts.tag || 'article';
-  const attrs = [opts.attrs || '', item.id ? `data-cmt-id="${esc(item.id)}"` : '']
+  const href = opts.href || '';
+  const attrs = [
+    opts.attrs || '',
+    href ? `data-card-href="${esc(href)}" role="link" tabindex="0"` : '',
+    item.id ? `data-cmt-id="${esc(item.id)}"` : '',
+  ]
     .filter(Boolean).join(' ');
   const cls = ['cmt', opts.cls || '', opts.folded ? 'folded' : ''].filter(Boolean).join(' ');
   return `<${tag} class="${cls}"${attrs ? ` ${attrs}` : ''}>
@@ -1946,9 +1946,8 @@ function authorCommentCard(item) {
   const titles = Array.isArray(item.poems) && item.poems.length
     ? item.poems : (root.title ? [root.title] : []);
   return commentCard(item, {
-    tag: 'a',
     cls: 'acmt',
-    attrs: `href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}"`,
+    href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
     extra: titles.length ? `<div class="cmt-src">${titles.map((t) => `《${disp(t)}》`).join('')}</div>` : '',
   });
 }
@@ -3604,7 +3603,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.14`),
+      fetch(`./chronicle_sushi.html?v=0.100.15`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3671,7 +3670,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.14`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.15`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -6151,6 +6150,22 @@ document.addEventListener('click', (event) => {
     navigate(kind === 'dynasty' ? `/dynasty/${encodeURIComponent(val)}`
       : kind === 'author' ? `/author/${encodeURIComponent(val)}`
       : `/imagery/${encodeURIComponent(val)}`);
+    return;
+  }
+  // 评论摘要卡整卡可点进对应树（不用嵌套 <a>，避免线索 chip 的链接把结构截断）
+  const card = event.target.closest('[data-card-href]');
+  if (card && !event.target.closest('a,button')) {
+    event.preventDefault();
+    navigate(card.dataset.cardHref);
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  const card = event.target.closest && event.target.closest('[data-card-href]');
+  if (card && event.target === card) {
+    event.preventDefault();
+    navigate(card.dataset.cardHref);
   }
 });
 

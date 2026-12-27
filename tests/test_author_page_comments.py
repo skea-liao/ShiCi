@@ -114,7 +114,7 @@ def test_web_author_search_unified_with_comments(client):
     assert "关于${disp(author)}诗词的评论" in page
     assert "commentCard(item, {" in page
     assert "Array.isArray(item.poems)" in page
-    assert "#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" in page
+    assert "/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" in page
     assert "data-author-cmt-more" in page and "展开全部 ${cmtTotal} 条评论" in page
     assert "还没有人评过${disp(author)}的诗" in page
 
