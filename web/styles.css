@@ -1953,6 +1953,11 @@ body.work-editing .tabbar{display:none}
 }
 html[data-theme="dark"] .co-tag{color:#13201e}
 .co-title{font-weight:600;min-width:0;overflow-wrap:anywhere}
+/* 创建人 · 评论数：随共建链接同行展示，过长自动折到第二行 */
+.co-meta{
+  flex:none;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));
+  color:var(--co);opacity:.72;white-space:nowrap;
+}
 .person-works{
   flex:1 0 100%;margin:12px 0 2px;padding:10px 11px;
   border:1px dashed var(--co-line);border-radius:10px;background:var(--co-soft);
@@ -1964,7 +1969,7 @@ html[data-theme="dark"] .co-tag{color:#13201e}
 }
 .person-works-list{display:flex;flex-wrap:wrap;gap:7px}
 .person-work-link{
-  display:inline-flex;align-items:center;gap:5px;max-width:100%;
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;max-width:100%;
   padding:6px 10px 6px 6px;border:1px solid var(--co-line);border-radius:8px;
   background:var(--card);color:var(--co);text-decoration:none;
   font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.45;
@@ -1981,7 +1986,7 @@ html[data-theme="dark"] .co-tag{color:#13201e}
   flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;
 }
 .prow-works a{
-  display:inline-flex;align-items:center;gap:5px;max-width:100%;
+  display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;max-width:100%;
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
   color:var(--co);text-decoration:none;
   background:var(--co-soft);border:1px solid var(--co-line);border-radius:8px;

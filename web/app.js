@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.15';
-import { normalizeText } from './variants.js?v=0.100.15';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.15';
+import { T2S } from './t2s.js?v=0.100.16';
+import { normalizeText } from './variants.js?v=0.100.16';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.16';
 
 const API = '/api/v1';
 
@@ -2417,7 +2417,7 @@ function personWorkLinks(author, works) {
   return `<div class="person-works" aria-label="关于${esc(author)}的共建作品">
     <span class="person-works-k">诗词共建 · 关于${disp(author)}的${total}篇作品</span>
     <div class="person-works-list">${items.map((w) =>
-      `<a class="person-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span></a>`).join('')}</div>
+      `<a class="person-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span><span class="co-meta">${disp((w.creator && w.creator.nickname) || '匿名')} · ${Number(w.note_count || 0)} 条评论</span></a>`).join('')}</div>
   </div>`;
 }
 
@@ -2764,7 +2764,7 @@ async function renderPeople(myEpoch) {
         </div>
         <div class="prow-btns">${btns.join('')}</div>
         ${rowWorks.length ? `<div class="prow-works" aria-label="关于${esc(key)}的共建作品">${rowWorks.map((w) =>
-          `<a class="prow-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span></a>`).join('')}</div>` : ''}
+          `<a class="prow-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span><span class="co-meta">${disp((w.creator && w.creator.nickname) || '匿名')} · ${Number(w.note_count || 0)} 条评论</span></a>`).join('')}</div>` : ''}
       </div>`;
     }).join('')}`;
 }
@@ -3603,7 +3603,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.15`),
+      fetch(`./chronicle_sushi.html?v=0.100.16`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3670,7 +3670,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.15`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.16`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

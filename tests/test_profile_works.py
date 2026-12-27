@@ -916,3 +916,28 @@ def test_works_searchable_and_cross_linked(client):
         "prow-works",
     ):
         assert token in app, token
+
+
+def test_work_links_show_creator_and_comment_count_v01016(client):
+    """v0.101.6：人物志列表与人物资料页的「共建」作品链接显示创建人和评论数。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 人物志列表行内 .prow-work-link
+    people = app[app.index("async function renderPeople("):app.index("async function renderProfile(")]
+    assert 'class="prow-work-link"' in people
+    assert "w.creator && w.creator.nickname" in people
+    assert "Number(w.note_count || 0)" in people
+    assert "条评论</span></a>" in people
+
+    # 长文/年谱/诗作/作者页共用的 person-work-link
+    bar = app[app.index("function personWorkLinks("):app.index("function workSearchSection(")]
+    assert 'class="person-work-link"' in bar
+    assert "w.creator && w.creator.nickname" in bar
+    assert "Number(w.note_count || 0)" in bar
+    assert "<span class=\"co-meta\">" in bar
+
+    # 元信息样式：更小字号、随共建色、可折行
+    assert ".co-meta{" in styles
+    assert "flex-wrap:wrap" in styles[styles.index(".prow-works a{"):styles.index(".prow-works a em{")]
+    assert "flex-wrap:wrap" in styles[styles.index(".person-work-link{"):styles.index(".person-work-link em{")]
