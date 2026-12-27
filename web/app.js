@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.5';
-import { normalizeText } from './variants.js?v=0.100.5';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.5';
+import { T2S } from './t2s.js?v=0.100.6';
+import { normalizeText } from './variants.js?v=0.100.6';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.6';
 
 const API = '/api/v1';
 
@@ -816,16 +816,17 @@ function navigate(path) {
 
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
-    || path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
-    || path.startsWith('/novel/') || path.startsWith('/work/')
     ? 'home'
-    : path.startsWith('/library') || path === '/new'
-      ? 'library'
-      : path === '/discover' || path.startsWith('/theme/')
-        ? 'discover'
-        : path === '/me' || path === '/changelog' || path === '/recycle'
-          ? 'me'
-          : '';
+    : path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
+      || path.startsWith('/novel/') || path.startsWith('/work/')
+      ? 'people'
+      : path.startsWith('/library') || path === '/new'
+        ? 'library'
+        : path === '/discover' || path.startsWith('/theme/')
+          ? 'discover'
+          : path === '/me' || path === '/changelog' || path === '/recycle'
+            ? 'me'
+            : '';
   $$('.tab').forEach((el) => {
     el.classList.toggle('on', el.dataset.tab === tab);
   });
@@ -3390,7 +3391,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.5`),
+      fetch(`./chronicle_sushi.html?v=0.100.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3457,7 +3458,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.5`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5953,10 +5954,10 @@ function openStartTreeSheet(item) {
 
 /* ---------- 全局交互 ---------- */
 
-// 底栏正中「写一句」：从零写，无预填。
-const tabWrite = $('#tab-write');
-if (tabWrite) {
-  tabWrite.addEventListener('click', () => openWriteSheet({ mode: 'free' }));
+// 左侧贴边常驻「写一句」：从零写，无预填。
+const floatWrite = $('#float-write');
+if (floatWrite) {
+  floatWrite.addEventListener('click', () => openWriteSheet({ mode: 'free' }));
 }
 
 globalQ.addEventListener('input', () => {
