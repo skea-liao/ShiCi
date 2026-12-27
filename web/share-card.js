@@ -6,8 +6,9 @@ const W = 360;              // 逻辑宽（实际按 DPR=2 输出 720px 高清�
 const DPR = 2;
 const PAD = 14;             // 外边距
 const INNER = 22;           // 卡片内边距
-const MAX_POEM_LINES = 12;  // 诗句最多保留行数，超出则「后略」
-const MAX_POEM_CHARS = 160; // 诗句最多保留字数，超出则「后略」
+const MAX_POEM_LINES = 24;  // 排版合并后最多保留行数，超出则「后略」
+const MAX_POEM_CHARS = 180; // 诗句最多保留字数，超出则「后略」
+const MAX_LINE_CHARS = 14;  // 相邻短句合并成一行的字数上限（不含标点）
 const MAX_COMMENT_CHARS = 520;
 const SERIF = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif';
 const SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
@@ -161,24 +162,46 @@ function parseParagraphs(raw) {
   return [];
 }
 
-// 诗句全文：Short / 常见诗完整展示；超过行数或字数上限时，只保留前面完整行并标「后略」。
+// 诗句全文：先把逐句原文按标点排成诗行（逗号连接的相邻短句合并、句末标点换行），
+// 避免《如梦令》这类一字一句的词因行数虚高而被误判为长诗；仅真正超长时才「后略」。
 function selectPoemLines(paragraphs) {
   const all = parseParagraphs(paragraphs);
+  const composed = [];
+  let buf = '';
+  for (const raw of all) {
+    const line = raw.trim();
+    if (!line) continue;
+    const candidate = buf ? buf + line : line;
+    const bufEnds = /[。！？!?；;]$/.test(buf);
+    const tooLong = stripPunct(candidate).length > MAX_LINE_CHARS;
+    if (buf && (bufEnds || tooLong)) {
+      composed.push(buf);
+      buf = line;
+    } else {
+      buf = candidate;
+      if (/[。！？!?；;]$/.test(line)) {
+        composed.push(buf);
+        buf = '';
+      }
+    }
+  }
+  if (buf) composed.push(buf);
+
   const kept = [];
   let chars = 0;
   let truncated = false;
-  for (let i = 0; i < all.length; i++) {
-    const line = all[i];
-    if (kept.length >= MAX_POEM_LINES || chars + line.length > MAX_POEM_CHARS) {
+  for (let i = 0; i < composed.length; i++) {
+    const line = composed[i];
+    if (kept.length >= MAX_POEM_LINES || chars + stripPunct(line).length > MAX_POEM_CHARS) {
       truncated = true;
       break;
     }
     kept.push(line);
-    chars += line.length;
+    chars += stripPunct(line).length;
   }
-  if (!kept.length && all.length) {
-    truncated = all.length > 1 || all[0].length > MAX_POEM_CHARS;
-    kept.push(all[0].slice(0, MAX_POEM_CHARS));
+  if (!kept.length && composed.length) {
+    truncated = composed.length > 1 || stripPunct(composed[0]).length > MAX_POEM_CHARS;
+    kept.push(composed[0].slice(0, MAX_POEM_CHARS));
   }
   return { lines: kept, omitted: truncated ? Math.max(0, all.length - kept.length) : 0, total: all.length };
 }
@@ -311,7 +334,7 @@ function renderCanvas(data, poem) {
     + (commentLines.length ? commentLines.length * commentLineHeight : 18)
     + (clueList.length ? 34 : 0)
     + 38                                       // 来源
-    + 52                                       // 底部落款
+    + 44                                       // 底部落款
     + cardY
   );
   canvas.height = totalH * DPR;
@@ -349,8 +372,7 @@ function renderCanvas(data, poem) {
   ctx.fillStyle = C.accent;
   ctx.font = headFont;
   ctx.textBaseline = 'top';
-  ctx.fillText('诗词互联 · 一句评论', contentX, y);
-  seal(ctx, cardX + cardW - INNER - 22, y - 3, 22, '评');
+  ctx.fillText('一句一世界', contentX, y);
   y += 24;
   ctx.strokeStyle = C.line;
   ctx.beginPath();
@@ -384,7 +406,7 @@ function renderCanvas(data, poem) {
     ctx.font = smallFont;
     ctx.fillStyle = C.ink3;
     ctx.textAlign = 'center';
-    ctx.fillText(`…… 后略（全诗共 ${poemSel.total} 行）`, contentX + contentW / 2, y + 4);
+    ctx.fillText(`…… 后略（全诗共 ${poemSel.total} 句）`, contentX + contentW / 2, y + 4);
     ctx.textAlign = 'left';
     y += 22;
   }
@@ -488,18 +510,15 @@ function renderCanvas(data, poem) {
   ctx.fillText(src, contentX + 2, y);
 
   // 底部落款
-  const footY = totalH - cardY - 50;
+  const footY = totalH - cardY - 44;
   ctx.strokeStyle = C.line;
   ctx.beginPath();
   ctx.moveTo(contentX, footY - 10.5);
   ctx.lineTo(contentX + contentW, footY - 10.5);
   ctx.stroke();
-  ctx.fillStyle = C.ink2;
-  ctx.font = `11px ${SERIF}`;
-  ctx.fillText('诗词互联 · 一句一世界', contentX + 2, footY + 2);
   ctx.fillStyle = C.ink3;
   ctx.font = smallFont;
-  ctx.fillText('长按保存，回站内读全诗与更多评论', contentX + 2, footY + 20);
+  ctx.fillText('长按保存，回站内读全诗与更多评论', contentX + 2, footY + 12);
   seal(ctx, cardX + cardW - INNER - 26, footY, 26, '诗');
 
   return canvas;
@@ -545,7 +564,7 @@ function showPreview(dataUrl, title, blob) {
     if (e.target.closest('[data-share-native]')) {
       const file = new File([blob], 'comment.png', { type: 'image/png' });
       if (navigator.share) {
-        navigator.share({ files: [file], title: '诗词互联 · 一句评论' }).catch(() => {});
+        navigator.share({ files: [file], title: '一句一世界' }).catch(() => {});
       }
     }
   });

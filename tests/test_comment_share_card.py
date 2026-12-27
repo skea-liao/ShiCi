@@ -27,9 +27,16 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "await fetch(`${API}/poems/${encodeURIComponent(poemId)}`)" in card
     assert "async function searchPoemByTitle(title, author)" in card
     assert "data.anchor?.poem_id" in card and "links[0]?.poem_id" in card
-    assert "MAX_POEM_LINES = 12" in card and "MAX_POEM_CHARS = 160" in card
-    assert "后略（全诗共" in card
+    assert "MAX_POEM_LINES = 24" in card and "MAX_POEM_CHARS = 180" in card
+    assert "MAX_LINE_CHARS = 14" in card
+    assert "后略（全诗共 ${poemSel.total} 句）" in card
     assert "selectPoemLines(poem.paragraphs)" in card
+    # 逐句短句按标点合并排版，避免《如梦令》因行数虚高被误截断
+    assert "if (buf && (bufEnds || tooLong))" in card
+    # 顶部「一句一世界」，去掉顶部「评」印章与底部重复落款
+    assert "ctx.fillText('一句一世界', contentX, y);" in card
+    assert "'评'" not in card
+    assert "诗词互联 · 一句一世界" not in card
 
     # 视觉：宣纸风 2x 高清长图，诗句与评论正文里引用的诗句都朱砂标红
     assert "const DPR = 2;" in card
