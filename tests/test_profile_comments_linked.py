@@ -259,6 +259,7 @@ def test_web_profile_comments_link_to_source_v01017(client):
     sheet = app[app.index("function poemCommentCard("):app.index("async function openPoemSheet(")]
     assert "profileNoteHref(item)" in sheet and "profileNoteSourceLabel(item)" in sheet
     assert "card.dataset.cmtSource === 'profile'" in app
+    assert "document.querySelectorAll('.sheet-overlay').forEach((overlay) => {" in app
     author = app[app.index("function authorCommentCard("):app.index("async function renderAuthorIndex(")]
     assert "profileNoteHref(item)" in author and "profileNoteSourceLabel(item)" in author
     assert "/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" in author

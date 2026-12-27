@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.17';
-import { normalizeText } from './variants.js?v=0.100.17';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.17';
+import { T2S } from './t2s.js?v=0.100.18';
+import { normalizeText } from './variants.js?v=0.100.18';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.18';
 
 const API = '/api/v1';
 
@@ -3670,7 +3670,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.17`),
+      fetch(`./chronicle_sushi.html?v=0.100.18`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3746,7 +3746,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.17`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.18`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5681,7 +5681,12 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
       const href = card.dataset.cmtSource === 'profile'
         ? (card.dataset.noteHref || '')
         : `/tree/${encodeURIComponent(card.dataset.cmtTree)}?focus=${encodeURIComponent(card.dataset.cmtNode)}`;
-      close();
+      // 人物志评论可能是在「作品评论 → 点诗句看诗评」堆了两层弹层后点回来：
+      // 先统一收掉所有弹层，避免回到原资料页又叠出第二层同样的评论弹层。
+      document.querySelectorAll('.sheet-overlay').forEach((overlay) => {
+        const btn = overlay.querySelector('[data-close]');
+        if (btn) btn.click();
+      });
       if (href) navigate(href);
     });
   }
