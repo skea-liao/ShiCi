@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.12",
+        "date": "2026-12-27",
+        "title": '评论正文去加粗并统一诗词链接规格',
+        "changes": [
+            '评论正文去加粗并统一诗词链接规格',
+        ],
+    },
+    {
         "version": "0.100.11",
         "date": "2026-12-27",
         "title": '评论弹层去标题提示、突出主评论并加宽输入框',

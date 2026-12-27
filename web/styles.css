@@ -1937,8 +1937,8 @@ body.work-editing .tabbar{display:none}
   color:var(--accent);font-size:calc(13px * var(--font-scale) * var(--viewport-scale));font-weight:700;
 }
 .pn-item:not(.pn-reply) .rd-text{
-  font-size:calc(14.5px * var(--font-scale) * var(--viewport-scale));
-  font-weight:600;line-height:1.75;margin-top:6px;
+  font-size:calc(14px * var(--font-scale) * var(--viewport-scale));
+  line-height:1.75;margin-top:6px;
 }
 .pn-replies{margin:2px 0 0 11px;padding-left:10px;border-left:2px solid var(--line)}
 .pn-reply{border-top:1px dashed var(--line);padding:9px 0 5px}
