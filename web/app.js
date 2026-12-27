@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.16';
-import { normalizeText } from './variants.js?v=0.100.16';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.16';
+import { T2S } from './t2s.js?v=0.100.17';
+import { normalizeText } from './variants.js?v=0.100.17';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.17';
 
 const API = '/api/v1';
 
@@ -814,6 +814,16 @@ function navigate(path) {
   else location.hash = target;
 }
 
+// 深链打开某条划线评论：读取后立刻从地址栏摘掉 anchor/note，避免保存重绘再次弹层。
+function consumeNoteDeepLink() {
+  const { path, query } = parseHash();
+  const anchor = query.get('anchor') || '';
+  const note = query.get('note') || '';
+  if (!anchor) return null;
+  history.replaceState(null, '', `#${path}`);
+  return { anchorKey: anchor, noteId: note };
+}
+
 function setActiveTab(path) {
   const tab = path === '/' || path === '/journal'
     ? 'home'
@@ -1517,11 +1527,43 @@ function renderLinkedText(content, links, anchor) {
     const e = Math.min(text.length, link.end || 0);
     if (e <= s) continue;
     html += esc(text.slice(cursor, s));
-    html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id || '')}" data-focus="${esc(link.content || '')}" title="查看全诗">${esc(text.slice(s, e))}</span>`;
+    html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id || '')}" data-focus="${esc(link.content || '')}" data-open-comments="1" title="查看全诗与评论">${esc(text.slice(s, e))}</span>`;
     cursor = e;
   }
   html += esc(text.slice(cursor));
   return html;
+}
+
+// 人物志划线评论（长文 / 共建作品 / 年谱小说素材）的来源文案与深链：
+// 从诗评、作者页点回来时直达原资料页，并自动打开对应划线评论弹层、定位到那条评论。
+function profileNoteSourceLabel(item) {
+  if (!item || item.source !== 'profile') return '';
+  const author = String(item.profile_author || '').trim();
+  if (item.source_kind === 'profile') {
+    return `人物志 · ${disp(author || '长文')}长文`;
+  }
+  const title = String(item.source_title || '').trim();
+  if (title) return `人物志 · 《${disp(title)}》`;
+  return author ? `人物志 · ${disp(author)}资料` : '人物志';
+}
+
+function profileNoteHref(item) {
+  if (!item || item.source !== 'profile') return '';
+  const params = new URLSearchParams();
+  if (item.anchor_key) params.set('anchor', item.anchor_key);
+  if (item.note_id) params.set('note', item.note_id);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  if (item.source_kind === 'work' && item.work_id) {
+    return `/work/${encodeURIComponent(item.work_id)}${qs}`;
+  }
+  if (item.source_kind === 'material') {
+    const key = String(item.material_key || String(item.work_id || '').replace(/^mat:/, ''));
+    const [kind, slug] = key.split(':');
+    if (kind === 'chronicle' && slug) return `/chronicle/${encodeURIComponent(slug)}${qs}`;
+    if (kind === 'novel' && slug) return `/novel/${encodeURIComponent(slug)}${qs}`;
+  }
+  const author = item.profile_author || item.profile_id || '';
+  return `/profile/${encodeURIComponent(author)}${qs}`;
 }
 
 // 全站统一评论项：头像 + 昵称 + 时间 + 正文（诗句可点）+ 线索 chip + 「···」菜单。
@@ -1941,14 +1983,21 @@ function indexHead(title, sub) {
 // 点卡片进对应树并定位到这条评论，点正文里标红的诗句仍可看全诗。
 function authorCommentCard(item) {
   const root = item.root || {};
+  const isProfile = item.source === 'profile';
   // 评论按内容归属作者：优先展示它在当前作者名下谈到的诗篇（可多首），
   // 没有则回落到挂靠树根诗，避免曹操页下的评论还标着《题西林壁》。
   const titles = Array.isArray(item.poems) && item.poems.length
     ? item.poems : (root.title ? [root.title] : []);
+  const href = isProfile
+    ? profileNoteHref(item)
+    : `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`;
+  const source = isProfile
+    ? [profileNoteSourceLabel(item), ...titles.map((t) => `《${disp(t)}》`)].filter(Boolean).join(' · ')
+    : (titles.length ? titles.map((t) => `《${disp(t)}》`).join('') : '');
   return commentCard(item, {
     cls: 'acmt',
-    href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
-    extra: titles.length ? `<div class="cmt-src">${titles.map((t) => `《${disp(t)}》`).join('')}</div>` : '',
+    href,
+    extra: source ? `<div class="cmt-src">${source}</div>` : '',
   });
 }
 
@@ -3307,6 +3356,15 @@ async function renderWork(workId, myEpoch) {
     }
   };
   bindWorkSelection(workId, myEpoch);
+  const deep = consumeNoteDeepLink();
+  if (deep) {
+    openWorkNoteSheet({
+      workId,
+      anchorKey: deep.anchorKey,
+      focusNoteId: deep.noteId,
+      onDone: () => renderWork(workId, myEpoch),
+    });
+  }
 }
 
 // 作品回收站：删除的共建作品先留在这里，可恢复（含划线评论），也可彻底删除。
@@ -3571,6 +3629,15 @@ async function renderProfile(author, myEpoch) {
 
   // 划选任意一句浮出「写想法」按钮；锚点取「段落 key + 段内显示偏移 + 选中原文」。
   bindProfileSelection(author, myEpoch);
+  const deep = consumeNoteDeepLink();
+  if (deep) {
+    openProfileNoteSheet({
+      author,
+      anchorKey: deep.anchorKey,
+      focusNoteId: deep.noteId,
+      onDone: () => renderProfile(author, myEpoch),
+    });
+  }
 }
 
 // 苏轼一生年谱长卷：原样嵌入静态片段（保留原排版与六处底色转弯年份），
@@ -3603,7 +3670,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.16`),
+      fetch(`./chronicle_sushi.html?v=0.100.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3632,6 +3699,15 @@ async function renderChronicle(slug, myEpoch) {
       draft,
       onDone: () => renderChronicle(slug, myEpoch),
     }));
+    const deep = consumeNoteDeepLink();
+    if (deep) {
+      openMaterialNoteSheet({
+        materialKey: MATERIAL_KEY.chronicle,
+        anchorKey: deep.anchorKey,
+        focusNoteId: deep.noteId,
+        onDone: () => renderChronicle(slug, myEpoch),
+      });
+    }
     const others = personMaterialLinks(author, (pdata.items || []), '年谱');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -3670,7 +3746,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.16`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3698,6 +3774,15 @@ async function renderNovel(slug, myEpoch) {
       draft,
       onDone: () => renderNovel(slug, myEpoch),
     }));
+    const deep = consumeNoteDeepLink();
+    if (deep) {
+      openMaterialNoteSheet({
+        materialKey: MATERIAL_KEY.novel,
+        anchorKey: deep.anchorKey,
+        focusNoteId: deep.noteId,
+        onDone: () => renderNovel(slug, myEpoch),
+      });
+    }
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -4247,7 +4332,7 @@ function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
 // 共建评论弹层：长文、年谱、小说与上传作品通用；看评论、划线写新评论、编辑自己的、相互回复、回复可再回复。
 // scope: 'profile'（策展长文）| 'work'（用户上传的共建作品）| 'material'（年谱/小说等静态素材）。
 async function openAnnotationSheet({
-  scope = 'profile', targetId, anchorKey = '', draft = null, onDone,
+  scope = 'profile', targetId, anchorKey = '', draft = null, onDone, focusNoteId = '',
 } = {}) {
   // 新写评论必须登录；已锚定评论允许匿名先看、再决定登录参与。
   if (!session.token && !anchorKey) {
@@ -4280,6 +4365,7 @@ async function openAnnotationSheet({
   let editingId = '';
   let editDetect = null;
   let itemsCache = [];
+  let pendingFocus = focusNoteId;
   // 与站外写作弹层共用停笔识别 / 线索预览 / 手动关联
   const detect = noteEl ? bindDetectBox({ el, noteEl }) : null;
 
@@ -4375,6 +4461,15 @@ async function openAnnotationSheet({
     body.innerHTML = renderItems(itemsCache);
   }
 
+  function focusPendingNote() {
+    if (!pendingFocus) return;
+    const target = $(`[data-pn-item="${CSS.escape(pendingFocus)}"]`, body);
+    pendingFocus = '';
+    if (!target) return;
+    target.classList.add('cmt-focus');
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  }
+
   async function load(keepEditing = false) {
     if (!keepEditing) editingId = '';
     try {
@@ -4383,6 +4478,7 @@ async function openAnnotationSheet({
       itemsCache = data ? (data.items || []) : [];
       currentAnchor = anchor;
       renderBody();
+      focusPendingNote();
     } catch (error) {
       if (error && error.status === 404) { close(); return; }
       body.innerHTML = errorView(error.message);
@@ -5424,10 +5520,16 @@ function poemSheetLines(verse, focusLine, byNorm, picks = []) {
 // 点一条进对应树并定位到该评论，正文里标红的诗句仍可点开对应全诗。
 function poemCommentCard(item) {
   const root = item.root || {};
+  const isProfile = item.source === 'profile';
+  const label = isProfile
+    ? profileNoteSourceLabel(item)
+    : (root.title ? `《${disp(root.title)}》` : '');
   return commentCard(item, {
     cls: 'acmt ps-cmt',
-    attrs: `data-cmt-tree="${esc(item.tree_id)}" data-cmt-node="${esc(item.node_id)}"`,
-    extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
+    attrs: isProfile
+      ? `data-cmt-source="profile" data-cmt-note="${esc(item.note_id || '')}" data-note-href="${esc(profileNoteHref(item))}"`
+      : `data-cmt-tree="${esc(item.tree_id)}" data-cmt-node="${esc(item.node_id)}"`,
+    extra: label ? `<div class="cmt-src">${label}</div>` : '',
   });
 }
 
@@ -5576,8 +5678,11 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
     cmtBox.addEventListener('click', (event) => {
       const card = event.target.closest('.ps-cmt');
       if (!card || event.target.closest('[data-verse-id]')) return;
+      const href = card.dataset.cmtSource === 'profile'
+        ? (card.dataset.noteHref || '')
+        : `/tree/${encodeURIComponent(card.dataset.cmtTree)}?focus=${encodeURIComponent(card.dataset.cmtNode)}`;
       close();
-      navigate(`/tree/${encodeURIComponent(card.dataset.cmtTree)}?focus=${encodeURIComponent(card.dataset.cmtNode)}`);
+      if (href) navigate(href);
     });
   }
   function renderCmtMore() {

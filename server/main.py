@@ -54,6 +54,7 @@ from server.db import (
     list_subscriptions,
     poem_identity,
     remove_subscription,
+    parse_verse_links,
 )
 from server import collections as collections_mod
 from server import materials as materials_mod
@@ -821,9 +822,10 @@ def get_author_comments(
     """关于某位作者诗词的全部公开评论（按时间倒序，匿名可用）。
 
     评论按内容归属：正文提到的作者、正文引用诗句的作者、锚点诗作者都算；
-    只有没有任何其他作者信号时才归到挂靠树根诗的作者。因此挂在苏轼
-    《题西林壁》下、实际大谈曹操/杜甫等诗人的评论，会出现在曹操/杜甫
-    的评论里，而不再算进苏轼。每条附 target 作者相关的诗篇名供展示。
+    只有没有任何其他作者信号时才归到挂靠树根诗 / 人物志所属作者。因此挂在苏轼
+    《题西林壁》下、实际大谈曹操/杜甫等诗人的评论，会出现在曹操/杜甫的评论里，
+    而不再算进苏轼。来源包含公共树节点与人物志公开划线评论（长文 / 共建作品 /
+    年谱小说素材；私密作品与回收站排除），每条附 target 作者相关的诗篇名供展示。
     """
     index = VerseIndex(db_path())
     try:
@@ -841,7 +843,7 @@ def get_author_comments(
             return canon_cache[raw]
 
         ctx = build_context(str(db_path()))
-        rows = conn.execute(
+        node_rows = conn.execute(
             """
             SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
                    n.created_at, t.root_verse_id,
@@ -856,16 +858,47 @@ def get_author_comments(
             ORDER BY n.created_at DESC, n.id DESC
             """
         ).fetchall()
+        candidates = [
+            {
+                "created": row["created_at"] or "",
+                "id": row["id"] or "",
+                "kind": "tree",
+                "row": row,
+                "links": parse_verse_links(row),
+            }
+            for row in node_rows
+        ]
+        for row in profile_notes_mod.fetch_note_rows(conn):
+            if not profile_notes_mod.note_is_public(row):
+                continue
+            candidates.append(
+                {
+                    "created": row["created_at"] or "",
+                    "id": row["id"] or "",
+                    "kind": "profile",
+                    "row": row,
+                    "links": parse_verse_links(row),
+                }
+            )
+        candidates.sort(key=lambda c: (c["created"], c["id"]), reverse=True)
         matched = []
         seen_bodies: set[tuple[str, str]] = set()
-        for row in rows:
-            try:
-                links = json.loads(row["verse_links"] or "[]")
-            except (ValueError, TypeError):
-                links = []
-            if not isinstance(links, list):
-                links = []
-            owner_authors = _comment_attribution(row, links, ctx, canon)
+        for cand in candidates:
+            row = cand["row"]
+            links = cand["links"]
+            origin = None
+            if cand["kind"] == "tree":
+                attribution_row = row
+            else:
+                origin = profile_notes_mod.note_origin(row)
+                attribution_row = {
+                    "content": row["content"] or "",
+                    "anchor_author": "",
+                    "anchor_poem_id": "",
+                    "root_author": origin["profile_author"],
+                    "root_poem_id": "",
+                }
+            owner_authors = _comment_attribution(attribution_row, links, ctx, canon)
             if canonical not in owner_authors:
                 continue
             user = fetch_user(conn, row["author_id"])
@@ -878,9 +911,8 @@ def get_author_comments(
                 if body_key in seen_bodies:
                     continue
                 seen_bodies.add(body_key)
-            verse = fetch_verse(conn, row["root_verse_id"]) or {}
             # 这条评论在该作者名下具体谈到的诗篇（引用到的该作者诗句标题），
-            # 没有则回落到根诗标题；最多给 3 首，避免一行过长。
+            # 没有则树评论回落到根诗标题；最多给 3 首，避免一行过长。
             poems: list[str] = []
             for link in links:
                 if not isinstance(link, dict):
@@ -892,29 +924,64 @@ def get_author_comments(
                     poems.append(title)
                 if len(poems) >= 3:
                     break
-            if not poems and canon(row["root_author"]) == canonical:
-                root_title = clean_title(row["root_title"] or "")
-                if root_title:
-                    poems.append(root_title)
-            matched.append(
-                {
-                    "node_id": row["id"],
-                    "tree_id": row["tree_id"],
-                    "content": row["content"] or "",
-                    "verse_links": links,
-                    "clues": extract_clues_from_path(row["content"] or "", str(db_path())),
-                    "author": user["nickname"] if user else "匿名",
-                    "created_at": row["created_at"],
-                    "poems": poems,
-                    "root": {
-                        "verse_id": row["root_verse_id"],
-                        "title": verse.get("title", ""),
-                        "author": verse.get("author", ""),
-                        "content": verse.get("content", ""),
-                        "paragraphs": verse.get("paragraphs", []),
-                    },
-                }
-            )
+            if cand["kind"] == "tree":
+                if not poems and canon(row["root_author"]) == canonical:
+                    root_title = clean_title(row["root_title"] or "")
+                    if root_title:
+                        poems.append(root_title)
+                verse = fetch_verse(conn, row["root_verse_id"]) or {}
+                matched.append(
+                    {
+                        "source": "tree",
+                        "node_id": row["id"],
+                        "tree_id": row["tree_id"],
+                        "content": row["content"] or "",
+                        "verse_links": links,
+                        "clues": extract_clues_from_path(
+                            row["content"] or "", str(db_path())
+                        ),
+                        "author": user["nickname"] if user else "匿名",
+                        "created_at": row["created_at"],
+                        "poems": poems,
+                        "root": {
+                            "verse_id": row["root_verse_id"],
+                            "title": verse.get("title", ""),
+                            "author": verse.get("author", ""),
+                            "content": verse.get("content", ""),
+                            "paragraphs": verse.get("paragraphs", []),
+                        },
+                    }
+                )
+            else:
+                matched.append(
+                    {
+                        "source": "profile",
+                        "note_id": row["id"],
+                        "parent_id": row["parent_id"] or "",
+                        "profile_id": row["profile_id"] or "",
+                        "profile_author": origin["profile_author"],
+                        "source_kind": origin["source_kind"],
+                        "source_title": origin["source_title"],
+                        "material_key": origin["material_key"],
+                        "work_id": row["work_id"] or "",
+                        "anchor_key": row["anchor_key"] or "",
+                        "content": row["content"] or "",
+                        "verse_links": links,
+                        "clues": extract_clues_from_path(
+                            row["content"] or "", str(db_path())
+                        ),
+                        "author": user["nickname"] if user else "匿名",
+                        "created_at": row["created_at"],
+                        "poems": poems,
+                        "root": {
+                            "verse_id": "",
+                            "title": "",
+                            "author": "",
+                            "content": "",
+                            "paragraphs": [],
+                        },
+                    }
+                )
     finally:
         index.close()
     total = len(matched)

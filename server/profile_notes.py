@@ -141,6 +141,90 @@ def _work_filter(work_id: str) -> tuple[str, tuple]:
     return "work_id = ''", ()
 
 
+_NOTE_WITH_WORK_SQL = """
+    SELECT pn.id, pn.profile_id, pn.work_id, pn.block_key, pn.anchor_key, pn.quote,
+           pn.author_id, pn.content, pn.verse_links, pn.created_at,
+           pn.updated_at, pn.parent_id,
+           w.title AS work_title, w.kind AS work_kind,
+           w.profile_author AS work_profile_author,
+           w.visibility AS work_visibility, w.deleted_at AS work_deleted_at,
+           w.author_id AS work_owner
+    FROM profile_note pn
+    LEFT JOIN profile_work w ON w.id = pn.work_id
+"""
+
+
+def fetch_note_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """全部划线评论（附带所在作品元信息），按时间倒序；旧库缺表返回空。"""
+    try:
+        return conn.execute(
+            _NOTE_WITH_WORK_SQL + " ORDER BY pn.created_at DESC, pn.id DESC"
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+
+
+def note_is_public(row) -> bool:
+    """公开可见性：长文 / 年谱小说素材公开；共建作品须公开且不在回收站。"""
+    wid = row["work_id"] or ""
+    if wid == "" or wid.startswith("mat:"):
+        return True
+    if row["work_title"] is None or row["work_deleted_at"]:
+        return False
+    return row["work_visibility"] == "public"
+
+
+def note_is_private_own(row, viewer_id: str | None) -> bool:
+    """自己的私密作品评论（未进回收站）：只用于本人「已遇」统计，不进公开列表。"""
+    if not viewer_id:
+        return False
+    wid = row["work_id"] or ""
+    if wid == "" or wid.startswith("mat:"):
+        return False
+    if row["work_title"] is None or row["work_deleted_at"]:
+        return False
+    return (
+        row["work_visibility"] == "private"
+        and row["work_owner"] == viewer_id
+        and row["author_id"] == viewer_id
+    )
+
+
+def note_origin(row) -> dict:
+    """评论来源（长文 / 共建作品 / 静态素材）：供诗评、作者页注明来源并深链回原处。"""
+    wid = row["work_id"] or ""
+    profile_id = row["profile_id"] or ""
+    profile = get_profile(profile_id)
+    if wid.startswith("mat:"):
+        key = wid[4:]
+        try:
+            from server.materials import MATERIALS
+            meta = MATERIALS.get(key) or {}
+        except Exception:  # noqa: BLE001
+            meta = {}
+        return {
+            "source_kind": "material",
+            "source_title": meta.get("title") or "",
+            "material_key": key,
+            "profile_author": meta.get("profile_author")
+            or (profile or {}).get("author") or profile_id,
+        }
+    if not wid:
+        return {
+            "source_kind": "profile",
+            "source_title": (profile or {}).get("title") or "",
+            "material_key": "",
+            "profile_author": (profile or {}).get("author") or profile_id,
+        }
+    return {
+        "source_kind": "work",
+        "source_title": row["work_title"] or "",
+        "material_key": "",
+        "profile_author": row["work_profile_author"]
+        or (profile or {}).get("author") or profile_id,
+    }
+
+
 def list_anchors(
     conn: sqlite3.Connection, profile_id: str, work_id: str = ""
 ) -> dict:
@@ -518,15 +602,12 @@ def profile_note_readings(
         }
     if not vids:
         return []
-    try:
-        rows = conn.execute(
-            "SELECT * FROM profile_note ORDER BY created_at, id"
-        ).fetchall()
-    except sqlite3.OperationalError:
-        return []
+    rows = fetch_note_rows(conn)
     users: dict[str, dict] = {}
     out: list[dict] = []
-    for r in rows:
+    for r in reversed(rows):
+        if not note_is_public(r):
+            continue
         links = parse_verse_links(r)
         if not any(link.get("verse_id") in vids for link in links):
             continue

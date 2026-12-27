@@ -11,7 +11,7 @@ import sqlite3
 
 from server.clues import extract_clues_from_path
 from server.db import fetch_user, fetch_verse, parse_verse_links
-from server.profile_notes import profile_note_readings
+from server.profile_notes import fetch_note_rows, note_is_public, profile_note_readings
 from server.trees import _db_path_of
 
 
@@ -138,11 +138,9 @@ def reading_counts(conn: sqlite3.Connection, poem_ids: list[str]) -> dict[str, d
             total[pid] += 1
             authors[pid].add(row["author_id"])
 
-    try:
-        notes = conn.execute("SELECT author_id, verse_links FROM profile_note").fetchall()
-    except sqlite3.OperationalError:
-        notes = []
-    for row in notes:
+    for row in fetch_note_rows(conn):
+        if not note_is_public(row):
+            continue
         hits = {
             vid_to_poem[link["verse_id"]]
             for link in parse_verse_links(row)

@@ -677,6 +677,7 @@ input,textarea{font:inherit;color:inherit}
 }
 .leaf-wrap:last-child > .cmt{border-bottom:none}
 .cmt.folded{opacity:.6}
+.cmt.cmt-focus{background:var(--accent-soft);border-radius:8px;transition:background-color .5s ease}
 .cmt-avatar{
   width:28px;height:28px;flex-shrink:0;border-radius:50%;
   background:var(--accent-soft);color:var(--accent);

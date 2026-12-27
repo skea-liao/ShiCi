@@ -451,8 +451,8 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 **诗作卡片状态**：`/verses/search`、`/authors/{author}`、`/dynasties/{dynasty}`（`featured`）、`/discover`、`/collections/{id}`、`/clues/{kind}/{value}`、`/me/overview`（`poems` 与 `starters`）返回的每首诗都带两个字段：
 
-- `comment_count`：公共树下可见评论里涉及这首诗的条数（挂靠树根诗、锚定句、正文关联引用都算；同评论者同正文的副本去重；私密树评论不计入）。
-- `my_comment`：当前登录用户写过的评论是否涉及这首诗（含自己私密树里的评论）；匿名访客恒为 `false`。
+- `comment_count`：公共可见评论（公共树节点 + 人物志公开长文/作品/年谱小说划线评论）里涉及这首诗的条数（挂靠树根诗、锚定句、正文关联引用都算；同评论者同正文的副本去重；私密树、私密作品与回收站作品评论不计入）。
+- `my_comment`：当前登录用户写过的评论是否涉及这首诗（含自己私密树里的评论与自己私密作品里的评论）；匿名访客恒为 `false`。
 
 `author`：当 `q` 恰好是某位作者名（繁简/字号别名归一）时返回规范作者名（如「苏轼」），否则 `null`；前端据此把「直接搜作者」切到与人物志「诗作」完全一致的作者页（全部诗作 + 关于其诗词的评论）。
 
@@ -515,6 +515,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）。
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点。
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
+- 公开的人物志评论（含回复）凡 `verse_links` 命中某首诗，即同步进入该诗的诗评 `/poems/{poem_id}/comments`、诗卡 `comment_count` / `my_comment`、作者页评论与共读池；评论弹层里的诗句链接点开全诗时直达「关于这首诗的评论」。私密作品与回收站作品评论不进入任何公开聚合，只计入作者本人 `my_comment`。
 
 #### GET `/api/v1/verses/{verse_id}`
 
@@ -536,18 +537,34 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 #### GET `/api/v1/poems/{poem_id}/comments`
 
-某首诗的公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 20，1–100）。口径与诗卡上的 `comment_count` 完全一致：评论挂靠树的根诗、锚定的诗句、正文关联引用到这首诗都算；同一评论者相同正文（简繁/标点归一）的复制副本只保留一条；只取公共树下可见节点，按时间倒序。网页端全诗弹层用它直接铺开评论文字。
+某首诗的公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 20，1–100）。口径与诗卡上的 `comment_count` 完全一致：评论挂靠树的根诗、锚定的诗句、正文关联引用到这首诗都算；同一评论者相同正文（简繁/标点归一）的复制副本只保留一条；按时间倒序。
+
+评论来源包含两类：① 公共树下可见节点；② 人物志公开划线评论（策展长文、公开共建作品、年谱/小说素材），以及其下的公开回复。私密作品与回收站里作品的评论不计入公开列表与公开计数（本人私密作品评论只影响自己的 `my_comment`）。网页端全诗弹层用它直接铺开评论文字。
+
+每条带 `source`：
+
+- `source: "tree"`：`node_id`、`tree_id`、`author`、`content`、`verse_links`、`clues`、`root`（挂靠根诗）；前端点卡片进树并定位节点。
+- `source: "profile"`：`note_id`、`parent_id`、`profile_id`、`profile_author`、`source_kind`（`profile` 长文 / `work` 共建作品 / `material` 年谱小说素材）、`source_title`（作品或素材标题）、`material_key`、`work_id`、`anchor_key`、`author`、`content`、`verse_links`、`clues`、`root` 为空；前端据此注明「人物志 · 《作品》」并点回原资料对应锚点评论弹层。
 
 ```json
 {
   "poem_id": "p_3a9e...",
   "total": 3,
   "items": [
-    { "node_id": "nod_...", "tree_id": "tre_...", "author": "拾句人",
+    { "source": "tree", "node_id": "nod_...", "tree_id": "tre_...", "author": "拾句人",
       "content": "横看成岭侧成峰，换个角度真不一样。", "verse_links": [],
       "created_at": "2026-12-25T19:19:59.388190Z",
       "root": { "verse_id": "v_...", "title": "题西林壁", "author": "苏轼",
-                "content": "横看成岭侧成峰，远近高低各不同。", "paragraphs": ["……"] } }
+                "content": "横看成岭侧成峰，远近高低各不同。", "paragraphs": ["……"] } },
+    { "source": "profile", "note_id": "pnt_...", "parent_id": "", "profile_id": "sushi",
+      "profile_author": "苏轼", "source_kind": "work", "source_title": "苏轼100首经典诗词",
+      "material_key": "", "work_id": "wrk_...", "anchor_key": "ann_...",
+      "author": "鲁镇老廖", "content": "……人生到处知何似，应似飞鸿踏雪泥……",
+      "verse_links": [{ "verse_id": "v_...", "poem_id": "p_...", "author": "苏轼",
+                        "title": "和子由渑池怀旧", "content": "人生到处知何似，应似飞鸿踏雪泥。" }],
+      "clues": [{ "kind": "imagery", "value": "雪", "label": "雪" }],
+      "created_at": "2026-12-27T07:13:00.000000Z",
+      "root": { "verse_id": "", "title": "", "author": "", "content": "", "paragraphs": [] } }
   ]
 }
 ```
@@ -569,11 +586,11 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 #### GET `/api/v1/authors/{author}/comments`
 
-关于这位作者诗词的全部公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 10，1–50）。按评论时间倒序；只取公共树（`visibility='public'`）下状态可见的节点，私密树与隐藏评论不计入；作者名按繁简 + 字号别名归一（与 `/authors/{author}` 同一口径）。
+关于这位作者诗词的全部公开评论，匿名可用。`offset`（默认 0）、`limit`（默认 10，1–50）。按评论时间倒序；来源包含公共树（`visibility='public'`）下状态可见的节点，以及人物志公开划线评论（长文 / 公开共建作品 / 年谱小说素材；私密作品与回收站排除）；私密树与隐藏评论不计入；作者名按繁简 + 字号别名归一（与 `/authors/{author}` 同一口径）。
 
-**去重**：同一段评论被复制到多棵树（例如同一内容同时存在于《桂枝香》与《月下独酌》两棵树）时，按「评论者 + 归一化正文（简繁/标点/空白）」只保留一条，避免作者页出现两条一模一样的评论；树内原文不受影响。
+**去重**：同一段评论被复制到多棵树（例如同一内容同时存在于《桂枝香》与《月下独酌》两棵树），或在树评论与人物志评论中留下同一评论者相同正文时，按「评论者 + 归一化正文（简繁/标点/空白）」只保留一条，避免作者页出现两条一模一样的评论；原文不受影响。
 
-**按内容归属作者**：评论不一定只归挂靠树根诗的作者。正文明确提到的作者名、正文真正引用的诗句作者（同一作者 ≥2 句或合计 ≥5 字）、锚点落在别的诗上时的锚点诗作者，都算该评论的归属作者；只有完全没有其他作者信号时才回落到挂靠树根诗的作者。因此挂在苏轼《题西林壁》下、实际大谈曹操/杜甫的评论，会出现在曹操/杜甫的评论里，不再算进苏轼。响应每条附 `poems`（这条评论在该作者名下谈到的诗篇名，最多 3 首；没有则前端回落到 `root.title`）。
+**按内容归属作者**：评论不一定只归挂靠树根诗的作者。正文明确提到的作者名、正文真正引用的诗句作者（同一作者 ≥2 句或合计 ≥5 字）、锚点落在别的诗上时的锚点诗作者，都算该评论的归属作者；只有完全没有其他作者信号时才回落到挂靠树根诗的作者（人物志评论回落到该资料所属人物）。因此挂在苏轼《题西林壁》下、实际大谈曹操/杜甫的评论，会出现在曹操/杜甫的评论里，不再算进苏轼。响应每条附 `source`（`tree` / `profile`）与 `poems`（这条评论在该作者名下谈到的诗篇名，最多 3 首；没有则树评论前端回落到 `root.title`）。`source: "profile"` 时另附 `note_id`、`parent_id`、`profile_id`、`profile_author`、`source_kind`、`source_title`、`material_key`、`work_id`、`anchor_key`，前端可点回原资料并打开对应划线评论弹层。
 
 ```json
 {
@@ -749,7 +766,7 @@ v0.67.0 新增，v0.70.0 重写。静态精修的「人物串诗长文」（`ser
 v0.69.0 新增，共读视图（匿名可用）。参数 `poem_id`（必填）、`limit`（默认 100，1–200）。返回 `{poem_id, total, participants, items[]}`；每条 item 为 `{node_id, tree_id, author: {id, nickname}, content, verse_links, clues, type, anchor: {verse_id, content, title}, created_at}`。
 
 - 按 `poem_id` 聚合所有公共树（`visibility='public'`）中 `status='visible'` 的节点，关联判定为「节点 anchor 属于该诗 / 节点所属树根属于该诗 / 节点 `verse_links` 含该诗任一 verse_id」，按时间升序。不同用户、不同树对同一首词的解读由此聚到一起。
-- 实现见 `server/readings.py`；前端引诗卡「共读」入口打开共读弹层，锚点诗句可点开全诗、可进整棵树，「我也写一句」复用 `openWriteSheet({ mode: 'verse', verse })` 以该词为根建公开树并汇入共读。`tests/test_readings.py` 覆盖跨树跨用户聚合、可见性过滤与前端契约。
+- 实现见 `server/readings.py`；人物志公开划线评论（长文 / 公开共建作品 / 年谱小说素材）提到该诗时也汇入共读池，私密作品与回收站作品评论排除。前端引诗卡「共读」入口打开共读弹层，锚点诗句可点开全诗、可进整棵树，「我也写一句」复用 `openWriteSheet({ mode: 'verse', verse })` 以该词为根建公开树并汇入共读。`tests/test_readings.py` 覆盖跨树跨用户聚合、可见性过滤与前端契约。
 
 #### POST `/api/v1/trees`
 
@@ -1107,6 +1124,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.17`：诗歌评论/作者评论合并 profile_note 公开评论；新增 source/source_kind/note_id/anchor_key 字段与深链
 - `0.100.16`：共建作品链接补充创建人与评论数元信息
 - `0.100.15`：评论页精简显示并修复摘要卡嵌套 a 标签导致的布局错乱
 - `0.100.14`：弹层内评论菜单完整显示不被裁切
