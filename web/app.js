@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.13';
-import { normalizeText } from './variants.js?v=0.100.13';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.13';
+import { T2S } from './t2s.js?v=0.100.14';
+import { normalizeText } from './variants.js?v=0.100.14';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.14';
 
 const API = '/api/v1';
 
@@ -1572,11 +1572,26 @@ function bindCommentMenu(container, onAct) {
       const card = btn.closest('.cmt');
       const willOpen = !card.classList.contains('menu-open');
       container.querySelectorAll('.cmt.menu-open').forEach((el) => el.classList.remove('menu-open'));
-      if (willOpen) card.classList.add('menu-open');
+      const scroller = card.closest('.pn-body');
+      if (scroller) { scroller.style.paddingBottom = ''; }
+      if (willOpen) {
+        card.classList.add('menu-open');
+        // 弹层内评论少时撑高滚动区，避免菜单底部「删除」被容器裁切
+        if (scroller) {
+          const menu = $('.cmt-menu', card);
+          const over = menu.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+          if (over > 0) {
+            scroller.style.paddingBottom = `${Math.ceil(over + 10)}px`;
+            scroller.scrollTop += over + 10;
+          }
+        }
+      }
       return;
     }
     const card = btn.closest('.cmt');
     if (card) card.classList.remove('menu-open');
+    const scroller = card && card.closest('.pn-body');
+    if (scroller) scroller.style.paddingBottom = '';
     onAct(act, btn.dataset.id || '', card, event);
   });
 }
@@ -3589,7 +3604,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.13`),
+      fetch(`./chronicle_sushi.html?v=0.100.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3656,7 +3671,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.13`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

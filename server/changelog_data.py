@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.14",
+        "date": "2026-12-27",
+        "title": '弹层内评论菜单完整显示不被裁切',
+        "changes": [
+            '弹层内评论菜单完整显示不被裁切',
+        ],
+    },
+    {
         "version": "0.100.13",
         "date": "2026-12-27",
         "title": '全站评论统一规格',
