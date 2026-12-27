@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.9",
+        "date": "2026-12-27",
+        "title": '移除侧边写一句按钮并还原页面左右留白',
+        "changes": [
+            '移除侧边写一句按钮并还原页面左右留白',
+        ],
+    },
+    {
         "version": "0.100.8",
         "date": "2026-12-27",
         "title": '页面左右留白避让左侧常驻按钮并修桌面端样式',

@@ -592,22 +592,20 @@ def test_web_startup_and_search_latency_guards(client):
 
 
 def test_web_write_first_refactor(client):
-    """v0.38.0 以写为核心重构：统一写作内核 + 挂诗机制 + 发现独立页；v0.100.6 写一句改左侧贴边常驻，正中 tab 改人物志。"""
+    """v0.38.0 以写为核心重构：统一写作内核 + 挂诗机制 + 发现独立页；v0.100.6 正中 tab 改人物志，侧边写一句移除。"""
     html = client.get("/app/").text
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 底栏：5 tab，人物志居中凸起；写一句移到左侧贴边常驻；顶栏搜索保持不动
+    # 底栏：5 tab，人物志居中凸起；顶栏搜索保持不动；无侧边常驻按钮
     assert 'data-tab="people"' in html and 'href="#/people"' in html
-    assert 'id="float-write"' in html and 'data-tab="write"' not in html
+    assert 'id="float-write"' not in html and 'data-tab="write"' not in html
     assert 'data-tab="discover"' in html
     assert html.index('data-tab="people"') < html.index('data-tab="library"')
     assert html.index('data-tab="people"') > html.index('data-tab="discover"')
     assert 'id="global-q"' in html  # 顶栏搜索未动
     assert ".tab-people{" in styles and ".people-orb{" in styles
-    assert ".tab-write" not in styles
-    assert ".float-write{" in styles and "writing-mode:vertical-rl" in styles
-    assert ".page{padding:10px 28px 16px 30px" in styles
+    assert ".tab-write" not in styles and ".float-write" not in styles
 
     # 统一写作内核：四种模式
     assert "function openWriteSheet(" in app
@@ -936,7 +934,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.100.8" in chronicle
+    assert "./chronicle_sushi.html?v=0.100.9" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1061,7 +1059,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.100.8" in app
+    assert "./novel_xinqiji/index.html?v=0.100.9" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1120,7 +1118,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.100.8" in app
+    assert "./novel_xinqiji/index.html?v=0.100.9" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1354,20 +1352,17 @@ def test_web_all_verse_cards_show_next_lines_v0954(client):
 
 
 def test_web_float_write_and_people_tab_v01006(client):
-    """v0.100.6：写一句改左侧贴边常驻竖排按钮（跟全站主色），正中凸起 tab 换人物志。"""
+    """v0.100.6 正中凸起 tab 换人物志；v0.100.9 移除侧边常驻写一句并还原左右留白。"""
     html = client.get("/app/").text
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 贴边常驻按钮：在 nav 之外、竖排、随主色、点击从零写
-    assert html.index('id="float-write"') < html.index('<nav class="tabbar"')
-    assert "const floatWrite = $('#float-write');" in app
-    assert "floatWrite.addEventListener('click', () => openWriteSheet({ mode: 'free' }))" in app
-    fw = styles[styles.index(".float-write{"):styles.index(".float-write:active{")]
-    assert "position:fixed" in fw and "left:max(0px,calc((100vw - 480px) / 2))" in fw
-    assert "background:var(--accent);color:#fff" in fw
-    assert "writing-mode:vertical-rl" in fw and "border-radius:0 9px 9px 0" in fw
-    assert 'html[data-theme="dark"] .float-write{' in styles
+    # 侧边常驻按钮已移除，页面左右留白还原；页内「写一句」入口仍可用
+    assert 'id="float-write"' not in html and '.float-write{' not in styles
+    assert "const floatWrite = " not in app
+    assert ".page{padding:10px 13px 16px" in styles
+    assert ".page.tree-page{padding:8px 8px 20px}" in styles
+    assert 'data-compose' in app and "openWriteSheet({ mode: 'free' })" in app
 
     # 人物志 tab 高亮：人物志及其子页面都归 people，不再归 home
     sat = app[app.index("function setActiveTab(path)"):app.index("function goBack()")]

@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.8';
-import { normalizeText } from './variants.js?v=0.100.8';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.8';
+import { T2S } from './t2s.js?v=0.100.9';
+import { normalizeText } from './variants.js?v=0.100.9';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.9';
 
 const API = '/api/v1';
 
@@ -3391,7 +3391,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.8`),
+      fetch(`./chronicle_sushi.html?v=0.100.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3458,7 +3458,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.8`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5953,12 +5953,6 @@ function openStartTreeSheet(item) {
 }
 
 /* ---------- 全局交互 ---------- */
-
-// 左侧贴边常驻「写一句」：从零写，无预填。
-const floatWrite = $('#float-write');
-if (floatWrite) {
-  floatWrite.addEventListener('click', () => openWriteSheet({ mode: 'free' }));
-}
 
 globalQ.addEventListener('input', () => {
   clearTimeout(headerTimer);

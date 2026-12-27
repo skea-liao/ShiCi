@@ -88,9 +88,8 @@ input,textarea{font:inherit;color:inherit}
 
 /* ── 页面 ── */
 #view{display:block}
-/* 左右留出贴边「写一句」常驻按钮的安全区，避免压住正文首字 */
-.page{padding:10px 28px 16px 30px;animation:fade .28s ease}
-.page.tree-page{padding:8px 20px 20px 30px}
+.page{padding:10px 13px 16px;animation:fade .28s ease}
+.page.tree-page{padding:8px 8px 20px}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .sec-title{
   display:flex;align-items:baseline;justify-content:space-between;gap:10px;
@@ -987,24 +986,6 @@ a.me-item:active{background:var(--accent-soft)}
 .tab-people span{display:block;color:var(--accent);font-weight:700}
 .tab-people.on .people-orb{box-shadow:0 3px 14px rgba(168,80,58,.5)}
 
-/* 左侧贴边常驻「写一句」：竖排贴边按钮，配色跟全站主色（朱砂）一致 */
-.float-write{
-  position:fixed;left:max(0px,calc((100vw - 480px) / 2));top:50%;transform:translateY(-50%);
-  z-index:55;display:flex;flex-direction:column;align-items:center;gap:5px;
-  width:26px;padding:10px 0 11px;
-  border-radius:0 9px 9px 0;
-  background:var(--accent);color:#fff;
-  box-shadow:0 3px 12px rgba(168,80,58,.28);
-  -webkit-tap-highlight-color:transparent;
-}
-.float-write svg{width:13px;height:13px;flex:none}
-.float-write span{
-  writing-mode:vertical-rl;letter-spacing:2px;
-  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));
-  font-weight:600;line-height:1.1;
-}
-.float-write:active{filter:brightness(.92);transform:translateY(-50%) scale(.97)}
-
 /* ── 浮层 ── */
 .sheet-overlay{
   position:fixed;inset:0;background:rgba(40,30,25,.4);z-index:80;
@@ -1260,11 +1241,9 @@ a.me-item:active{background:var(--accent-soft)}
     width:34px;height:34px;margin:0 auto 1px;
     box-shadow:0 2px 7px rgba(168,80,58,.28);border-width:2px;
   }
-  /* 贴边写一句按钮跟随 860px 内容栏，并给内容留出安全区 */
-  .float-write{left:max(0px,calc((100vw - 860px) / 2))}
   #view{order:3;flex:1}
-  .page{padding:18px 30px 28px 44px}
-  .page.tree-page{padding:14px 24px 24px 44px}
+  .page{padding:18px 26px 28px}
+  .page.tree-page{padding:14px 20px 24px}
 
   .sheet-overlay{align-items:center}
   .sheet{
@@ -1512,7 +1491,6 @@ html[data-theme="dark"] .mp-hero{background:linear-gradient(135deg,#241f19,var(-
 html[data-theme="dark"] .root-card{background:linear-gradient(135deg,#221d18,#2b211a)}
 html[data-theme="dark"] .pfeat{background-image:linear-gradient(150deg,rgba(236,228,216,.05),transparent 58%)}
 html[data-theme="dark"] .tabbar{background:rgba(22,19,15,.96)}
-html[data-theme="dark"] .float-write{color:#1d1511;box-shadow:0 3px 12px rgba(0,0,0,.45)}
 html[data-theme="dark"] .notif-bell{background:#2d251e;border-color:#453a2f}
 html[data-theme="dark"] .discover-invite{
   background:linear-gradient(135deg,#221d18,#2c211a);border-color:#4d382d;
