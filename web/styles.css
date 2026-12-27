@@ -88,8 +88,9 @@ input,textarea{font:inherit;color:inherit}
 
 /* ── 页面 ── */
 #view{display:block}
-.page{padding:10px 13px 16px;animation:fade .28s ease}
-.page.tree-page{padding:8px 8px 20px}
+/* 左右留出贴边「写一句」常驻按钮的安全区，避免压住正文首字 */
+.page{padding:10px 28px 16px 30px;animation:fade .28s ease}
+.page.tree-page{padding:8px 20px 20px 30px}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .sec-title{
   display:flex;align-items:baseline;justify-content:space-between;gap:10px;
@@ -1255,13 +1256,15 @@ a.me-item:active{background:var(--accent-soft)}
   .tab{font-size:calc(12px * var(--font-scale) * var(--viewport-scale))}
   .tab i svg{width:20px;height:20px}
   /* 桌面置顶态：圆钮不再向上负 margin 顶出栏外 */
-  .tab-write .write-orb{
+  .tab-people .people-orb{
     width:34px;height:34px;margin:0 auto 1px;
     box-shadow:0 2px 7px rgba(168,80,58,.28);border-width:2px;
   }
+  /* 贴边写一句按钮跟随 860px 内容栏，并给内容留出安全区 */
+  .float-write{left:max(0px,calc((100vw - 860px) / 2))}
   #view{order:3;flex:1}
-  .page{padding:18px 26px 28px}
-  .page.tree-page{padding:14px 20px 24px}
+  .page{padding:18px 30px 28px 44px}
+  .page.tree-page{padding:14px 24px 24px 44px}
 
   .sheet-overlay{align-items:center}
   .sheet{

@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.8",
+        "date": "2026-12-27",
+        "title": '页面左右留白避让左侧常驻按钮并修桌面端样式',
+        "changes": [
+            '页面左右留白避让左侧常驻按钮并修桌面端样式',
+        ],
+    },
+    {
         "version": "0.100.7",
         "date": "2026-12-27",
         "title": '写一句改左侧贴边常驻，人物志进正中 tab',
