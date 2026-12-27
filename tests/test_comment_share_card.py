@@ -37,8 +37,13 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "ctx.fillText('一句一世界', contentX, y);" in card
     assert "'评'" not in card
     assert "诗词互联 · 一句一世界" not in card
-    assert "ctx.fillText('以诗达意，以文会友', contentX + 2, footY + 2);" in card
-    assert "ctx.fillText('93万首诗词，随便查', contentX + 2, footY + 23);" in card
+    # 全卡统一左右对齐网格：顶栏、评论、线索、落款同起于 contentX，印章与两行文案垂直居中
+    assert "ctx.fillText('以诗达意，以文会友', contentX, footY + 2);" in card
+    assert "ctx.fillText('93万首诗词，随便查', contentX, footY + 23);" in card
+    assert "seal(ctx, cardX + cardW - INNER - 26, footY + 5, 26, '诗');" in card
+    assert "wrapText(ctx, commentShown, contentW)" in card
+    assert "drawRichLine(ctx, line, contentX, y, contentW, shifted" in card
+    assert "let cx = contentX;" in card
     assert "sourceText(" not in card
     assert "长按保存，回站内读全诗与更多评论" not in card
 

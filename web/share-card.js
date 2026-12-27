@@ -313,7 +313,7 @@ function renderCanvas(data, poem) {
     + (poemSel.total > 0 ? 8 : 0);
 
   ctx.font = bodyFont;
-  const commentLines = wrapText(ctx, commentShown, contentW - 4);
+  const commentLines = wrapText(ctx, commentShown, contentW);
   const commentLineHeight = 24;
 
   const totalH = Math.ceil(
@@ -326,7 +326,7 @@ function renderCanvas(data, poem) {
     + 10
     + (commentLines.length ? commentLines.length * commentLineHeight : 18)
     + (clueList.length ? 34 : 0)
-    + 50                                       // 底部落款
+    + 88                                       // 底部落款（留白 + 两行文案 + 印章）
     + cardY
   );
   canvas.height = totalH * DPR;
@@ -469,7 +469,7 @@ function renderCanvas(data, poem) {
       .map(([s, e]) => [s - offset, e - offset])
       .filter(([s, e]) => e > 0 && s < line.length)
       .map(([s, e]) => [Math.max(0, s), Math.min(line.length, e)]);
-    drawRichLine(ctx, line, contentX + 2, y, contentW - 4, shifted, {
+    drawRichLine(ctx, line, contentX, y, contentW, shifted, {
       font: bodyFont,
       color: C.ink,
       lineHeight: commentLineHeight,
@@ -481,7 +481,7 @@ function renderCanvas(data, poem) {
   // 线索小标签
   if (clueList.length) {
     y += 8;
-    let cx = contentX + 2;
+    let cx = contentX;
     ctx.font = smallFont;
     for (const clue of clueList) {
       const label = `#${clue.label || clue.value || ''}`;
@@ -497,8 +497,8 @@ function renderCanvas(data, poem) {
     y += 30;
   }
 
-  // 底部落款：品牌主张 + 规模，与「诗」印章并列
-  const footY = totalH - cardY - 50;
+  // 底部落款：统一左右对齐网格，两行品牌文案与右侧「诗」印章垂直居中对齐
+  const footY = totalH - cardY - 56;
   ctx.strokeStyle = C.line;
   ctx.beginPath();
   ctx.moveTo(contentX, footY - 10.5);
@@ -506,11 +506,11 @@ function renderCanvas(data, poem) {
   ctx.stroke();
   ctx.fillStyle = C.ink2;
   ctx.font = `13px ${SERIF}`;
-  ctx.fillText('以诗达意，以文会友', contentX + 2, footY + 2);
+  ctx.fillText('以诗达意，以文会友', contentX, footY + 2);
   ctx.fillStyle = C.ink3;
   ctx.font = smallFont;
-  ctx.fillText('93万首诗词，随便查', contentX + 2, footY + 23);
-  seal(ctx, cardX + cardW - INNER - 26, footY + 2, 26, '诗');
+  ctx.fillText('93万首诗词，随便查', contentX, footY + 23);
+  seal(ctx, cardX + cardW - INNER - 26, footY + 5, 26, '诗');
 
   return canvas;
 }
