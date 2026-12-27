@@ -1,8 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.18';
-import { normalizeText } from './variants.js?v=0.100.18';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.18';
+import { T2S } from './t2s.js?v=0.100.19';
+import { normalizeText } from './variants.js?v=0.100.19';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.19';
+import { openShareCard } from './share-card.js?v=0.100.19';
 
 const API = '/api/v1';
 
@@ -1566,6 +1567,19 @@ function profileNoteHref(item) {
   return `/profile/${encodeURIComponent(author)}${qs}`;
 }
 
+// 评论分享卡片数据登记：每条渲染出的评论卡带一个分享键，点分享按钮时按 key 取回数据。
+// 用 FIFO 上限避免长时间浏览时无界增长。
+const commentShareRegistry = new Map();
+let commentShareSeq = 0;
+function registerCommentShare(data) {
+  const key = `cs${++commentShareSeq}`;
+  commentShareRegistry.set(key, data);
+  if (commentShareRegistry.size > 800) {
+    commentShareRegistry.delete(commentShareRegistry.keys().next().value);
+  }
+  return key;
+}
+
 // 全站统一评论项：头像 + 昵称 + 时间 + 正文（诗句可点）+ 线索 chip + 「···」菜单。
 // 树页评论、划线评论弹层、共读弹层、以及作者/诗作/首页的评论摘要卡全部走这里。
 function commentCard(item, opts = {}) {
@@ -1577,20 +1591,39 @@ function commentCard(item, opts = {}) {
   const hasMenu = menu.length > 0;
   const tag = opts.tag || 'article';
   const href = opts.href || '';
+  const shareKey = opts.share === false ? '' : registerCommentShare({
+    content: item.content || '',
+    author: nickname,
+    created_at: item.created_at || '',
+    verse_links: item.verse_links || [],
+    clues: item.clues || [],
+    anchor: item.anchor || null,
+    root: opts.poem || item.root || null,
+    poems: item.poems || [],
+    source: item.source || '',
+    source_kind: item.source_kind || '',
+    source_title: item.source_title || '',
+    profile_author: item.profile_author || '',
+    sourceLabel: opts.sourceLabel || '',
+  });
   const attrs = [
     opts.attrs || '',
     href ? `data-card-href="${esc(href)}" role="link" tabindex="0"` : '',
     item.id ? `data-cmt-id="${esc(item.id)}"` : '',
+    shareKey ? `data-share-key="${esc(shareKey)}"` : '',
   ]
     .filter(Boolean).join(' ');
   const cls = ['cmt', opts.cls || '', opts.folded ? 'folded' : ''].filter(Boolean).join(' ');
+  const shareBtn = shareKey
+    ? '<button class="cmt-share" type="button" data-act="share" aria-label="分享为图片" title="分享为图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"></rect><path d="M17 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-2"></path><path d="M10 12l4-4M10 8h4V4"></path></svg></button>'
+    : '';
   return `<${tag} class="${cls}"${attrs ? ` ${attrs}` : ''}>
     <div class="cmt-avatar">${esc(initials(nickname))}</div>
     <div class="cmt-body">
       <div class="cmt-head">
         <b>${esc(nickname)}</b>
         <time>${opts.timeText || fmtTime(item.created_at)}</time>
-        ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
+        <span class="cmt-head-acts">${shareBtn}${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}</span>
       </div>
       ${item.content ? `<div class="cmt-text">${renderLinkedText(item.content, item.verse_links, item.anchor || null)}</div>` : ''}
       ${opts.extra || ''}
@@ -1632,6 +1665,7 @@ function bindCommentMenu(container, onAct) {
     }
     const card = btn.closest('.cmt');
     if (card) card.classList.remove('menu-open');
+    if (act === 'share') return;
     const scroller = card && card.closest('.pn-body');
     if (scroller) scroller.style.paddingBottom = '';
     onAct(act, btn.dataset.id || '', card, event);
@@ -1833,6 +1867,7 @@ function leafCard(node, tree) {
     + (node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : '');
 
   return commentCard({ ...node, anchor }, {
+    poem: tree.root || null,
     attrs: `data-node="${esc(node.id)}"`,
     folded,
     extra,
@@ -3670,7 +3705,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.18`),
+      fetch(`./chronicle_sushi.html?v=0.100.19`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3746,7 +3781,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.18`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.19`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -6218,6 +6253,15 @@ document.addEventListener('click', (event) => {
 }, true);
 
 document.addEventListener('click', (event) => {
+  const shareBtn = event.target.closest('[data-act="share"]');
+  if (shareBtn) {
+    event.preventDefault();
+    event.stopPropagation();
+    const card = shareBtn.closest('.cmt');
+    const data = card && commentShareRegistry.get(card.dataset.shareKey);
+    if (data) openShareCard(data);
+    return;
+  }
   if (event.target.closest('[data-compose]')) {
     event.preventDefault();
     openWriteSheet({ mode: 'free' });

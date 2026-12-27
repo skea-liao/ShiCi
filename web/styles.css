@@ -2002,3 +2002,37 @@ html[data-theme="dark"] .co-tag{color:#13201e}
   .gm-upload{width:100%;text-align:center}
   .we-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
+
+/* ── 评论分享为图片 ── */
+.cmt-head-acts{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.cmt-share,.cmt-more{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:22px;border-radius:6px;color:var(--ink-3);line-height:1;
+}
+.cmt-share{color:var(--ink-2)}
+.cmt-share svg{width:14px;height:14px}
+.cmt-share:hover,.cmt-share:active,.cmt-more:hover,.cmt-more:active{background:var(--accent-soft);color:var(--accent)}
+.share-overlay{
+  position:fixed;inset:0;z-index:400;
+  background:rgba(28,22,18,.74);backdrop-filter:blur(3px);
+  display:flex;align-items:center;justify-content:center;padding:16px;
+}
+.share-panel{
+  width:100%;max-width:400px;max-height:94vh;
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+.share-hint{
+  color:#f7f3ec;font-size:calc(12px * var(--font-scale));letter-spacing:.3px;opacity:.92;
+}
+.share-img{
+  display:block;max-width:100%;max-height:calc(94vh - 108px);width:auto;height:auto;
+  object-fit:contain;border-radius:10px;background:var(--card);
+  box-shadow:0 14px 44px rgba(0,0,0,.36);
+}
+.share-acts{display:flex;gap:8px;width:100%}
+.share-acts button{
+  flex:1;padding:10px 12px;border-radius:22px;font-size:calc(13px * var(--font-scale));font-weight:600;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);
+}
+.share-acts button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.share-acts button[hidden]{display:none}

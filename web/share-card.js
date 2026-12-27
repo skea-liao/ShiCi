@@ -1,0 +1,587 @@
+/* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
+   纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响。 */
+
+const API = '/api/v1';
+const W = 360;              // 逻辑宽（实际按 DPR=2 输出 720px 高清图）
+const DPR = 2;
+const PAD = 14;             // 外边距
+const INNER = 22;           // 卡片内边距
+const MAX_POEM_LINES = 12;  // 诗句最多保留行数，超出则「后略」
+const MAX_POEM_CHARS = 160; // 诗句最多保留字数，超出则「后略」
+const MAX_COMMENT_CHARS = 520;
+const SERIF = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif';
+const SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
+const C = {
+  paper: '#f7f3ec',
+  card: '#fffdf8',
+  line: '#e6ded2',
+  ink: '#2b2622',
+  ink2: '#6b625a',
+  ink3: '#9a8f85',
+  accent: '#a8503a',
+  accentSoft: '#f0e0d8',
+  gold: '#b08d4f',
+};
+
+const stripPunct = (s) => String(s || '').replace(/[，。！？；、,\s.!?;:：""''（）()《》「」]/g, '');
+
+// 逐字符归一化映射：在带标点的原文里定位去标点后的短语，返回 [start, end) 区间。
+function findPhraseRanges(text, phrases) {
+  const map = [];
+  let flat = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/[，。！？；、,\s.!?;:：""''（）()《》「」]/.test(ch)) continue;
+    map.push(i);
+    flat += ch;
+  }
+  const ranges = [];
+  for (const phrase of phrases) {
+    const q = stripPunct(phrase);
+    if (q.length < 2) continue;
+    let at = flat.indexOf(q);
+    while (at !== -1) {
+      const s = map[at];
+      const e = map[at + q.length - 1] + 1;
+      if (s != null && e != null && e > s) ranges.push([s, e]);
+      at = flat.indexOf(q, at + 1);
+    }
+  }
+  return mergeRanges(ranges);
+}
+
+function mergeRanges(ranges) {
+  if (!ranges.length) return [];
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  const out = [sorted[0].slice()];
+  for (let i = 1; i < sorted.length; i++) {
+    const last = out[out.length - 1];
+    if (sorted[i][0] <= last[1]) last[1] = Math.max(last[1], sorted[i][1]);
+    else out.push(sorted[i].slice());
+  }
+  return out;
+}
+
+// 按高亮区间把一行拆成「普通 / 朱砂」片段，逐段测量绘制，支持左对齐与居中。
+function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font, color = C.ink, accent = C.accent } = {}) {
+  ctx.font = font;
+  ctx.textBaseline = 'top';
+  const parts = [];
+  let cursor = 0;
+  for (const [s, e] of ranges) {
+    const from = Math.max(cursor, s);
+    const to = Math.min(text.length, e);
+    if (to <= from) continue;
+    if (from > cursor) parts.push({ text: text.slice(cursor, from), hi: false });
+    parts.push({ text: text.slice(from, to), hi: true });
+    cursor = to;
+  }
+  if (cursor < text.length) parts.push({ text: text.slice(cursor), hi: false });
+  let total = 0;
+  for (const p of parts) {
+    p.w = ctx.measureText(p.text).width;
+    total += p.w;
+  }
+  let scale = 1;
+  if (total > maxWidth && total > 0) scale = maxWidth / total;
+  let curX = align === 'center' ? x + (maxWidth - total * scale) / 2 : x;
+  ctx.save();
+  if (scale !== 1) {
+    ctx.translate(curX, y);
+    ctx.scale(scale, 1);
+    curX = 0;
+  } else if (align === 'center') {
+    // 居中时已算好起点，无需额外平移
+  }
+  for (const p of parts) {
+    ctx.fillStyle = p.hi ? accent : color;
+    ctx.fillText(p.text, curX, scale !== 1 ? 0 : y);
+    curX += p.w;
+  }
+  ctx.restore();
+  return total * scale;
+}
+
+function wrapText(ctx, text, maxWidth) {
+  ctx.textBaseline = 'top';
+  const lines = [];
+  for (const raw of String(text || '').split('\n')) {
+    let line = '';
+    for (const ch of raw) {
+      const next = line + ch;
+      if (line && ctx.measureText(next).width > maxWidth) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+  }
+  return lines;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+  else {
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+}
+
+function seal(ctx, x, y, size, char) {
+  ctx.save();
+  ctx.fillStyle = C.accent;
+  roundRect(ctx, x, y, size, size, 4);
+  ctx.fill();
+  ctx.fillStyle = '#fffdf8';
+  ctx.font = `700 ${Math.round(size * 0.58)}px ${SERIF}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(char, x + size / 2, y + size / 2 + 1);
+  ctx.restore();
+}
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
+}
+
+function parseParagraphs(raw) {
+  if (Array.isArray(raw)) return raw.map((s) => String(s || '').trim()).filter(Boolean);
+  if (typeof raw === 'string') return raw.split('\n').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+// 诗句全文：Short / 常见诗完整展示；超过行数或字数上限时，只保留前面完整行并标「后略」。
+function selectPoemLines(paragraphs) {
+  const all = parseParagraphs(paragraphs);
+  const kept = [];
+  let chars = 0;
+  let truncated = false;
+  for (let i = 0; i < all.length; i++) {
+    const line = all[i];
+    if (kept.length >= MAX_POEM_LINES || chars + line.length > MAX_POEM_CHARS) {
+      truncated = true;
+      break;
+    }
+    kept.push(line);
+    chars += line.length;
+  }
+  if (!kept.length && all.length) {
+    truncated = all.length > 1 || all[0].length > MAX_POEM_CHARS;
+    kept.push(all[0].slice(0, MAX_POEM_CHARS));
+  }
+  return { lines: kept, omitted: truncated ? Math.max(0, all.length - kept.length) : 0, total: all.length };
+}
+
+async function fetchPoem(poemId) {
+  if (!poemId) return null;
+  try {
+    const res = await fetch(`${API}/poems/${encodeURIComponent(poemId)}`);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+// 老评论或作者页摘要卡可能只有诗题没有 poem_id，按诗题（优先同作者）补查全文。
+async function searchPoemByTitle(title, author) {
+  const q = String(title || '').replace(/^《|》$/g, '').trim();
+  if (!q) return null;
+  try {
+    const res = await fetch(`${API}/verses/search`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ q, limit: 8, include: 'poem' }),
+    });
+    if (!res.ok) return null;
+    const items = (await res.json()).items || [];
+    const exact = items.filter((it) => stripPunct(it.title) === stripPunct(q));
+    const pick = (author && exact.find((it) => it.author === author)) || exact[0] || items[0];
+    if (!pick) return null;
+    const p = typeof pick.poem === 'object' && pick.poem ? pick.poem : null;
+    return {
+      poem_id: pick.poem_id || '',
+      title: pick.title || q,
+      author: pick.author || author || '',
+      dynasty: pick.dynasty || '',
+      paragraphs: p?.paragraphs || [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 确定评论对应的主诗：锚点诗 > 正文引用诗 > 挂靠树根诗 > 页面上下文诗；
+// 拿不到 poem_id 时按诗题补查，保证分享卡片尽量带上诗句全文。
+async function resolvePoem(data) {
+  const links = Array.isArray(data.verse_links) ? data.verse_links : [];
+  const id = data.anchor?.poem_id
+    || links[0]?.poem_id
+    || data.root?.poem_id
+    || data.poem?.poem_id
+    || '';
+  const fetched = await fetchPoem(id);
+  if (fetched) return fetched;
+  const paragraphs = data.root?.paragraphs?.length ? data.root.paragraphs
+    : (data.poem?.paragraphs || []);
+  const title = data.root?.title || data.anchor?.title || data.poem?.title
+    || (Array.isArray(data.poems) && data.poems[0]) || links[0]?.title || '';
+  const author = data.root?.author || data.anchor?.author || data.poem?.author || links[0]?.author || '';
+  const dynasty = data.root?.dynasty || data.poem?.dynasty || '';
+  if (paragraphs.length < 2 && title) {
+    const found = await searchPoemByTitle(title, author);
+    if (found && found.paragraphs.length) return found;
+  }
+  return { title, author, dynasty, paragraphs, verses: [] };
+}
+
+function sourceText(data, poem) {
+  if (data.source === 'profile') {
+    if (data.source_kind === 'profile') return `人物志 · ${data.profile_author || ''}长文`;
+    return data.source_title ? `人物志 · 《${data.source_title}》` : '人物志';
+  }
+  const title = poem.title ? `《${poem.title.replace(/^《|》$/g, '')}》` : '';
+  return title ? `来自 ${title} 的评论` : '来自诗词互联的评论';
+}
+
+function renderCanvas(data, poem) {
+  const canvas = document.createElement('canvas');
+  canvas.width = W * DPR;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR, DPR);
+
+  const linkPhrases = [];
+  for (const l of (Array.isArray(data.verse_links) ? data.verse_links : [])) {
+    if (l && l.content) linkPhrases.push(l.content);
+  }
+  if (data.anchor?.content) linkPhrases.push(data.anchor.content);
+
+  const poemSel = selectPoemLines(poem.paragraphs);
+  const comment = String(data.content || '').trim();
+  const commentShown = comment.length > MAX_COMMENT_CHARS
+    ? comment.slice(0, MAX_COMMENT_CHARS) + '……'
+    : comment;
+  const clueList = Array.isArray(data.clues) ? data.clues.slice(0, 5) : [];
+  const src = sourceText(data, poem);
+
+  // 先量后画：精确计算长图高度，不留白边也不裁切。
+  const cardX = PAD, cardY = PAD, cardW = W - PAD * 2;
+  const contentX = cardX + INNER, contentW = cardW - INNER * 2;
+  let y = cardY + 26;
+
+  const headFont = `700 11px ${SANS}`;
+  const titleFont = `700 20px ${SERIF}`;
+  const metaFont = `11px ${SANS}`;
+  const poemFont = `15.5px ${SERIF}`;
+  const bodyFont = `14.5px ${SANS}`;
+  const smallFont = `10.5px ${SANS}`;
+
+  ctx.font = titleFont;
+  const cleanTitle = String(poem.title || '').replace(/^《|》$/g, '');
+  const titleLines = cleanTitle ? wrapText(ctx, `《${cleanTitle}》`, contentW) : [];
+  const authorLine = [poem.dynasty ? `〔${poem.dynasty}〕` : '', poem.author || ''].filter(Boolean).join(' ');
+  const poemLineHeight = 28;
+  const poemBlockH = poemSel.lines.length * poemLineHeight
+    + (poemSel.omitted ? 22 : 0)
+    + (poemSel.total > 0 ? 8 : 0);
+
+  ctx.font = bodyFont;
+  const commentLines = wrapText(ctx, commentShown, contentW - 4);
+  const commentLineHeight = 24;
+
+  const totalH = Math.ceil(
+    y + 20
+    + (titleLines.length ? titleLines.length * 28 + 6 : 0)
+    + (authorLine ? 18 : 0)
+    + (poemBlockH ? poemBlockH + 14 : 0)
+    + 24                                       // 朱砂分隔线
+    + 34                                       // 头像 + 昵称行
+    + 10
+    + (commentLines.length ? commentLines.length * commentLineHeight : 18)
+    + (clueList.length ? 34 : 0)
+    + 38                                       // 来源
+    + 52                                       // 底部落款
+    + cardY
+  );
+  canvas.height = totalH * DPR;
+  ctx.scale(DPR, DPR); // 重设高度会清空画布与变换
+
+  // 宣纸底 + 细点纹理
+  ctx.fillStyle = C.paper;
+  ctx.fillRect(0, 0, W, totalH);
+  ctx.fillStyle = 'rgba(168,80,58,.035)';
+  for (let gx = 7; gx < W; gx += 14) {
+    for (let gy = 7; gy < totalH; gy += 14) {
+      ctx.fillRect(gx, gy, 1, 1);
+    }
+  }
+
+  // 卡片主体
+  ctx.save();
+  ctx.shadowColor = 'rgba(80,60,40,.09)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = C.card;
+  roundRect(ctx, cardX, cardY, cardW, totalH - cardY * 2, 12);
+  ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
+  roundRect(ctx, cardX + .5, cardY + .5, cardW - 1, totalH - cardY * 2 - 1, 12);
+  ctx.stroke();
+  // 内细框
+  ctx.strokeStyle = 'rgba(176,141,79,.32)';
+  roundRect(ctx, cardX + 6.5, cardY + 6.5, cardW - 13, totalH - cardY * 2 - 13, 8);
+  ctx.stroke();
+
+  // 顶栏
+  ctx.fillStyle = C.accent;
+  ctx.font = headFont;
+  ctx.textBaseline = 'top';
+  ctx.fillText('诗词互联 · 一句评论', contentX, y);
+  seal(ctx, cardX + cardW - INNER - 22, y - 3, 22, '评');
+  y += 24;
+  ctx.strokeStyle = C.line;
+  ctx.beginPath();
+  ctx.moveTo(contentX, y + .5);
+  ctx.lineTo(cardX + cardW - INNER, y + .5);
+  ctx.stroke();
+  y += 16;
+
+  // 诗题与作者
+  ctx.font = titleFont;
+  for (const line of titleLines) {
+    drawRichLine(ctx, line, contentX, y, contentW, [], { align: 'center', font: titleFont, color: C.ink });
+    y += 28;
+  }
+  if (authorLine) {
+    ctx.fillStyle = C.ink3;
+    ctx.font = metaFont;
+    ctx.textAlign = 'center';
+    ctx.fillText(authorLine, contentX + contentW / 2, y + 2);
+    ctx.textAlign = 'left';
+    y += 22;
+  }
+
+  // 诗句全文（引用句朱砂标红）
+  for (const line of poemSel.lines) {
+    const ranges = findPhraseRanges(line, linkPhrases);
+    drawRichLine(ctx, line, contentX, y, contentW, ranges, { align: 'center', font: poemFont, color: C.ink });
+    y += poemLineHeight;
+  }
+  if (poemSel.omitted) {
+    ctx.font = smallFont;
+    ctx.fillStyle = C.ink3;
+    ctx.textAlign = 'center';
+    ctx.fillText(`…… 后略（全诗共 ${poemSel.total} 行）`, contentX + contentW / 2, y + 4);
+    ctx.textAlign = 'left';
+    y += 22;
+  }
+  y += 6;
+
+  // 朱砂分隔线
+  const mid = contentX + contentW / 2;
+  ctx.strokeStyle = 'rgba(168,80,58,.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(contentX, y + 6.5);
+  ctx.lineTo(mid - 12, y + 6.5);
+  ctx.moveTo(mid + 12, y + 6.5);
+  ctx.lineTo(contentX + contentW, y + 6.5);
+  ctx.stroke();
+  ctx.fillStyle = C.accent;
+  ctx.beginPath();
+  ctx.moveTo(mid, y + 2);
+  ctx.lineTo(mid + 4.5, y + 6.5);
+  ctx.lineTo(mid, y + 11);
+  ctx.lineTo(mid - 4.5, y + 6.5);
+  ctx.closePath();
+  ctx.fill();
+  y += 24;
+
+  // 评论者
+  const nickname = (data.author && (data.author.nickname || data.author)) || '匿名';
+  ctx.fillStyle = C.accentSoft;
+  ctx.beginPath();
+  ctx.arc(contentX + 15, y + 15, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = C.accent;
+  ctx.font = `700 13px ${SERIF}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(nickname).trim().slice(0, 1) || '匿', contentX + 15, y + 15.5);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = C.ink;
+  ctx.font = `700 13.5px ${SANS}`;
+  ctx.fillText(String(nickname), contentX + 38, y + 2);
+  const dateStr = fmtDate(data.created_at);
+  if (dateStr) {
+    ctx.fillStyle = C.ink3;
+    ctx.font = smallFont;
+    ctx.textAlign = 'right';
+    ctx.fillText(dateStr, contentX + contentW, y + 4);
+    ctx.textAlign = 'left';
+  }
+  y += 38;
+
+  // 评论正文（引用诗句同样朱砂标红）：优先按诗句内容匹配，避免旧数据位置偏移标错；
+  // 匹配不到时再回落到 verse_links 里记录的字符位置。
+  const directRanges = findPhraseRanges(commentShown, linkPhrases);
+  const bodyRanges = Array.isArray(data.verse_links)
+    ? mergeRanges(data.verse_links.flatMap((l) => {
+      if (Number.isInteger(l.start) && Number.isInteger(l.end) && l.end > l.start) return [[l.start, l.end]];
+      return [];
+    }))
+    : [];
+  const allRanges = directRanges.length ? directRanges : bodyRanges;
+  ctx.font = bodyFont;
+  let offset = 0;
+  for (const line of commentLines) {
+    const shifted = allRanges
+      .map(([s, e]) => [s - offset, e - offset])
+      .filter(([s, e]) => e > 0 && s < line.length)
+      .map(([s, e]) => [Math.max(0, s), Math.min(line.length, e)]);
+    drawRichLine(ctx, line, contentX + 2, y, contentW - 4, shifted, {
+      font: bodyFont,
+      color: C.ink,
+      lineHeight: commentLineHeight,
+    });
+    y += commentLineHeight;
+    offset += line.length;
+  }
+
+  // 线索小标签
+  if (clueList.length) {
+    y += 8;
+    let cx = contentX + 2;
+    ctx.font = smallFont;
+    for (const clue of clueList) {
+      const label = `#${clue.label || clue.value || ''}`;
+      const tw = ctx.measureText(label).width + 14;
+      if (cx + tw > contentX + contentW) break;
+      ctx.fillStyle = C.accentSoft;
+      roundRect(ctx, cx, y, tw, 20, 10);
+      ctx.fill();
+      ctx.fillStyle = C.accent;
+      ctx.fillText(label, cx + 7, y + 4);
+      cx += tw + 6;
+    }
+    y += 30;
+  }
+
+  // 来源
+  y += 10;
+  ctx.fillStyle = C.ink3;
+  ctx.font = smallFont;
+  ctx.fillText(src, contentX + 2, y);
+
+  // 底部落款
+  const footY = totalH - cardY - 50;
+  ctx.strokeStyle = C.line;
+  ctx.beginPath();
+  ctx.moveTo(contentX, footY - 10.5);
+  ctx.lineTo(contentX + contentW, footY - 10.5);
+  ctx.stroke();
+  ctx.fillStyle = C.ink2;
+  ctx.font = `11px ${SERIF}`;
+  ctx.fillText('诗词互联 · 一句一世界', contentX + 2, footY + 2);
+  ctx.fillStyle = C.ink3;
+  ctx.font = smallFont;
+  ctx.fillText('长按保存，回站内读全诗与更多评论', contentX + 2, footY + 20);
+  seal(ctx, cardX + cardW - INNER - 26, footY, 26, '诗');
+
+  return canvas;
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [head, b64] = dataUrl.split(',');
+  const mime = (head.match(/:(.*?);/) || [])[1] || 'image/png';
+  const bytes = atob(b64);
+  const arr = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+
+function showPreview(dataUrl, title, blob) {
+  document.querySelectorAll('.share-overlay').forEach((el) => el.remove());
+  document.body.style.overflow = 'hidden';
+  const overlay = document.createElement('div');
+  overlay.className = 'share-overlay';
+  overlay.innerHTML = `<div class="share-panel" role="dialog" aria-modal="true" aria-label="分享评论图片">
+    <div class="share-hint">长按图片保存，或分享给朋友</div>
+    <img class="share-img" alt="评论分享卡片" src="${dataUrl}">
+    <div class="share-acts">
+      <button type="button" class="primary" data-share-download>保存图片</button>
+      <button type="button" data-share-native hidden>系统分享</button>
+      <button type="button" data-share-close>关闭</button>
+    </div>
+  </div>`;
+  const close = () => {
+    overlay.remove();
+    document.body.style.overflow = '';
+  };
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay || e.target.closest('[data-share-close]')) close();
+    if (e.target.closest('[data-share-download]')) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = `诗词互联-评论-${String(title || '卡片').replace(/[\\/:*?"<>|]/g, '')}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    if (e.target.closest('[data-share-native]')) {
+      const file = new File([blob], 'comment.png', { type: 'image/png' });
+      if (navigator.share) {
+        navigator.share({ files: [file], title: '诗词互联 · 一句评论' }).catch(() => {});
+      }
+    }
+  });
+  const nativeBtn = overlay.querySelector('[data-share-native]');
+  if (navigator.canShare) {
+    try {
+      if (navigator.canShare({ files: [new File([blob], 'comment.png', { type: 'image/png' })] })) {
+        nativeBtn.hidden = false;
+      }
+    } catch {
+      // 不支持文件分享时只保留保存按钮
+    }
+  }
+  document.body.appendChild(overlay);
+}
+
+export async function openShareCard(data) {
+  const toast = (msg) => {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(el._shareTimer);
+    el._shareTimer = setTimeout(() => { el.hidden = true; }, 2200);
+  };
+  toast('正在生成分享图片…');
+  try {
+    const poem = await resolvePoem(data || {});
+    const canvas = renderCanvas(data || {}, poem);
+    const url = canvas.toDataURL('image/png');
+    const blob = dataUrlToBlob(url);
+    const toastEl = document.getElementById('toast');
+    if (toastEl) toastEl.hidden = true;
+    showPreview(url, poem.title || '评论', blob);
+  } catch (err) {
+    console.error('share card failed', err);
+    toast('图片生成失败，请重试');
+  }
+}
