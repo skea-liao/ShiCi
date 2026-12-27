@@ -1,8 +1,8 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.12';
-import { normalizeText } from './variants.js?v=0.100.12';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.12';
+import { T2S } from './t2s.js?v=0.100.13';
+import { normalizeText } from './variants.js?v=0.100.13';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.13';
 
 const API = '/api/v1';
 
@@ -1226,10 +1226,12 @@ function renderFeedHighlights(items) {
   if (!box) return;
   box.innerHTML = items.map((item) => {
     const root = item.root || {};
-    return `<a class="hl" href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}">
-      <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
-      <div class="hl-meta">${disp(item.author)}${root.title ? ` · ${disp(root.title)}` : ''}</div>
-    </a>`;
+    return commentCard(item, {
+      tag: 'a',
+      cls: 'acmt',
+      attrs: `href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}"`,
+      extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
+    });
   }).join('');
 }
 
@@ -1527,6 +1529,229 @@ function renderLinkedText(content, links, anchor) {
   return html;
 }
 
+// 全站统一评论项：头像 + 昵称 + 时间 + 正文（诗句可点）+ 线索 chip + 「···」菜单。
+// 树页评论、划线评论弹层、共读弹层、以及作者/诗作/首页的评论摘要卡全部走这里。
+function commentCard(item, opts = {}) {
+  const author = typeof item.author === 'string'
+    ? { nickname: item.author }
+    : (item.author || {});
+  const nickname = author.nickname || '匿名';
+  const menu = opts.menu || [];
+  const hasMenu = menu.length > 0;
+  const tag = opts.tag || 'article';
+  const attrs = [opts.attrs || '', item.id ? `data-cmt-id="${esc(item.id)}"` : '']
+    .filter(Boolean).join(' ');
+  const cls = ['cmt', opts.cls || '', opts.folded ? 'folded' : ''].filter(Boolean).join(' ');
+  return `<${tag} class="${cls}"${attrs ? ` ${attrs}` : ''}>
+    <div class="cmt-avatar">${esc(initials(nickname))}</div>
+    <div class="cmt-body">
+      <div class="cmt-head">
+        <b>${esc(nickname)}</b>
+        <time>${opts.timeText || fmtTime(item.created_at)}</time>
+        ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
+      </div>
+      ${item.content ? `<div class="cmt-text">${renderLinkedText(item.content, item.verse_links, item.anchor || null)}</div>` : ''}
+      ${opts.extra || ''}
+      ${clueChips(item.clues)}
+      ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
+    </div>
+  </${tag}>`;
+}
+
+function commentMenuBtn(act, label, id, danger = false) {
+  return `<button type="button"${danger ? ' class="danger"' : ''} data-act="${act}" data-id="${esc(id)}">${label}</button>`;
+}
+
+// 统一的「···」菜单开合与动作分发
+function bindCommentMenu(container, onAct) {
+  container.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'more') {
+      const card = btn.closest('.cmt');
+      const willOpen = !card.classList.contains('menu-open');
+      container.querySelectorAll('.cmt.menu-open').forEach((el) => el.classList.remove('menu-open'));
+      if (willOpen) card.classList.add('menu-open');
+      return;
+    }
+    const card = btn.closest('.cmt');
+    if (card) card.classList.remove('menu-open');
+    onAct(act, btn.dataset.id || '', card, event);
+  });
+}
+
+// 全站统一写作识别区：线索预览 + 停笔识别诗句（标红预览、按诗合并 chip、
+// 取消关联、长按改挂、手动关联）。站外写作弹层与划线评论弹层共用同一套。
+function detectBoxHtml() {
+  return `<div class="clue-preview" data-clue-preview hidden></div>
+    <div class="verse-detect" data-detect hidden>
+      <div class="detect-preview" data-detect-preview></div>
+      <div class="detect-bar" data-detect-bar></div>
+    </div>`;
+}
+
+function bindDetectBox({ el, noteEl, links = [], onLinksChange, onDetect, onEmpty }) {
+  const detectEl = $('[data-detect]', el);
+  const detectPreviewEl = $('[data-detect-preview]', el);
+  const detectBarEl = $('[data-detect-bar]', el);
+  const cluePreviewEl = $('[data-clue-preview]', el);
+  const st = { links: Array.isArray(links) ? links.slice() : [], seq: 0, timer: 0 };
+  const emit = () => { if (onLinksChange) onLinksChange(st.links); };
+
+  function renderCluePreview(items) {
+    if (!Array.isArray(items) || !items.length) {
+      cluePreviewEl.hidden = true;
+      cluePreviewEl.innerHTML = '';
+      return;
+    }
+    cluePreviewEl.hidden = false;
+    cluePreviewEl.innerHTML = `<span class="clue-preview-label">你写下的线索</span>`
+      + items.map((c) => clueChip(c.kind, c.value, { preview: true })).join('');
+  }
+
+  function renderDetect() {
+    const text = noteEl.value;
+    if (!st.links.length) {
+      detectEl.hidden = true;
+      return;
+    }
+    detectEl.hidden = false;
+    let html = '';
+    let cursor = 0;
+    for (const link of st.links) {
+      const s = Math.max(cursor, link.start || 0);
+      const e = Math.min(text.length, link.end || 0);
+      if (e <= s) continue;
+      html += esc(text.slice(cursor, s));
+      html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id)}" data-vlink="${esc(link.verse_id)}" data-focus="${esc(link.content || '')}" data-vstart="${s}" data-vend="${e}" data-vtext="${esc(text.slice(s, e))}" title="点击查看全诗 · 长按改挂">${esc(text.slice(s, e))}</span>`;
+      cursor = e;
+    }
+    html += esc(text.slice(cursor));
+    detectPreviewEl.innerHTML = html;
+    // 按诗去重合并：同一首的多句叠成一个 chip
+    const groups = new Map();
+    for (const link of st.links) {
+      const key = link.poem_id || link.verse_id;
+      if (!groups.has(key)) {
+        groups.set(key, { key, verse_id: link.verse_id, author: link.author, title: link.title, n: 0 });
+      }
+      groups.get(key).n += 1;
+    }
+    const chips = [...groups.values()];
+    detectBarEl.innerHTML = `<span class="detect-count">已识别 ${st.links.length} 句 · ${chips.length} 首 · 点诗句看全诗，长按改挂</span>`
+      + chips.map((g) => `<span class="detect-chip" data-verse-id="${esc(g.verse_id)}" data-focus="${esc(st.links.find((x) => (x.poem_id || x.verse_id) === g.key)?.content || '')}" data-vlink-remove="${esc(g.key)}">${esc([g.author, `《${g.title}》`].filter(Boolean).join(''))}${g.n > 1 ? `<i class="chip-n">×${g.n}</i>` : ''}<button type="button" aria-label="取消关联">×</button></span>`).join('')
+      + `<button type="button" class="detect-add" data-detect-add>+ 手动关联</button>`;
+  }
+
+  function onPick(picked, range) {
+    if (!picked) return;
+    const link = {
+      start: range ? range.start : noteEl.value.trim().length,
+      end: range ? range.end : noteEl.value.trim().length,
+      text: range ? range.text : '',
+      verse_id: picked.verse_id,
+      poem_id: picked.poem_id || '',
+      dynasty: picked.dynasty || '',
+      author: picked.author || '',
+      title: picked.title || '',
+      content: picked.content || '',
+    };
+    const idx = st.links.findIndex((x) => range && x.start === range.start && x.end === range.end);
+    if (idx >= 0) st.links[idx] = link;
+    else st.links.push(link);
+    renderDetect();
+    emit();
+  }
+
+  detectPreviewEl.addEventListener('pointerdown', (event) => {
+    const span = event.target.closest('[data-vlink]');
+    if (!span) return;
+    const hold = setTimeout(() => {
+      openManualLink({
+        verseId: span.dataset.vlink,
+        focus: span.dataset.vtext || span.dataset.focus,
+        range: {
+          start: Number(span.dataset.vstart),
+          end: Number(span.dataset.vend),
+          text: span.dataset.vtext || '',
+        },
+        onPick,
+      });
+      span.dataset.held = '1';
+      setTimeout(() => { delete span.dataset.held; }, 600);
+    }, 550);
+    const clear = () => {
+      clearTimeout(hold);
+      span.removeEventListener('pointerup', clear);
+      span.removeEventListener('pointerleave', clear);
+    };
+    span.addEventListener('pointerup', clear);
+    span.addEventListener('pointerleave', clear);
+  });
+  detectPreviewEl.addEventListener('click', (event) => {
+    const span = event.target.closest('[data-vlink]');
+    if (span && span.dataset.held) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+  detectBarEl.addEventListener('click', (event) => {
+    const rm = event.target.closest('[data-vlink-remove]');
+    if (rm) {
+      event.stopPropagation();
+      const key = rm.dataset.vlinkRemove;
+      st.links = st.links.filter((x) => (x.poem_id || x.verse_id) !== key);
+      renderDetect();
+      emit();
+      return;
+    }
+    if (event.target.closest('[data-detect-add]')) {
+      event.stopPropagation();
+      openManualLink({ onPick });
+    }
+  });
+
+  noteEl.addEventListener('input', () => {
+    clearTimeout(st.timer);
+    const text = noteEl.value.trim();
+    if (!text) {
+      st.links = [];
+      renderDetect();
+      renderCluePreview([]);
+      emit();
+      if (onEmpty) onEmpty();
+      return;
+    }
+    const seq = ++st.seq;
+    st.timer = setTimeout(async () => {
+      try {
+        const [detectData, clueData] = await Promise.all([
+          api('/verses/detect', { method: 'POST', body: { text } }),
+          api('/clues/extract', { method: 'POST', body: { text } }),
+        ]);
+        if (seq !== st.seq || !el.isConnected) return;
+        st.links = detectData.items || [];
+        renderDetect();
+        renderCluePreview(clueData.items || []);
+        emit();
+        if (onDetect) onDetect({ text, links: st.links, clues: clueData.items || [], seq });
+      } catch {
+        // 识别失败不影响写作，静默降级
+      }
+    }, 500);
+  });
+
+  renderDetect();
+  return {
+    links: () => st.links.slice(),
+    setLinks: (list) => { st.links = Array.isArray(list) ? list.slice() : []; renderDetect(); emit(); },
+    clear: () => { st.links = []; renderDetect(); renderCluePreview([]); emit(); },
+    renderCluePreview,
+    destroy: () => clearTimeout(st.timer),
+  };
+}
+
 function leafCard(node, tree) {
   const folded = Boolean(node.folded);
   const anchor = node.anchor || {};
@@ -1536,41 +1761,26 @@ function leafCard(node, tree) {
   // 正文里提到的诗句也已朱砂标红可点开看全诗，再挂一个框属重复。
   // 操作收进「···」浮层，主内容区不再常驻按钮；data-act 钩子不变。
   const menu = [];
-  if (perms.can_edit) {
-    menu.push(`<button type="button" data-act="edit" data-id="${esc(node.id)}">编辑</button>`);
-  }
-  if (tree.permissions && tree.permissions.can_reply) {
-    menu.push(`<button type="button" data-act="reply" data-id="${esc(node.id)}">回复</button>`);
-  }
+  if (perms.can_edit) menu.push(commentMenuBtn('edit', '编辑', node.id));
+  if (tree.permissions && tree.permissions.can_reply) menu.push(commentMenuBtn('reply', '回复', node.id));
   if (node.status === 'hidden_by_owner') {
-    menu.push(`<button type="button" data-act="unhide" data-id="${esc(node.id)}">展开</button>`);
+    menu.push(commentMenuBtn('unhide', '展开', node.id));
   } else if (perms.can_hide) {
-    menu.push(`<button type="button" data-act="hide" data-id="${esc(node.id)}">${folded ? '取消折叠' : '折叠'}</button>`);
+    menu.push(commentMenuBtn('hide', folded ? '取消折叠' : '折叠', node.id));
   }
-  if (perms.can_delete) {
-    menu.push(`<button type="button" class="danger" data-act="delete" data-id="${esc(node.id)}">删除</button>`);
-  }
-  const hasMenu = menu.length > 0;
+  if (perms.can_delete) menu.push(commentMenuBtn('delete', '删除', node.id, true));
 
-  const name = esc(node.author ? node.author.nickname : '匿名');
+  const extra = (node.linked_tree ? `<a class="cmt-branch" href="#/tree/${esc(node.linked_tree.tree_id)}?view=owner">
+      <span class="cb-label">↗ 已另起一树${node.linked_tree.title ? ` · ${disp(node.linked_tree.title)}` : ''}</span>
+    </a>` : '')
+    + (node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : '');
 
-  return `<article class="cmt${folded ? ' folded' : ''}" data-node="${esc(node.id)}">
-    <div class="cmt-avatar">${esc(initials(node.author ? node.author.nickname : '匿'))}</div>
-    <div class="cmt-body">
-      <div class="cmt-head">
-        <b>${name}</b>
-        <time>${fmtTime(node.created_at)}</time>
-        ${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}
-      </div>
-      ${node.content ? `<div class="cmt-text">${renderLinkedText(node.content, node.verse_links, anchor)}</div>` : ''}
-      ${node.linked_tree ? `<a class="cmt-branch" href="#/tree/${esc(node.linked_tree.tree_id)}?view=owner">
-        <span class="cb-label">↗ 已另起一树${node.linked_tree.title ? ` · ${disp(node.linked_tree.title)}` : ''}</span>
-      </a>` : ''}
-      ${clueChips(node.clues)}
-      ${node.via_hidden ? '<div class="cmt-hidden">上浮自一条已折叠的回复</div>' : ''}
-      ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
-    </div>
-  </article>`;
+  return commentCard({ ...node, anchor }, {
+    attrs: `data-node="${esc(node.id)}"`,
+    folded,
+    extra,
+    menu,
+  });
 }
 
 // 点某条接力时，把全诗卡的高亮句切到这条接力所选的那一句
@@ -1586,28 +1796,9 @@ function highlightRootPoemLine(line) {
 }
 
 function bindTreeActions(tree, viewMode) {
-  viewEl.onclick = async (event) => {
-    const btn = event.target.closest('[data-act]');
-    if (!btn) {
-      const card = event.target.closest('.cmt[data-node]');
-      if (card) {
-        const node = (tree.nodes || []).find((item) => item.id === card.dataset.node);
-        if (node && node.anchor && node.anchor.content) highlightRootPoemLine(node.anchor.content);
-      }
-      return;
-    }
-
-    const act = btn.dataset.act;
-    const nodeId = btn.dataset.id;
+  // 「···」菜单开合与其他评论入口共用同一套交互
+  bindCommentMenu(viewEl, async (act, nodeId) => {
     const node = nodeId ? (tree.nodes || []).find((item) => item.id === nodeId) : null;
-
-    if (act === 'more') {
-      const article = btn.closest('.cmt');
-      const willOpen = !article.classList.contains('menu-open');
-      viewEl.querySelectorAll('.cmt.menu-open').forEach((el) => el.classList.remove('menu-open'));
-      if (willOpen) article.classList.add('menu-open');
-      return;
-    }
 
     if (act === 'reply-root') {
       openReplySheet({ tree, parent: null, onDone: refreshCurrent });
@@ -1651,6 +1842,15 @@ function bindTreeActions(tree, viewMode) {
       } catch (error) {
         toast(error.message);
       }
+    }
+  });
+
+  viewEl.onclick = (event) => {
+    if (event.target.closest('[data-act]')) return;
+    const card = event.target.closest('.cmt[data-node]');
+    if (card) {
+      const node = (tree.nodes || []).find((item) => item.id === card.dataset.node);
+      if (node && node.anchor && node.anchor.content) highlightRootPoemLine(node.anchor.content);
     }
   };
 }
@@ -1730,14 +1930,12 @@ function authorCommentCard(item) {
   // 没有则回落到挂靠树根诗，避免曹操页下的评论还标着《题西林壁》。
   const titles = Array.isArray(item.poems) && item.poems.length
     ? item.poems : (root.title ? [root.title] : []);
-  const meta = [
-    disp(item.author || '匿名'),
-    titles.map((t) => `《${disp(t)}》`).join(''),
-  ].filter(Boolean).join(' · ');
-  return `<a class="hl acmt" href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}">
-    <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
-    <div class="hl-meta">${meta}</div>
-  </a>`;
+  return commentCard(item, {
+    tag: 'a',
+    cls: 'acmt',
+    attrs: `href="#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}"`,
+    extra: titles.length ? `<div class="cmt-src">${titles.map((t) => `《${disp(t)}》`).join('')}</div>` : '',
+  });
 }
 
 async function renderAuthorIndex(author, myEpoch) {
@@ -3391,7 +3589,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.12`),
+      fetch(`./chronicle_sushi.html?v=0.100.13`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3458,7 +3656,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.12`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.13`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4052,6 +4250,7 @@ async function openAnnotationSheet({
         </div>
         <div class="pn-compose">
           <textarea data-pn-note maxlength="1000" placeholder="写下你的想法，或补一条史料…"></textarea>
+          ${detectBoxHtml()}
           <button class="btn" type="button" data-pn-submit>留下一句</button>
         </div>`
       : `<div class="pn-compose pn-login"><button class="btn" type="button" data-pn-login>登录后写下评论</button></div>`}`);
@@ -4065,7 +4264,10 @@ async function openAnnotationSheet({
   let currentAnchor = draft;
   let replyTo = null;
   let editingId = '';
+  let editDetect = null;
   let itemsCache = [];
+  // 与站外写作弹层共用停笔识别 / 线索预览 / 手动关联
+  const detect = noteEl ? bindDetectBox({ el, noteEl }) : null;
 
   const baseUrl = () => scope === 'profile'
     ? `/profiles/${encodeURIComponent(targetId)}/notes`
@@ -4099,30 +4301,32 @@ async function openAnnotationSheet({
   function itemHtml(it, depth = 0) {
     const mine = Boolean(it.mine);
     const editing = editingId === it.id;
-    const replyMark = it.reply_to
-      ? `<span class="pn-reply-to">回复 @${disp(it.reply_to.nickname || '匿名')}</span>`
-      : '';
-    return `<article class="rd-item pn-item${depth ? ' pn-reply' : ''}" data-pn-item="${esc(it.id)}">
-      <div class="rd-head">
-        <b>${disp((it.author && it.author.nickname) || '匿名')}</b>
-        <span>${disp((it.created_at || '').slice(0, 10))}${it.edited ? ' · 已编辑' : ''}</span>
-      </div>
-      ${replyMark}
-      ${editing
-        ? `<div class="pn-edit">
+    const menu = [];
+    if (session.token) {
+      menu.push(commentMenuBtn('reply', '回复', it.id));
+      if (mine) {
+        menu.push(commentMenuBtn('edit', '编辑', it.id));
+        menu.push(commentMenuBtn('delete', '删除', it.id, true));
+      }
+    }
+    const extra = (it.reply_to
+        ? `<div class="pn-reply-to">回复 @${disp(it.reply_to.nickname || '匿名')}</div>` : '')
+      + (it.edited ? '<div class="cmt-edited">已编辑</div>' : '')
+      + (editing ? `<div class="pn-edit" data-pn-edit-box="${esc(it.id)}">
             <textarea data-pn-edit-text="${esc(it.id)}" maxlength="1000">${esc(it.content || '')}</textarea>
+            ${detectBoxHtml()}
             <div class="pn-edit-acts">
               <button type="button" class="btn pn-edit-save" data-pn-edit-save="${esc(it.id)}">保存</button>
               <button type="button" class="pn-act" data-pn-edit-cancel>取消</button>
             </div>
-          </div>`
-        : `<div class="rd-text">${renderLinkedText(it.content, it.verse_links, null)}</div>
-          ${session.token ? `<div class="pn-actions">
-            <button type="button" class="pn-act" data-pn-reply="${esc(it.id)}">回复</button>
-            ${mine ? `<button type="button" class="pn-act" data-pn-edit="${esc(it.id)}">编辑</button>
-              <button type="button" class="pn-act danger" data-pn-del="${esc(it.id)}">删除</button>` : ''}
-          </div>` : ''}`}
-    </article>`;
+          </div>` : '');
+
+    return commentCard(it, {
+      cls: depth ? 'pn-reply' : 'pn-item',
+      attrs: `data-pn-item="${esc(it.id)}"`,
+      extra,
+      menu: editing ? [] : menu,
+    });
   }
 
   function renderItems(items) {
@@ -4178,9 +4382,10 @@ async function openAnnotationSheet({
     if (!replyTo && !currentAnchor) { toast('没有选中句子'); return; }
     submitBtn.disabled = true;
     try {
+      const links = detect ? detect.links() : undefined;
       if (replyTo) {
         await api(`${itemUrl(replyTo.id)}/replies`, {
-          method: 'POST', body: { content },
+          method: 'POST', body: { content, verse_links: links },
         });
       } else {
         const saved = await api(createUrl(), {
@@ -4191,11 +4396,13 @@ async function openAnnotationSheet({
             end: currentAnchor.end,
             quote: currentAnchor.quote,
             content,
+            verse_links: links,
           },
         });
         currentKey = saved.anchor_key;
       }
       noteEl.value = '';
+      if (detect) detect.clear();
       clearReply();
       await load();
       if (onDone) onDone();
@@ -4211,37 +4418,29 @@ async function openAnnotationSheet({
   const cancelReply = $('[data-pn-reply-cancel]', el);
   if (cancelReply) cancelReply.onclick = clearReply;
 
-  body.onclick = async (event) => {
-    const replyBtn = event.target.closest('[data-pn-reply]');
-    if (replyBtn) {
-      const it = itemsCache.find((x) => x.id === replyBtn.dataset.pnReply);
-      if (it) setReply(it);
-      return;
-    }
-    const editBtn = event.target.closest('[data-pn-edit]');
-    if (editBtn) {
-      editingId = editBtn.dataset.pnEdit;
-      renderBody();
-      const ta = $(`[data-pn-edit-text="${CSS.escape(editingId)}"]`, body);
-      if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
-      return;
-    }
+  bindCommentMenu(body, async (act, id, card, event) => {
     const editCancel = event.target.closest('[data-pn-edit-cancel]');
     if (editCancel) {
       editingId = '';
+      editDetect = null;
       renderBody();
       return;
     }
     const saveBtn = event.target.closest('[data-pn-edit-save]');
     if (saveBtn) {
-      const id = saveBtn.dataset.pnEditSave;
-      const ta = $(`[data-pn-edit-text="${CSS.escape(id)}"]`, body);
+      const editId = saveBtn.dataset.pnEditSave;
+      const box = $(`[data-pn-edit-box="${CSS.escape(editId)}"]`, body);
+      const ta = box && $('textarea', box);
       const content = ta ? ta.value.trim() : '';
       if (!content) { toast('评论不能为空'); return; }
       saveBtn.disabled = true;
       try {
-        await api(itemUrl(id), { method: 'PATCH', body: { content } });
+        await api(itemUrl(editId), {
+          method: 'PATCH',
+          body: { content, verse_links: editDetect ? editDetect.links() : undefined },
+        });
         editingId = '';
+        editDetect = null;
         toast('已保存修改');
         await load();
         if (onDone) onDone();
@@ -4251,11 +4450,31 @@ async function openAnnotationSheet({
       }
       return;
     }
-    const del = event.target.closest('[data-pn-del]');
-    if (del) {
+    if (act === 'reply') {
+      const it = itemsCache.find((x) => x.id === id);
+      if (it) setReply(it);
+      return;
+    }
+    if (act === 'edit') {
+      const it = itemsCache.find((x) => x.id === id);
+      editingId = id;
+      renderBody();
+      const box = $(`[data-pn-edit-box="${CSS.escape(id)}"]`, body);
+      const ta = box && $('textarea', box);
+      if (ta) {
+        editDetect = bindDetectBox({ el: box, noteEl: ta, links: (it && it.verse_links) || [] });
+        if (it && Array.isArray(it.clues) && it.clues.length) {
+          editDetect.renderCluePreview(it.clues);
+        }
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+      return;
+    }
+    if (act === 'delete') {
       const lastOne = itemsCache.length <= 1;
       try {
-        await api(itemUrl(del.dataset.pnDel), { method: 'DELETE' });
+        await api(itemUrl(id), { method: 'DELETE' });
         if (lastOne) { toast('已删除评论'); close(); if (onDone) onDone(); return; }
         toast('已删除评论');
         await load();
@@ -4264,7 +4483,7 @@ async function openAnnotationSheet({
         toast(error.message || '删除失败');
       }
     }
-  };
+  });
   await load();
 }
 
@@ -4301,16 +4520,15 @@ async function openReadingsSheet({ poemId, source, author, verse, onDone } = {})
       const items = data.items || [];
       body.innerHTML = `<div class="rd-meta">${data.participants || 0} 人共读 · ${data.total || 0} 条解读</div>`
         + (items.length
-          ? items.map((it) => `<article class="rd-item">
-              <div class="rd-head"><b>${disp(it.author && it.author.nickname)}</b><span>${disp((it.created_at || '').slice(0, 10))}</span></div>
-              <div class="rd-text">${disp(it.content)}</div>
-              ${it.source === 'profile'
+          ? items.map((it) => commentCard(it, {
+              cls: 'rd-item',
+              extra: it.source === 'profile'
                 ? `<div class="rd-anchor">来自${disp(source || '长文')}的一句：「${disp(it.anchor && it.anchor.content)}」</div>`
                 : `${it.anchor && it.anchor.content
                     ? `<div class="rd-anchor poem-look" data-verse-id="${esc(it.anchor.verse_id)}" data-focus="${esc(it.anchor.content)}" title="点开看全诗">${disp(it.anchor.content)}</div>`
                     : ''}
-                  <button class="rd-tree" data-rd-tree="${esc(it.tree_id)}">看整棵树 ›</button>`}
-            </article>`).join('')
+                  <button class="rd-tree" data-rd-tree="${esc(it.tree_id)}">看整棵树 ›</button>`,
+            })).join('')
           : `<div class="empty">还没有人共读${disp(source || '这首')}，来写下第一句吧</div>`);
     } catch (error) {
       body.innerHTML = errorView(error.message);
@@ -5192,12 +5410,11 @@ function poemSheetLines(verse, focusLine, byNorm, picks = []) {
 // 点一条进对应树并定位到该评论，正文里标红的诗句仍可点开对应全诗。
 function poemCommentCard(item) {
   const root = item.root || {};
-  const meta = [disp(item.author || '匿名'), root.title ? `《${disp(root.title)}》` : '']
-    .filter(Boolean).join(' · ');
-  return `<article class="hl acmt ps-cmt" data-cmt-tree="${esc(item.tree_id)}" data-cmt-node="${esc(item.node_id)}">
-    <div class="hl-text">${renderLinkedText(item.content, item.verse_links)}</div>
-    <div class="hl-meta">${meta}</div>
-  </article>`;
+  return commentCard(item, {
+    cls: 'acmt ps-cmt',
+    attrs: `data-cmt-tree="${esc(item.tree_id)}" data-cmt-node="${esc(item.node_id)}"`,
+    extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
+  });
 }
 
 // 诗文全文查看：tree/parent 为树页上下文，选句写评论时直接接到原树，不另起新树。
@@ -5524,11 +5741,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
   const { el, close } = openSheet(`<div class="sheet-head"><b>${title}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     ${parent && !editNode ? `<div class="reply-to">回复 ${esc(parentLabel)} · <button data-clear-parent>改挂诗根</button></div>` : ''}
     <div class="field"><textarea data-note maxlength="2000" placeholder="此刻想法，或接一句诗…">${editNode ? esc(editNode.content || '') : esc(presetText || '')}</textarea></div>
-    <div class="clue-preview" data-clue-preview hidden></div>
-    <div class="verse-detect" data-detect hidden>
-      <div class="detect-preview" data-detect-preview></div>
-      <div class="detect-bar" data-detect-bar></div>
-    </div>
+    ${detectBoxHtml()}
     <div class="suggest-box" data-suggest hidden></div>
     <div class="anchor-note" data-anchor-note></div>
     <button class="btn" data-submit>${editNode ? '保存修改' : '接到树上'}</button>`);
@@ -5536,10 +5749,6 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
   const replyToEl = $('.reply-to', el);
   const noteEl = $('[data-note]', el);
   const anchorNoteEl = $('[data-anchor-note]', el);
-  const detectEl = $('[data-detect]', el);
-  const detectPreviewEl = $('[data-detect-preview]', el);
-  const detectBarEl = $('[data-detect-bar]', el);
-  const cluePreviewEl = $('[data-clue-preview]', el);
   const suggestEl = $('[data-suggest]', el);
 
   function currentAnchor() {
@@ -5558,10 +5767,36 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
 
   renderAnchor();
 
+  // 与划线评论弹层共用同一套停笔识别 / 线索预览 / 手动关联组件
+  const detect = bindDetectBox({
+    el,
+    noteEl,
+    links: st.links,
+    onLinksChange: (list) => { st.links = list; },
+    onDetect: ({ text, links }) => {
+      // 没有识别到诗句时（且未预填主诗）→ 联想推荐候选。
+      if (!links.length && !st.explicit && mode !== 'reply') {
+        const sseq = ++st.suggestSeq;
+        api('/verses/associate', { method: 'POST', body: { text, limit: 2 } })
+          .then((res) => {
+            if (sseq !== st.suggestSeq || !el.isConnected) return;
+            renderSuggest(res.items || []);
+          })
+          .catch(() => renderSuggest([]));
+      } else {
+        ++st.suggestSeq;
+        renderSuggest([]);
+      }
+    },
+    onEmpty: () => {
+      st.explicit = mode === 'verse' && verseAnchor ? verseAnchor : null;
+      renderSuggest([]);
+      renderAnchor();
+    },
+  });
   // 编辑态：回填文字内已识别的诗句关联预览 + 线索预览
-  if (editNode && st.links.length) renderDetect();
   if (editNode && Array.isArray(editNode.clues) && editNode.clues.length) {
-    renderCluePreview(editNode.clues);
+    detect.renderCluePreview(editNode.clues);
   }
 
   if (replyToEl) {
@@ -5572,43 +5807,6 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       replyToEl.remove();
       renderAnchor();
     };
-  }
-
-  // ---- 文字内诗句识别：停笔即识别，逐句溯源全诗 ----
-  function renderDetect() {
-    const text = noteEl.value;
-    if (!st.links.length) {
-      detectEl.hidden = true;
-      return;
-    }
-    detectEl.hidden = false;
-    // 正文预览：命中片段包成可点的朱砂色 span，长按可改挂
-    let html = '';
-    let cursor = 0;
-    for (const link of st.links) {
-      const s = Math.max(cursor, link.start || 0);
-      const e = Math.min(text.length, link.end || 0);
-      if (e <= s) continue;
-      html += esc(text.slice(cursor, s));
-      html += `<span class="vlink poem-look" data-verse-id="${esc(link.verse_id)}" data-vlink="${esc(link.verse_id)}" data-focus="${esc(link.content || '')}" data-vstart="${s}" data-vend="${e}" data-vtext="${esc(text.slice(s, e))}" title="点击查看全诗 · 长按改挂">${esc(text.slice(s, e))}</span>`;
-      cursor = e;
-    }
-    html += esc(text.slice(cursor));
-    detectPreviewEl.innerHTML = html;
-    // 按诗去重合并：同一首的多句叠成一个 chip（如杜甫《春望》8 句→1 个），
-    // 避免 limit 提升后几十个 chip 撑爆弹层、把写作输入框挤窄。
-    const groups = new Map();
-    for (const link of st.links) {
-      const key = link.poem_id || link.verse_id;
-      if (!groups.has(key)) {
-        groups.set(key, { key, verse_id: link.verse_id, author: link.author, title: link.title, n: 0 });
-      }
-      groups.get(key).n += 1;
-    }
-    const chips = [...groups.values()];
-    detectBarEl.innerHTML = `<span class="detect-count">已识别 ${st.links.length} 句 · ${chips.length} 首 · 点诗句看全诗，长按改挂</span>`
-      + chips.map((g) => `<span class="detect-chip" data-verse-id="${esc(g.verse_id)}" data-focus="${esc(st.links.find((x) => (x.poem_id || x.verse_id) === g.key)?.content || '')}" data-vlink-remove="${esc(g.key)}">${esc([g.author, `《${g.title}》`].filter(Boolean).join(''))}${g.n > 1 ? `<i class="chip-n">×${g.n}</i>` : ''}<button type="button" aria-label="取消关联">×</button></span>`).join('')
-      + `<button type="button" class="detect-add" data-detect-add>+ 手动关联</button>`;
   }
 
   // 联想推荐：识别不到诗时给 1–2 首候选，点选即设为主诗；不选则提交时自动取第一首。
@@ -5642,127 +5840,6 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     suggestEl.querySelectorAll('.suggest-item').forEach((n) => n.classList.toggle('on', n === row));
     toast('已选为这首诗的线索');
   });
-
-  let detectTimer = 0;
-  noteEl.addEventListener('input', () => {
-    clearTimeout(detectTimer);
-    const text = noteEl.value.trim();
-    if (!text) {
-      st.links = [];
-      st.explicit = mode === 'verse' && verseAnchor ? verseAnchor : null;
-      renderDetect();
-      renderCluePreview([]);
-      renderSuggest([]);
-      renderAnchor();
-      return;
-    }
-    const seq = ++st.detectSeq;
-    detectTimer = setTimeout(async () => {
-      try {
-        const [detectData, clueData] = await Promise.all([
-          api('/verses/detect', { method: 'POST', body: { text } }),
-          api('/clues/extract', { method: 'POST', body: { text } }),
-        ]);
-        if (seq !== st.detectSeq || !el.isConnected) return;
-        st.links = detectData.items || [];
-        renderDetect();
-        // 线索预览与诗句识别同一节奏；形态与树卡 chip 完全一致（所见即所得）。
-        renderCluePreview(clueData.items || []);
-
-        // 没有识别到诗句时（且未预填主诗）→ 联想推荐候选。
-        if (!st.links.length && !(st.explicit) && mode !== 'reply') {
-          const sseq = ++st.suggestSeq;
-          api('/verses/associate', { method: 'POST', body: { text, limit: 2 } })
-            .then((res) => {
-              if (sseq !== st.suggestSeq || !el.isConnected) return;
-              renderSuggest(res.items || []);
-            })
-            .catch(() => renderSuggest([]));
-        } else {
-          ++st.suggestSeq;
-          renderSuggest([]);
-        }
-      } catch {
-        // 识别失败不影响写作，静默降级
-      }
-    }, 500);
-  });
-
-  function renderCluePreview(items) {
-    if (!Array.isArray(items) || !items.length) {
-      cluePreviewEl.hidden = true;
-      cluePreviewEl.innerHTML = '';
-      return;
-    }
-    cluePreviewEl.hidden = false;
-    cluePreviewEl.innerHTML = `<span class="clue-preview-label">你写下的线索</span>`
-      + items.map((c) => clueChip(c.kind, c.value, { preview: true })).join('');
-  }
-
-  // 点预览里的诗句 → 走全局 poem-look 委托弹全诗；长按 → 手动改挂
-  detectPreviewEl.addEventListener('pointerdown', (event) => {
-    const span = event.target.closest('[data-vlink]');
-    if (!span) return;
-    const hold = setTimeout(() => {
-      const range = {
-        start: Number(span.dataset.vstart),
-        end: Number(span.dataset.vend),
-        text: span.dataset.vtext || '',
-      };
-      openManualLink({ verseId: span.dataset.vlink, focus: range.text || span.dataset.focus, range, onPick });
-      // 长按后抑制随后的 click
-      span.dataset.held = '1';
-      setTimeout(() => { delete span.dataset.held; }, 600);
-    }, 550);
-    const clear = () => { clearTimeout(hold); span.removeEventListener('pointerup', clear); span.removeEventListener('pointerleave', clear); };
-    span.addEventListener('pointerup', clear);
-    span.addEventListener('pointerleave', clear);
-  });
-  detectPreviewEl.addEventListener('click', (event) => {
-    const span = event.target.closest('[data-vlink]');
-    if (span && span.dataset.held) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  });
-
-  // 标签 × 取消关联；+ 手动关联
-  detectBarEl.addEventListener('click', (event) => {
-    const rm = event.target.closest('[data-vlink-remove]');
-    if (rm) {
-      event.stopPropagation();
-      // chip 已按诗合并，× 删除整首诗的全部识别句
-      const key = rm.dataset.vlinkRemove;
-      st.links = st.links.filter((x) => (x.poem_id || x.verse_id) !== key);
-      renderDetect();
-      return;
-    }
-    if (event.target.closest('[data-detect-add]')) {
-      event.stopPropagation();
-      openManualLink({ onPick });
-    }
-  });
-
-  function onPick(picked, range) {
-    // range = {start,end,text} 或 null（新关联到段尾）
-    if (!picked) return;
-    const link = {
-      start: range ? range.start : noteEl.value.trim().length,
-      end: range ? range.end : noteEl.value.trim().length,
-      text: range ? range.text : '',
-      verse_id: picked.verse_id,
-      poem_id: picked.poem_id || '',
-      dynasty: picked.dynasty || '',
-      author: picked.author || '',
-      title: picked.title || '',
-      content: picked.content || '',
-    };
-    // 替换同一位置的旧关联，否则追加
-    const idx = st.links.findIndex((x) => range && x.start === range.start && x.end === range.end);
-    if (idx >= 0) st.links[idx] = link;
-    else st.links.push(link);
-    renderDetect();
-  }
 
   anchorNoteEl.onclick = (event) => {
     if (!event.target.closest('[data-reset]')) return;

@@ -165,7 +165,7 @@ def test_web_poem_sheet_comments_and_unified_write(client):
     assert "data-ps-cmt-more" in sheet and "展开全部 ${cmtTotal} 条评论" in sheet
     assert "showComments" in sheet and "scrollIntoView" in sheet
     assert "data-poem-start>写评论" in sheet
-    assert 'class="hl acmt ps-cmt"' in app
+    assert "cls: 'acmt ps-cmt'" in app
     assert ".ps-cmts{" in styles and ".ps-cmts-head{" in styles and ".ps-cmt{" in styles
 
     # 3. 因诗写作统一走全诗弹层：全站只有全诗弹层里这一处 mode:'verse'

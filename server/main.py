@@ -310,10 +310,12 @@ class ProfileNoteBody(BaseModel):
     end: int = Field(ge=1)
     quote: str = Field(min_length=1, max_length=500)
     content: str = Field(min_length=1, max_length=1000)
+    verse_links: list[dict] | None = None
 
 
 class ProfileNoteTextBody(BaseModel):
     content: str = Field(min_length=1, max_length=1000)
+    verse_links: list[dict] | None = None
 
 
 class ProfileWorkBody(BaseModel):
@@ -900,6 +902,7 @@ def get_author_comments(
                     "tree_id": row["tree_id"],
                     "content": row["content"] or "",
                     "verse_links": links,
+                    "clues": extract_clues_from_path(row["content"] or "", str(db_path())),
                     "author": user["nickname"] if user else "匿名",
                     "created_at": row["created_at"],
                     "poems": poems,
@@ -1139,11 +1142,7 @@ def create_profile_note(
     data = profiles_mod.get_profile(author)
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_note(
         conn,
         data["id"],
@@ -1186,11 +1185,7 @@ def edit_profile_note(
     data = profiles_mod.get_profile(author)
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.edit_note(
         conn,
         note_id,
@@ -1214,11 +1209,7 @@ def reply_profile_note(
     data = profiles_mod.get_profile(author)
     if data is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_reply(
         conn,
         note_id,
@@ -1385,11 +1376,7 @@ def create_work_note(
 ):
     """在共建作品某一句下写评论；诗句走 detect 识别挂链。"""
     row, blocks = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_note(
         conn,
         row["profile_id"],
@@ -1415,11 +1402,7 @@ def edit_work_note(
 ):
     """作者编辑自己写在共建作品上的评论。"""
     row, _ = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.edit_note(
         conn,
         note_id,
@@ -1456,11 +1439,7 @@ def reply_work_note(
 ):
     """在共建作品的一条评论下回复。"""
     row, _ = profile_works_mod.get_work_blocks(conn, work_id, user["id"])
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_reply(
         conn,
         note_id,
@@ -1531,11 +1510,7 @@ def create_material_note(
 ):
     """在年谱/小说里选中的一句下写评论；诗句走 detect 识别挂链。"""
     mat = materials_mod.get_material(material_key)
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_note(
         conn,
         mat["profile_id"],
@@ -1561,11 +1536,7 @@ def edit_material_note(
 ):
     """作者编辑自己写在年谱/小说上的评论。"""
     mat = materials_mod.get_material(material_key)
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.edit_note(
         conn,
         note_id,
@@ -1602,11 +1573,7 @@ def reply_material_note(
 ):
     """在年谱/小说的一条评论下回复，回复可再回复。"""
     mat = materials_mod.get_material(material_key)
-    index = VerseIndex(db_path())
-    try:
-        links = index.detect(body.content.strip(), limit=6)
-    finally:
-        index.close()
+    links = resolve_note_links(conn, body.content, body.verse_links)
     return profile_notes_mod.add_reply(
         conn,
         note_id,
@@ -1770,6 +1737,22 @@ def sanitize_verse_links(conn, links: list[dict], content: str) -> list[dict]:
         clean.append(link)
     clean.sort(key=lambda x: x["start"])
     return clean[:30]
+
+
+def resolve_note_links(conn, content: str, links: list[dict] | None) -> list[dict]:
+    """评论/回复的诗句关联，与站外节点统一：显式传参走同一套白名单校验。
+
+    不传 verse_links 时仍自动 detect，兼容旧客户端与接口调用；传 [] 表示
+    用户取消了全部关联，尊重其选择不再自动挂链。
+    """
+    body = content.strip()
+    if links is None:
+        index = VerseIndex(db_path())
+        try:
+            return index.detect(body, limit=6)
+        finally:
+            index.close()
+    return sanitize_verse_links(conn, links, body)
 
 
 def notify_for_node(conn, tree, parent, node_id, actor, content, timestamp):

@@ -10,9 +10,10 @@ import re
 import sqlite3
 
 from scripts.poetry_search import fold_key
+from server.clues import extract_clues_from_path
 from server.db import fetch_user, fetch_verse
 from server.themes import latest_settled_date, theme_page
-from server.trees import public_stats
+from server.trees import _db_path_of, public_stats
 
 _END = re.compile(r"[。！？!?；;]$")
 _PUNCT = re.compile(r"[，。！？；、：,.!?;:\s]")
@@ -245,6 +246,8 @@ def _select_highlights(conn: sqlite3.Connection, limit: int, exclude_keys: set[s
                 "tree_id": row["tree_id"],
                 "content": content,
                 "verse_links": links,
+                "clues": extract_clues_from_path(content, _db_path_of(conn)),
+                "created_at": row["created_at"],
                 "author": _nickname(conn, author_id),
                 "root": _root_of(conn, row["root_verse_id"]),
             }

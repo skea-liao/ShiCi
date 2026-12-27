@@ -16,7 +16,9 @@ import json
 import sqlite3
 
 from scripts.poetry_search import fold_key
+from server.clues import extract_clues_from_path
 from server.db import fetch_user, fetch_verse
+from server.trees import _db_path_of
 
 
 def compute_poem_stats(
@@ -175,6 +177,7 @@ def comments_for_poem(
                 "tree_id": row["tree_id"],
                 "content": row["content"] or "",
                 "verse_links": links,
+                "clues": extract_clues_from_path(row["content"] or "", _db_path_of(conn)),
                 "author": user["nickname"] if user else "匿名",
                 "created_at": row["created_at"],
                 "root": {

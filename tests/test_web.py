@@ -189,7 +189,7 @@ def test_web_relay_edit_and_single_search_input(client):
     html = client.get("/app/").text
     styles = client.get("/app/styles.css").text
     # 接力编辑：菜单钩子 + PATCH 提交 + 回填
-    assert 'data-act="edit"' in app
+    assert "commentMenuBtn('edit'" in app
     assert "编辑接力" in app
     assert "method: 'PATCH'" in app
     assert "/nodes/${encodeURIComponent(editNode.id)}" in app
@@ -736,7 +736,7 @@ def test_web_no_anchor_quote_in_replies_v0432(client):
     assert "quoteBlock" not in app
     assert "parentAnchorId" not in app
     # 接力卡片正文仍保留朱砂标红的关联诗句（可点开看全诗）。
-    assert "renderLinkedText(node.content, node.verse_links, anchor)" in app
+    assert "renderLinkedText(item.content, item.verse_links, item.anchor || null)" in app
     # 死样式一并清掉。
     assert ".cmt-quote" not in styles
     assert ".q-head" not in styles and ".q-line" not in styles
@@ -754,7 +754,7 @@ def test_web_anchor_verse_highlight_and_update_prompt_v0440(client):
     assert "const links = st.links;" in app
     assert "function anchorLinkInText(" in app
     assert "function foldedChars(" in app
-    assert "renderLinkedText(node.content, node.verse_links, anchor)" in app
+    assert "renderLinkedText(item.content, item.verse_links, item.anchor || null)" in app
     assert "data-verse-id" in app and 'class="vlink poem-look"' in app
 
     # 进入应用新版本弹窗：拉取 changelog、对比 seenVersion、单个「知道了」关闭按钮。
@@ -934,7 +934,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.100.12" in chronicle
+    assert "./chronicle_sushi.html?v=0.100.13" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1059,7 +1059,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.100.12" in app
+    assert "./novel_xinqiji/index.html?v=0.100.13" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1118,7 +1118,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.100.12" in app
+    assert "./novel_xinqiji/index.html?v=0.100.13" in app
 
 
 def test_web_one_poem_one_tree_v0870(client):
@@ -1385,8 +1385,50 @@ def test_annotation_sheet_hides_quote_and_widens_input_v01010(client):
     assert ".pn-quote{" not in styles
     compose = styles[styles.index(".pn-compose{"):styles.index(".pn-compose textarea{")]
     assert "margin:0 -10px" in compose and "padding:10px 4px" in compose
-    assert ".pn-item:not(.pn-reply){" in styles
-    assert ".pn-item:not(.pn-reply) .rd-text{" in styles
-    assert "font-weight:600" not in styles.split(".pn-item:not(.pn-reply) .rd-text{")[1].split("}")[0]
-    # 评论正文里的诗句按站外同一套规格渲染成可点链接
-    assert '<div class="rd-text">${renderLinkedText(it.content, it.verse_links, null)}</div>' in app
+    # 全站评论统一走 .cmt 规格（头像/昵称/时间/12px正文/诗句链接/线索chip/···菜单）
+    assert ".pn-item:not(.pn-reply){" not in styles
+    assert ".pn-item{padding:8px 2px}" in styles
+    cmt_text = styles[styles.index(".cmt-text{"):styles.index(".cmt-hidden{")]
+    assert "font-weight:600" not in cmt_text
+    assert "function commentCard(item, opts = {})" in app
+    assert "renderLinkedText(item.content, item.verse_links, item.anchor || null)" in app
+    assert "clueChips(item.clues)" in app
+
+
+def test_unified_comment_spec_everywhere_v01013(client):
+    """v0.101.3：全站评论与回复共用一套图1规格，编辑输入共用同一套停笔识别组件。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 唯一共用实现
+    assert app.count("function commentCard(item, opts = {})") == 1
+    assert app.count("function bindCommentMenu(container, onAct)") == 1
+    assert app.count("function detectBoxHtml()") == 1
+    assert app.count("function bindDetectBox({ el, noteEl") == 1
+    assert app.count("${renderLinkedText(item.content, item.verse_links, item.anchor || null)}") == 1
+    assert app.count("clueChips(item.clues)") == 1
+    assert app.count("commentCard(") == 7      # 1 定义 + 6 个展示点
+    assert app.count("detectBoxHtml()") == 4   # 1 定义 + 3 个输入点
+    assert app.count("bindDetectBox({") == 4   # 1 定义 + 3 个输入点
+
+    # 6 个展示点：树页、划线主评论+回复、共读、首页摘要、作者页、全诗弹层
+    assert "return commentCard({ ...node, anchor }" in app
+    assert "return commentCard(it, {" in app
+    assert "commentCard(item, {" in app
+    assert "commentMenuBtn('reply'" in app and "commentMenuBtn('edit'" in app
+    assert "commentMenuBtn('delete'" in app
+    assert "bindCommentMenu(body," in app and "bindCommentMenu(viewEl," in app
+
+    # 图1规格：头像 / 昵称 / 时间 / 12px 正文 / 线索 chip / 「···」菜单
+    assert '.cmt-avatar' in styles and '.cmt-more' in styles and '.cmt-menu' in styles
+    cmt_text = styles[styles.index('.cmt-text{'):styles.index('.cmt-hidden{')]
+    assert 'font-size:calc(12px' in cmt_text and 'line-height:1.5' in cmt_text
+    assert 'font-weight:600' not in cmt_text
+    assert '.cmt.acmt{' in styles and '.cmt-src,.cmt-edited{' in styles
+    assert '.pn-item:not(.pn-reply){' not in styles
+    assert '.rd-head{' not in styles and '.hl-text{' not in styles
+    assert 'pn-quote' not in app
+
+    # 编辑/回复/新建都走同一套 verse_links 提交
+    assert "verse_links: links" in app
+    assert "verse_links: editDetect ? editDetect.links() : undefined" in app

@@ -112,15 +112,15 @@ def test_web_author_search_unified_with_comments(client):
     page = app[app.index("function authorCommentCard("):app.index("async function renderDynastyIndex(")]
     assert "/comments?offset=0&limit=3" in page
     assert "关于${disp(author)}诗词的评论" in page
-    assert "renderLinkedText(item.content, item.verse_links)" in page
+    assert "commentCard(item, {" in page
     assert "Array.isArray(item.poems)" in page
     assert "#/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" in page
     assert "data-author-cmt-more" in page and "展开全部 ${cmtTotal} 条评论" in page
     assert "还没有人评过${disp(author)}的诗" in page
 
     # 4. 样式：评论卡直接铺开全文，空态给写评论入口
-    assert ".author-cmts{" in styles and ".acmt .hl-text{" in styles
-    assert "-webkit-line-clamp:unset" in styles
+    assert ".author-cmts{" in styles and ".cmt.acmt{" in styles
+    assert ".cmt-src,.cmt-edited{" in styles
     assert ".acmt-empty{" in styles and ".acmt-go{" in styles
 
 

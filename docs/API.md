@@ -514,6 +514,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - `GET /api/v1/materials/{material_key}` 返回 `{key, title, kind, profile_author, blocks: [{block_key, text}], anchors, total}`，供前端给静态段落赋稳定 `data-pf-block` 并就地渲染批注虚线与上标数字。
 - `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）。
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点。
+- 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
 
 #### GET `/api/v1/verses/{verse_id}`
 
@@ -745,7 +746,7 @@ v0.67.0 新增，v0.70.0 重写。静态精修的「人物串诗长文」（`ser
 
 #### GET `/api/v1/readings`
 
-v0.69.0 新增，共读视图（匿名可用）。参数 `poem_id`（必填）、`limit`（默认 100，1–200）。返回 `{poem_id, total, participants, items[]}`；每条 item 为 `{node_id, tree_id, author: {id, nickname}, content, type, anchor: {verse_id, content, title}, created_at}`。
+v0.69.0 新增，共读视图（匿名可用）。参数 `poem_id`（必填）、`limit`（默认 100，1–200）。返回 `{poem_id, total, participants, items[]}`；每条 item 为 `{node_id, tree_id, author: {id, nickname}, content, verse_links, clues, type, anchor: {verse_id, content, title}, created_at}`。
 
 - 按 `poem_id` 聚合所有公共树（`visibility='public'`）中 `status='visible'` 的节点，关联判定为「节点 anchor 属于该诗 / 节点所属树根属于该诗 / 节点 `verse_links` 含该诗任一 verse_id」，按时间升序。不同用户、不同树对同一首词的解读由此聚到一起。
 - 实现见 `server/readings.py`；前端引诗卡「共读」入口打开共读弹层，锚点诗句可点开全诗、可进整棵树，「我也写一句」复用 `openWriteSheet({ mode: 'verse', verse })` 以该词为根建公开树并汇入共读。`tests/test_readings.py` 覆盖跨树跨用户聚合、可见性过滤与前端契约。
@@ -1106,6 +1107,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.13`：全站评论与回复按树页图1规格统一：共用 commentCard / bindCommentMenu / bindDetectBox，后端支持 verse_links 与 clues
 - `0.100.12`：评论正文去加粗并统一诗词链接规格
 - `0.100.11`：评论弹层去标题提示、突出主评论并加宽输入框
 - `0.100.10`：划线评论弹层隐藏划线原文并加宽输入框

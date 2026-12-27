@@ -389,8 +389,9 @@ def test_web_profile_works_contract(client):
     for token in (
         "renderWork", "openWorkEditorSheet", "openAnnotationSheet",
         "bindWorkSelection", "plainAnnotatedHtml", "data-work-upload",
-        "data-work-edit", "data-work-del", "data-pn-reply", "data-pn-edit",
-        "data-pn-del", "gm-module", "/works?limit=50", "profile_author=",
+        "data-work-edit", "data-work-del", "data-pn-item",
+        "commentMenuBtn('reply'", "commentMenuBtn('edit'", "commentMenuBtn('delete'",
+        "gm-module", "/works?limit=50", "profile_author=",
         "/works/import", "data-we-url", "data-we-url-go", "data-we-author",
         'list="we-author-list"', "data-we-file", "arrayBufferToBase64",
         "personWorkLinks", "workSearchSection", "other: '其他'", "essay: '随笔'",

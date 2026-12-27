@@ -322,13 +322,6 @@ input,textarea{font:inherit;color:inherit}
 }
 .pf-readings-btn:active{color:var(--accent)}
 .rd-meta{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin:4px 0 12px}
-.rd-item{
-  padding:11px 0;border-top:1px solid var(--line);
-}
-.rd-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.rd-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600}
-.rd-head span{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.rd-text{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);line-height:1.7;margin-top:5px;white-space:pre-wrap}
 .rd-anchor{
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);
   margin-top:6px;padding-left:8px;border-left:2px solid var(--accent);
@@ -360,13 +353,9 @@ input,textarea{font:inherit;color:inherit}
   [data-pf-block]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
 .pf-hold-hl{background:rgba(168,80,58,.12);border-bottom:1px dotted rgba(168,80,58,.55);border-radius:2px}
-/* 划线评论弹层：顶部只留关闭钮，正文与输入框更满幅 */
+/* 划线评论弹层：顶部只留关闭钮，正文与输入框更满幅，输入识别与站外同一套 */
 .pn-top{display:flex;justify-content:flex-end;padding:4px 8px 0}
 .pn-body{padding:4px 10px 8px;max-height:55vh;overflow:auto}
-.pn-del{
-  background:none;border:none;padding:0 0 0 6px;color:var(--ink-3);
-  font-size:calc(10px * var(--font-scale) * var(--viewport-scale));cursor:pointer;
-}
 .pn-compose{
   margin:0 -10px;padding:10px 4px calc(14px + env(safe-area-inset-bottom));
   border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;
@@ -376,6 +365,8 @@ input,textarea{font:inherit;color:inherit}
   padding:9px 11px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));
   color:var(--ink);background:var(--card);line-height:1.6;
 }
+.pn-compose .clue-preview{margin:0}
+.pn-compose .verse-detect{margin:0}
 .pn-compose .btn{margin-top:0}
 .pf-outro{margin:22px 0 0;padding-top:14px;border-top:1px dashed var(--line)}
 .pf-outro .pf-p:last-child{margin-bottom:0}
@@ -1435,23 +1426,19 @@ a.me-item:active{background:var(--accent-soft)}
   display:flex;align-items:center;justify-content:space-between;
   font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);margin-top:10px;
 }
-.hl{
-  display:block;background:var(--card);border:1px solid var(--line);border-radius:12px;
-  padding:12px 13px;margin-bottom:7px;box-shadow:var(--shadow);
+/* 评论摘要卡：与树页评论同一套头像/昵称/时间/正文/线索规格，仅保留卡片式跳转入口 */
+.cmt.acmt{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px 12px;margin-bottom:7px;box-shadow:var(--shadow);cursor:pointer;
+  text-decoration:none;color:inherit;
 }
-.hl-text{
-  font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);line-height:1.75;
-  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;
+.cmt.acmt:active{border-color:var(--accent-soft)}
+.cmt-src,.cmt-edited{
+  font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:5px;
 }
-.hl-text::before{content:"“";color:var(--accent);font-weight:700}
-.hl-meta{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:8px}
 /* 作者页「关于某位作者诗词的评论」：直接显示完整评论文字，点一条进树定位 */
 .author-cmts{margin-top:2px}
 .author-cmts .sec-title{margin-top:12px}
-.acmt .hl-text{
-  display:block;overflow:visible;-webkit-line-clamp:unset;
-  white-space:pre-wrap;word-break:break-word;
-}
 .acmt-empty{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
   background:var(--card);border:1px dashed var(--line);border-radius:12px;
@@ -1927,33 +1914,20 @@ body.work-editing .tabbar{display:none}
   color:var(--ink-2);font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
   padding:2px 4px;flex:none;
 }
-/* 主评论做成浅色卡片，作者与正文加重，读起来更显眼 */
-.pn-item{padding:11px 0}
-.pn-item:not(.pn-reply){
-  background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:12px 13px;box-shadow:var(--shadow);margin-bottom:10px;
-}
-.pn-item:not(.pn-reply) .rd-head b{
-  color:var(--accent);font-size:calc(13px * var(--font-scale) * var(--viewport-scale));font-weight:700;
-}
-.pn-item:not(.pn-reply) .rd-text{
-  font-size:calc(14px * var(--font-scale) * var(--viewport-scale));
-  line-height:1.75;margin-top:6px;
-}
-.pn-replies{margin:2px 0 0 11px;padding-left:10px;border-left:2px solid var(--line)}
-.pn-reply{border-top:1px dashed var(--line);padding:9px 0 5px}
+/* 划线评论弹层的主评论与各级回复全部走 .cmt 树页规格，仅回复层级缩进不同 */
+.pn-item{padding:8px 2px}
+.pn-replies{margin:0 0 0 14px;padding-left:8px;border-left:1.5px solid var(--line)}
+.pn-reply{padding:8px 2px}
 .pn-reply:last-child{padding-bottom:2px}
 .pn-reply-to{
   display:block;margin-top:4px;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
   color:var(--accent);
 }
-.pn-actions{display:flex;align-items:center;gap:13px;margin-top:6px}
 .pn-act{
   font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
   color:var(--ink-3);padding:1px 0;
 }
 .pn-act:active{color:var(--accent)}
-.pn-act.danger{color:#a43a29}
 .pn-edit{display:flex;flex-direction:column;gap:7px;margin-top:6px}
 .pn-edit textarea{
   width:100%;min-height:72px;resize:vertical;border:1px solid var(--line);border-radius:8px;
@@ -1961,6 +1935,7 @@ body.work-editing .tabbar{display:none}
   line-height:1.65;background:var(--paper);outline:none;
 }
 .pn-edit textarea:focus{border-color:var(--accent)}
+.pn-edit .clue-preview,.pn-edit .verse-detect{margin:0}
 .pn-edit-acts{display:flex;align-items:center;gap:10px}
 .pn-edit-save{
   width:auto;margin-top:0;padding:6px 15px;border-radius:8px;

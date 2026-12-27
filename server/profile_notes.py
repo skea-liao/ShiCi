@@ -19,6 +19,7 @@ import json
 import re
 import sqlite3
 
+from server.clues import build_context, extract_clues
 from server.db import fetch_user, parse_verse_links
 from server.errors import ApiError
 from server.ids import new_id, now_iso
@@ -178,12 +179,27 @@ def _user_brief(conn: sqlite3.Connection, user_id: str, cache: dict[str, dict]) 
     return cache[user_id]
 
 
+def _clues_for(conn: sqlite3.Connection, text: str) -> list[dict]:
+    return extract_clues(text, _clue_context(conn))
+
+
+def _clue_context(conn: sqlite3.Connection):
+    """与树页评论复用同一份按库缓存的线索词表，保证线索 chip 规格一致。"""
+    try:
+        db_row = conn.execute("PRAGMA database_list").fetchone()
+        path = str(db_row[2]) if db_row and db_row[2] else ""
+    except Exception:
+        path = ""
+    return build_context(path) if path else None
+
+
 def _serialize_note(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
     viewer_id: str | None,
     users: dict[str, dict],
     parents: dict[str, sqlite3.Row],
+    clue_ctx=None,
 ) -> dict:
     uid = row["author_id"]
     author = _user_brief(conn, uid, users)
@@ -205,6 +221,7 @@ def _serialize_note(
         "author": author,
         "content": row["content"],
         "verse_links": parse_verse_links(row),
+        "clues": extract_clues(row["content"], clue_ctx),
         "created_at": created,
         "updated_at": updated or created,
         "edited": bool(updated and updated != created),
@@ -264,7 +281,8 @@ def list_notes(
         raise ApiError("NOT_FOUND", 404, "这条批注不存在")
     users: dict[str, dict] = {}
     parents = {r["id"]: r for r in rows}
-    items = [_serialize_note(conn, r, viewer_id, users, parents) for r in rows]
+    clue_ctx = _clue_context(conn)
+    items = [_serialize_note(conn, r, viewer_id, users, parents, clue_ctx) for r in rows]
     first = rows[0]
     return {
         "anchor": {
@@ -345,6 +363,7 @@ def add_note(
         "author": {"id": user_id, "nickname": u["nickname"] if u else "匿名"},
         "content": text,
         "verse_links": verse_links or [],
+        "clues": _clues_for(conn, text),
         "created_at": created_at,
         "updated_at": created_at,
         "edited": False,
@@ -415,6 +434,7 @@ def add_reply(
         "author": {"id": user_id, "nickname": u["nickname"] if u else "匿名"},
         "content": text,
         "verse_links": verse_links or [],
+        "clues": _clues_for(conn, text),
         "created_at": created_at,
         "updated_at": created_at,
         "edited": False,
@@ -449,6 +469,7 @@ def edit_note(
         "anchor_key": row["anchor_key"],
         "content": text,
         "verse_links": links,
+        "clues": _clues_for(conn, text),
         "created_at": row["created_at"],
         "updated_at": updated_at,
         "edited": bool(updated_at != row["created_at"]),
@@ -522,6 +543,8 @@ def profile_note_readings(
                 "node_id": "",
                 "author": users[uid],
                 "content": r["content"],
+                "verse_links": links,
+                "clues": extract_clues(r["content"], _clue_context(conn)),
                 "type": "note",
                 "anchor": {
                     "verse_id": "",

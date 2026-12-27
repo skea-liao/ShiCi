@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import sqlite3
 
+from server.clues import extract_clues_from_path
 from server.db import fetch_user, fetch_verse, parse_verse_links
 from server.profile_notes import profile_note_readings
+from server.trees import _db_path_of
 
 
 def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> dict:
@@ -72,6 +74,8 @@ def poem_readings(conn: sqlite3.Connection, poem_id: str, limit: int = 100) -> d
                 "tree_id": row["tree_id"],
                 "author": user_cache[uid],
                 "content": row["content"],
+                "verse_links": links,
+                "clues": extract_clues_from_path(row["content"], _db_path_of(conn)),
                 "type": row["type"],
                 "anchor": anchor_cache[aid],
                 "created_at": row["created_at"],

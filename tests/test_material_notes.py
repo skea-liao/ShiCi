@@ -173,3 +173,63 @@ def test_novel_material_notes_work(client):
     akey = note["anchor_key"]
     assert client.get(f"/api/v1/materials/{key}/notes/{akey}").json()["anchor"]["count"] == 2
     assert client.get(f"/api/v1/materials/chronicle:sushi/notes/{akey}").status_code == 404
+
+
+def test_unified_verse_links_and_clues_on_notes(client):
+    """划线评论与回复、共读、摘要卡统一支持 verse_links 与 clues（与站外同规格）。"""
+    u1, h1 = login(client, "阿岚")
+    u2, h2 = login(client, "老廖")
+    key = "chronicle:sushi"
+    blocks = {b["block_key"]: b["text"] for b in client.get(f"/api/v1/materials/{key}").json()["blocks"]}
+    anchor = _anchor(blocks, "六十六年，七卷")
+
+    text = "苏轼写「床前明月光疑是地上霜」，也写「举头望明月低头思故乡」，一起看唐代的月与雪。"
+    detected = client.post("/api/v1/verses/detect", json={"text": text}).json()["items"]
+    assert detected
+    chosen = [detected[0]]
+
+    # 显式 verse_links 走站外同一套白名单校验，不再扩大关联范围
+    created = client.post(
+        f"/api/v1/materials/{key}/notes",
+        json={**anchor, "content": text, "verse_links": chosen},
+        headers=h1,
+    )
+    assert created.status_code == 201, created.text
+    note = created.json()
+    assert len(note["verse_links"]) == 1
+    assert note["verse_links"][0]["verse_id"] == chosen[0]["verse_id"]
+    assert isinstance(note["clues"], list)
+    assert any(c["value"] in ("苏轼", "唐") for c in note["clues"])
+
+    # 传 [] 表示用户取消全部关联，尊重选择不自动 detect
+    empty = client.post(
+        f"/api/v1/materials/{key}/notes",
+        json={**anchor, "content": "但愿人长久，千里共婵娟", "verse_links": []},
+        headers=h2,
+    )
+    assert empty.status_code == 201
+    assert empty.json()["verse_links"] == []
+
+    # 编辑与回复同样支持显式 verse_links 与 clues
+    edited = client.patch(
+        f"/api/v1/materials/{key}/notes/{note['id']}",
+        json={"content": text, "verse_links": chosen},
+        headers=h1,
+    )
+    assert edited.status_code == 200
+    assert len(edited.json()["verse_links"]) == 1
+    replied = client.post(
+        f"/api/v1/materials/{key}/notes/{note['id']}/replies",
+        json={"content": text, "verse_links": chosen},
+        headers=h2,
+    )
+    assert replied.status_code == 201
+    assert replied.json()["verse_links"][0]["verse_id"] == chosen[0]["verse_id"]
+    assert isinstance(replied.json()["clues"], list)
+
+    detail = client.get(f"/api/v1/materials/{key}/notes/{note['anchor_key']}").json()
+    assert all("clues" in it and "verse_links" in it for it in detail["items"])
+    readings = client.get(f"/api/v1/readings?poem_id={chosen[0]['poem_id']}").json()
+    assert any(it.get("verse_links") and "clues" in it for it in readings["items"])
+    highlights = client.get("/api/v1/discover/feed").json().get("highlights", [])
+    assert all("clues" in it and "created_at" in it for it in highlights)
