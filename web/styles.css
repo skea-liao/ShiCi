@@ -1615,8 +1615,8 @@ a.me-item:active{background:var(--accent-soft)}
   padding:14px 14px 11px;margin-bottom:8px;box-shadow:var(--shadow);
 }
 .ftree-seed{
-  font-size:calc(18px * var(--font-scale) * var(--viewport-scale));font-weight:600;
-  color:var(--accent);line-height:1.55;letter-spacing:1px;
+  font-size:calc(15px * var(--font-scale) * var(--viewport-scale));font-weight:600;
+  color:var(--accent);line-height:1.55;letter-spacing:.6px;
 }
 .ftree-meta{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:4px}
 .ftree-note{
