@@ -1147,7 +1147,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # 2. 跑测试：测试用自带临时数据夹具，无需 poetry.db
-.venv/bin/python -m pytest -q     # 期望 345 passed / 9 skipped（需真实全量诗词库的用例跳过，自带临时数据夹具，无需 poetry.db）
+.venv/bin/python -m pytest -q     # 期望 346 passed / 9 skipped（需真实全量诗词库的用例跳过，自带临时数据夹具，无需 poetry.db）
 ```
 
 **跑测试不需要数据库**。只有要起完整应用（诗词检索）时才构建数据：
