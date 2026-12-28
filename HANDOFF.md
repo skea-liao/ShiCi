@@ -25,7 +25,7 @@
 
 ## 当前阶段
 
-**当前版本：`0.100.33`**（2026-12-28，线上已同步；测试 338 passed / 9 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
+**当前版本：`0.100.33`**（2026-12-28，线上已同步；测试 345 passed / 9 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
 
 ### 近期进展（v0.88.0 – v0.100.33）
 
@@ -1144,7 +1144,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # 2. 跑测试：测试用自带临时数据夹具，无需 poetry.db
-.venv/bin/python -m pytest -q     # 期望 338 passed / 9 skipped（需真实全量诗词库的用例跳过，自带临时数据夹具，无需 poetry.db）
+.venv/bin/python -m pytest -q     # 期望 345 passed / 9 skipped（需真实全量诗词库的用例跳过，自带临时数据夹具，无需 poetry.db）
 ```
 
 **跑测试不需要数据库**。只有要起完整应用（诗词检索）时才构建数据：
