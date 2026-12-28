@@ -115,6 +115,8 @@ def test_comment_share_card_qr_and_full_sentence_highlight(client):
     assert "for (let r = 0; r < n; r++)" in card and "if (row[c] === '1') ctx.fillRect(" in card
     assert "drawShareQr(ctx, qrBoxX + QR_PAD, qrBoxY + QR_PAD, QR_SIZE);" in card
     assert "ctx.fillStyle = C.qrPaper;" in card and "ctx.fillStyle = C.qrInk;" in card
+    assert "ctx.fillStyle = C.ink2;" in card
+    assert "ctx.font = `700 10px ${SANS}`;" in card
     assert "ctx.fillText('扫码进站', qrBoxX + QR_BOX / 2, qrBoxY + QR_BOX + 6);" in card
     assert "const qrBoxX = contentX + contentW - QR_BOX;" in card
     assert "+ FOOT_H" in card

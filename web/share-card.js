@@ -1,8 +1,8 @@
 /* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
    纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响；二维码矩阵内嵌（见 SHARE_QR）。 */
 
-import { T2S } from './t2s.js?v=0.100.35';
-import { normalizeText } from './variants.js?v=0.100.35';
+import { T2S } from './t2s.js?v=0.100.36';
+import { normalizeText } from './variants.js?v=0.100.36';
 
 // 与站内展示同一套异体字规范化 + 繁简转换，默认简体（可通过 simplified:false 跟随繁体偏好）
 function cardText(value, simplified = true) {
@@ -666,8 +666,8 @@ function renderCanvas(data, poem) {
   roundRect(ctx, qrBoxX + .5, qrBoxY + .5, QR_BOX - 1, QR_BOX - 1, 6);
   ctx.stroke();
   drawShareQr(ctx, qrBoxX + QR_PAD, qrBoxY + QR_PAD, QR_SIZE);
-  ctx.fillStyle = C.ink3;
-  ctx.font = `9.5px ${SANS}`;
+  ctx.fillStyle = C.ink2;
+  ctx.font = `700 10px ${SANS}`;
   ctx.textAlign = 'center';
   ctx.fillText('扫码进站', qrBoxX + QR_BOX / 2, qrBoxY + QR_BOX + 6);
   ctx.textAlign = 'left';
