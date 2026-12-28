@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.27';
-import { normalizeText } from './variants.js?v=0.100.27';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.27';
-import { openShareCard } from './share-card.js?v=0.100.27';
+import { T2S } from './t2s.js?v=0.100.28';
+import { normalizeText } from './variants.js?v=0.100.28';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.28';
+import { openShareCard } from './share-card.js?v=0.100.28';
 
 const API = '/api/v1';
 
@@ -1641,7 +1641,13 @@ function commentMenuBtn(act, label, id, danger = false) {
 function bindCommentMenu(container, onAct) {
   container.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-act]');
-    if (!btn) return;
+    if (!btn) {
+      // 内联编辑框的「保存 / 取消」不走「···」菜单，同样交给统一动作分发
+      if (event.target.closest('[data-pn-edit-save],[data-pn-edit-cancel]')) {
+        onAct('', '', null, event);
+      }
+      return;
+    }
     const act = btn.dataset.act;
     if (act === 'more') {
       const card = btn.closest('.cmt');
@@ -3726,7 +3732,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.27`),
+      fetch(`./chronicle_sushi.html?v=0.100.28`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3802,7 +3808,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.27`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.28`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

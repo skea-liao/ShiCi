@@ -72,6 +72,7 @@ def test_work_page_all_notes_and_offset_actions_contract(client):
     assert 'async function openAnnotationSheet({' in app and 'const findItem = (id)' in app
     assert 'bindCommentMenu(body,' in app and 'commentMenuBtn(\'reply\'' in app
     assert 'commentMenuBtn(\'edit\'' in app and 'commentMenuBtn(\'delete\'' in app
+    assert '[data-pn-edit-save],[data-pn-edit-cancel]' in app
     assert '.work-all-cmts{' in styles and '.wan-quote{' in styles
 
     # 划线句占满整行，定位入口内联在句末（不预留大片空白列）
