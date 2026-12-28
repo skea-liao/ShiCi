@@ -66,12 +66,19 @@ def test_work_page_all_notes_and_offset_actions_contract(client):
     assert '.work-own{position:absolute;top:6px;right:2px' in styles
     assert '.work-more-menu[hidden]{display:none}' in styles
 
-    # 全文评论入口与聚合接口
+    # 全文评论入口与聚合接口：直接复用统一评论弹层内核，支持回复/编辑/删除
     assert 'data-work-all-cmts' in app and '本文全部评论' in app
-    assert '/notes/all`' in app and 'async function openWorkAllNotesSheet' in app
+    assert '/notes/all`' in app and 'scope: \'work\', targetId: workId, all: true' in app
+    assert 'async function openAnnotationSheet({' in app and 'const findItem = (id)' in app
+    assert 'bindCommentMenu(body,' in app and 'commentMenuBtn(\'reply\'' in app
+    assert 'commentMenuBtn(\'edit\'' in app and 'commentMenuBtn(\'delete\'' in app
     assert '.work-all-cmts{' in styles and '.wan-quote{' in styles
 
-    # 点击评论或划线句跳回正文对应划线位置并高亮
+    # 划线句占满整行，定位入口内联在句末（不预留大片空白列）
+    assert 'class="wan-jump"' in app and '.wan-quote-txt{display:block;width:100%}' in styles
+    assert '.wan-jump-hint' not in app and '.wan-jump-hint' not in styles
+
+    # 点击划线句或「定位正文」跳回正文对应划线位置并高亮
     assert 'function focusWorkAnchor(anchorKey, blockKey)' in app
     assert '.pf-annot[data-ann-key="' in app
     assert "target.scrollIntoView({ behavior: 'smooth', block: 'center' })" in app
