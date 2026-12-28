@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.23';
-import { normalizeText } from './variants.js?v=0.100.23';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.23';
-import { openShareCard } from './share-card.js?v=0.100.23';
+import { T2S } from './t2s.js?v=0.100.24';
+import { normalizeText } from './variants.js?v=0.100.24';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.24';
+import { openShareCard } from './share-card.js?v=0.100.24';
 
 const API = '/api/v1';
 
@@ -1615,7 +1615,11 @@ function commentCard(item, opts = {}) {
     .filter(Boolean).join(' ');
   const cls = ['cmt', opts.cls || '', opts.folded ? 'folded' : ''].filter(Boolean).join(' ');
   const shareBtn = shareKey
-    ? '<button class="cmt-share" type="button" data-act="share" aria-label="分享为图片" title="分享为图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="14" height="12" rx="2"></rect><path d="M17 8h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-2"></path><path d="M10 12l4-4M10 8h4V4"></path></svg></button>'
+    ? '<button class="cmt-share" type="button" data-act="share" aria-label="分享为图片" title="分享为图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"></path><path d="M8.5 6.5 12 3l3.5 3.5"></path><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg><span>分享图片</span></button>'
+    : '';
+  const hasClues = Array.isArray(item.clues) && item.clues.length > 0;
+  const foot = (shareBtn || hasClues)
+    ? `<div class="cmt-foot">${clueChips(item.clues)}${shareBtn}</div>`
     : '';
   return `<${tag} class="${cls}"${attrs ? ` ${attrs}` : ''}>
     <div class="cmt-avatar">${esc(initials(nickname))}</div>
@@ -1623,11 +1627,11 @@ function commentCard(item, opts = {}) {
       <div class="cmt-head">
         <b>${esc(nickname)}</b>
         <time>${opts.timeText || fmtTime(item.created_at)}</time>
-        <span class="cmt-head-acts">${shareBtn}${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}</span>
+        <span class="cmt-head-acts">${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}</span>
       </div>
       ${item.content ? `<div class="cmt-text">${renderLinkedText(item.content, item.verse_links, item.anchor || null)}</div>` : ''}
       ${opts.extra || ''}
-      ${clueChips(item.clues)}
+      ${foot}
       ${hasMenu ? `<div class="cmt-menu">${menu.join('')}</div>` : ''}
     </div>
   </${tag}>`;
@@ -3705,7 +3709,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.23`),
+      fetch(`./chronicle_sushi.html?v=0.100.24`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3781,7 +3785,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.23`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.24`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

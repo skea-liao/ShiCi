@@ -2003,15 +2003,26 @@ html[data-theme="dark"] .co-tag{color:#13201e}
   .we-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 }
 
-/* ── 评论分享为图片 ── */
+/* ── 评论分享为图片：正文下方朱砂胶囊，与线索 chip 同行 ── */
 .cmt-head-acts{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
-.cmt-share,.cmt-more{
+.cmt-more{
   display:inline-flex;align-items:center;justify-content:center;
   width:24px;height:22px;border-radius:6px;color:var(--ink-3);line-height:1;
 }
-.cmt-share{color:var(--ink-2)}
-.cmt-share svg{width:14px;height:14px}
-.cmt-share:hover,.cmt-share:active,.cmt-more:hover,.cmt-more:active{background:var(--accent-soft);color:var(--accent)}
+.cmt-more:hover,.cmt-more:active{background:var(--accent-soft);color:var(--accent)}
+.cmt-foot{display:flex;align-items:center;gap:8px;margin-top:7px;min-width:0}
+.cmt-foot .clue-line{flex:1;min-width:0;margin-top:0}
+.cmt-share{
+  display:inline-flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;
+  height:26px;padding:0 10px;border-radius:14px;line-height:1;
+  background:linear-gradient(180deg,#fbece4 0%,#f4ded4 100%);
+  border:1px solid rgba(168,80,58,.34);color:var(--accent);
+  font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.3px;
+  box-shadow:0 1px 4px rgba(168,80,58,.08);
+  transition:background-color .16s ease,color .16s ease,transform .12s ease;
+}
+.cmt-share svg{width:13px;height:13px;flex-shrink:0}
+.cmt-share:hover,.cmt-share:active{background:var(--accent);border-color:var(--accent);color:#fff;transform:scale(.97)}
 .share-overlay{
   position:fixed;inset:0;z-index:400;
   background:rgba(28,22,18,.74);backdrop-filter:blur(3px);

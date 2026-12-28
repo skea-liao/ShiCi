@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.24",
+        "date": "2026-12-28",
+        "title": '分享按钮改版',
+        "changes": [
+            '评论分享按钮改为正文下方朱砂色「分享图片」胶囊，与线索同行，更醒目易找',
+        ],
+    },
+    {
         "version": "0.100.23",
         "date": "2026-12-28",
         "title": '修复分享卡片标红、繁体与标点换行',
