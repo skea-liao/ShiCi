@@ -75,12 +75,11 @@ def sync(old: str, new: str, title: str, changes: list[str], note: str) -> None:
     s = s.replace(f"当前版本 v{old}", f"当前版本 v{new}")
     s = s.replace(f"当前版本：`{old}`", f"当前版本：`{new}`")
     s = s.replace(f"（v{old}，`git archive` 上传）", f"（v{new}，增量同步上传）")
-    # 概要行末尾追一条本版摘要（只追一次，紧接在旧版摘要之后）
-    marker = "（详见下）。"
+    # 在「近期进展」段末追一条本版摘要（只追一次，下次「对齐」时可归并进阶段段落）
+    marker = "\n### 历史阶段"
     idx = s.find(marker)
-    if idx != -1 and f"v{new} " not in s:
-        insert_at = idx + len(marker)
-        s = s[:insert_at] + f"；v{new} {title}" + s[insert_at:]
+    if idx != -1 and f"**v{new}**" not in s:
+        s = s[:idx] + f"\n- **v{new}** {title}" + s[idx:]
     p.write_text(s, encoding="utf-8")
 
 
