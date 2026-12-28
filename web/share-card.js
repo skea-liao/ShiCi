@@ -1,6 +1,18 @@
 /* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
    纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响。 */
 
+import { T2S } from './t2s.js?v=0.100.23';
+import { normalizeText } from './variants.js?v=0.100.23';
+
+// 与站内展示同一套异体字规范化 + 繁简转换，默认简体（可通过 simplified:false 跟随繁体偏好）
+function cardText(value, simplified = true) {
+  const s = normalizeText(value);
+  if (!simplified) return s;
+  let out = '';
+  for (const ch of String(s == null ? '' : s)) out += (T2S[ch] || ch);
+  return out;
+}
+
 const API = '/api/v1';
 const W = 360;              // 逻辑宽（实际按 DPR=2 输出 720px 高清图）
 const DPR = 2;
@@ -24,7 +36,21 @@ const C = {
   gold: '#b08d4f',
 };
 
-const stripPunct = (s) => String(s || '').replace(/[，。！？；、,\s.!?;:：""''（）()《》「」]/g, '');
+const PUNCT_CLASS = /[，。！？；、,.!?;:：…""''（）()《》「」]/.source;
+const PUNCT_RE = new RegExp(PUNCT_CLASS, 'g');
+const PUNCT_TEST = new RegExp(PUNCT_CLASS);
+const SENTENCE_PUNCT = /^[，。！？；、,.!?;:：]$/;
+const stripPunct = (s) => String(s || '').replace(PUNCT_RE, '').replace(/\s/g, '');
+
+// 把高亮区间两侧紧邻的句读标点一并纳入，使整句引用连标点一起标红。
+function expandPunctuation(ranges, text) {
+  return mergeRanges(ranges.map(([s, e]) => {
+    let a = s, b = e;
+    while (a > 0 && SENTENCE_PUNCT.test(text[a - 1])) a--;
+    while (b < text.length && SENTENCE_PUNCT.test(text[b])) b++;
+    return [a, b];
+  }));
+}
 
 // 逐字符归一化映射：在带标点的原文里定位去标点后的短语，返回 [start, end) 区间。
 function findPhraseRanges(text, phrases) {
@@ -32,7 +58,7 @@ function findPhraseRanges(text, phrases) {
   let flat = '';
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
-    if (/[，。！？；、,\s.!?;:：""''（）()《》「」]/.test(ch)) continue;
+    if (PUNCT_TEST.test(ch) || /\s/.test(ch)) continue;
     map.push(i);
     flat += ch;
   }
@@ -48,7 +74,7 @@ function findPhraseRanges(text, phrases) {
       at = flat.indexOf(q, at + 1);
     }
   }
-  return mergeRanges(ranges);
+  return expandPunctuation(mergeRanges(ranges), text);
 }
 
 function mergeRanges(ranges) {
@@ -105,21 +131,41 @@ function drawRichLine(ctx, text, x, y, maxWidth, ranges, { align = 'left', font,
   return total * scale;
 }
 
+const NO_LINE_START = /^[，。！？；、,.!?;:：）》」』”’…]/;
+
+// 按避头标点折行，并返回每行在原文中的起始下标，供高亮区间精确映射（含换行符）。
 function wrapText(ctx, text, maxWidth) {
   ctx.textBaseline = 'top';
   const lines = [];
-  for (const raw of String(text || '').split('\n')) {
+  const source = String(text || '');
+  let base = 0;
+  for (const raw of source.split('\n')) {
     let line = '';
+    let start = base;
     for (const ch of raw) {
       const next = line + ch;
       if (line && ctx.measureText(next).width > maxWidth) {
-        lines.push(line);
-        line = ch;
+        if (NO_LINE_START.test(ch)) {
+          if (line.length > 1) {
+            // 把上一行末字连同标点一起带到下一行，标点不单独占一行
+            const carry = line.slice(-1);
+            lines.push({ text: line.slice(0, -1), start });
+            start += line.length - 1;
+            line = carry + ch;
+          } else {
+            line = next; // 上一行仅 1 字，标点挂在行尾
+          }
+        } else {
+          lines.push({ text: line, start });
+          start += line.length;
+          line = ch;
+        }
       } else {
         line = next;
       }
     }
-    if (line) lines.push(line);
+    if (line) lines.push({ text: line, start });
+    base += raw.length + 1; // +1 计入被 split 消耗的换行符
   }
   return lines;
 }
@@ -256,8 +302,16 @@ async function resolvePoem(data) {
     || data.root?.poem_id
     || data.poem?.poem_id
     || '';
+  const simplified = data.simplified !== false;
+  const normalizePoem = (p) => p ? {
+    ...p,
+    title: cardText(p.title, simplified),
+    author: cardText(p.author, simplified),
+    dynasty: cardText(p.dynasty, simplified),
+    paragraphs: (Array.isArray(p.paragraphs) ? p.paragraphs : []).map((x) => cardText(x, simplified)),
+  } : null;
   const fetched = await fetchPoem(id);
-  if (fetched) return fetched;
+  if (fetched) return normalizePoem(fetched);
   const paragraphs = data.root?.paragraphs?.length ? data.root.paragraphs
     : (data.poem?.paragraphs || []);
   const title = data.root?.title || data.anchor?.title || data.poem?.title
@@ -265,10 +319,36 @@ async function resolvePoem(data) {
   const author = data.root?.author || data.anchor?.author || data.poem?.author || links[0]?.author || '';
   const dynasty = data.root?.dynasty || data.poem?.dynasty || '';
   if (paragraphs.length < 2 && title) {
-    const found = await searchPoemByTitle(title, author);
-    if (found && found.paragraphs.length) return found;
+    const found = await searchPoemByTitle(cardText(title, simplified), cardText(author, simplified));
+    if (found && found.paragraphs.length) return normalizePoem(found);
   }
-  return { title, author, dynasty, paragraphs, verses: [] };
+  return normalizePoem({ title, author, dynasty, paragraphs, verses: [] });
+}
+
+function normalizeShareData(raw) {
+  const d = raw || {};
+  const simplified = d.simplified !== false;
+  return {
+    ...d,
+    simplified,
+    content: cardText(d.content, simplified),
+    author: typeof d.author === 'string' ? cardText(d.author, simplified) : d.author,
+    verse_links: (Array.isArray(d.verse_links) ? d.verse_links : []).map((l) => ({
+      ...l,
+      content: cardText(l.content, simplified),
+      text: cardText(l.text, simplified),
+    })),
+    anchor: d.anchor ? {
+      ...d.anchor,
+      content: cardText(d.anchor.content, simplified),
+      title: cardText(d.anchor.title, simplified),
+    } : null,
+    clues: (Array.isArray(d.clues) ? d.clues : []).map((c) => ({
+      ...c,
+      value: cardText(c.value, simplified),
+      label: cardText(c.label, simplified),
+    })),
+  };
 }
 
 function renderCanvas(data, poem) {
@@ -279,7 +359,9 @@ function renderCanvas(data, poem) {
 
   const linkPhrases = [];
   for (const l of (Array.isArray(data.verse_links) ? data.verse_links : [])) {
-    if (l && l.content) linkPhrases.push(l.content);
+    if (!l) continue;
+    if (l.content) linkPhrases.push(l.content);
+    if (l.text && l.text !== l.content) linkPhrases.push(l.text);
   }
   if (data.anchor?.content) linkPhrases.push(data.anchor.content);
 
@@ -375,7 +457,7 @@ function renderCanvas(data, poem) {
 
   // 诗题与作者
   ctx.font = titleFont;
-  for (const line of titleLines) {
+  for (const { text: line } of titleLines) {
     drawRichLine(ctx, line, contentX, y, contentW, [], { align: 'center', font: titleFont, color: C.ink });
     y += 28;
   }
@@ -427,7 +509,7 @@ function renderCanvas(data, poem) {
   y += 24;
 
   // 评论者
-  const nickname = (data.author && (data.author.nickname || data.author)) || '匿名';
+  const nickname = cardText((data.author && (data.author.nickname || data.author)) || '匿名', data.simplified !== false);
   ctx.fillStyle = C.accentSoft;
   ctx.beginPath();
   ctx.arc(contentX + 15, y + 15, 15, 0, Math.PI * 2);
@@ -463,10 +545,9 @@ function renderCanvas(data, poem) {
     : [];
   const allRanges = directRanges.length ? directRanges : bodyRanges;
   ctx.font = bodyFont;
-  let offset = 0;
-  for (const line of commentLines) {
+  for (const { text: line, start } of commentLines) {
     const shifted = allRanges
-      .map(([s, e]) => [s - offset, e - offset])
+      .map(([s, e]) => [s - start, e - start])
       .filter(([s, e]) => e > 0 && s < line.length)
       .map(([s, e]) => [Math.max(0, s), Math.min(line.length, e)]);
     drawRichLine(ctx, line, contentX, y, contentW, shifted, {
@@ -475,7 +556,6 @@ function renderCanvas(data, poem) {
       lineHeight: commentLineHeight,
     });
     y += commentLineHeight;
-    offset += line.length;
   }
 
   // 线索小标签
@@ -572,7 +652,7 @@ function showPreview(dataUrl, title, blob) {
   document.body.appendChild(overlay);
 }
 
-export async function openShareCard(data) {
+export async function openShareCard(raw) {
   const toast = (msg) => {
     const el = document.getElementById('toast');
     if (!el) return;
@@ -583,8 +663,9 @@ export async function openShareCard(data) {
   };
   toast('正在生成分享图片…');
   try {
-    const poem = await resolvePoem(data || {});
-    const canvas = renderCanvas(data || {}, poem);
+    const data = normalizeShareData(raw);
+    const poem = await resolvePoem(data);
+    const canvas = renderCanvas(data, poem);
     const url = canvas.toDataURL('image/png');
     const blob = dataUrlToBlob(url);
     const toastEl = document.getElementById('toast');

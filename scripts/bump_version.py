@@ -44,7 +44,7 @@ def sync(old: str, new: str, title: str, changes: list[str], note: str) -> None:
     (ROOT / "VERSION").write_text(new + "\n", encoding="utf-8")
 
     # 2. 所有前端资源戳 ?v=OLD（含契约测试里的断言；只替换当前旧版本，不动哨兵版本号）
-    for name in ("web/index.html", "web/app.js", "tests/test_web.py"):
+    for name in ("web/index.html", "web/app.js", "web/share-card.js", "tests/test_web.py"):
         p = ROOT / name
         s = p.read_text(encoding="utf-8")
         s = s.replace(f"?v={old}", f"?v={new}")

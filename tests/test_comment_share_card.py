@@ -19,8 +19,14 @@ def test_comment_share_card_assets_and_behavior(client):
     assert 'data-share-key="${esc(shareKey)}"' in app
     assert "if (act === 'share') return;" in app
     assert "commentShareRegistry.get(card.dataset.shareKey)" in app
-    assert "if (data) openShareCard(data);" in app
+    assert "if (data) openShareCard({ ...data, simplified: session.script === 'simplified' });" in app
     assert "poem: tree.root || null," in app
+
+    # 繁简统一：复用站内异体字规范化与 t2s 映射，默认简体、跟随站内偏好
+    assert "import { T2S } from './t2s.js?v=" in card
+    assert "import { normalizeText } from './variants.js?v=" in card
+    assert "function cardText(value, simplified = true)" in card
+    assert "function normalizeShareData(raw)" in card
 
     # 诗句全文：优先锚点/引用诗，取 /poems/{id} 全文；过长按行数与字数截断标「后略」
     assert "const API = '/api/v1';" in card
@@ -52,6 +58,14 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "ctx.scale(DPR, DPR)" in card
     assert "findPhraseRanges(line, linkPhrases)" in card
     assert "const allRanges = directRanges.length ? directRanges : bodyRanges;" in card
+    # 标红整句连标点着色，标点不独占一行，且按原文下标映射高亮区间避免换行错位
+    assert "function expandPunctuation(ranges, text)" in card
+    assert "return expandPunctuation(mergeRanges(ranges), text);" in card
+    assert "const NO_LINE_START = " in card
+    assert "lines.push({ text: line.slice(0, -1), start });" in card
+    assert "base += raw.length + 1;" in card
+    assert "for (const { text: line, start } of commentLines)" in card
+    assert "for (const { text: line } of titleLines)" in card
     assert "const poemBoldFont = `700 15.5px ${SERIF}`;" in card
     assert "align: 'center', font: poemFont, accentFont: poemBoldFont" in card
     assert "ctx.font = p.hi ? accentFont : font;" in card
