@@ -21,9 +21,9 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "commentShareRegistry.get(card.dataset.shareKey)" in app
     assert "if (data) openShareCard({ ...data, simplified: session.script === 'simplified' });" in app
     assert "poem: tree.root || null," in app
-    # 显眼的朱砂胶囊按钮：带「分享图片」文案，落在正文下方操作行（与线索 chip 同行）
-    assert "<span>分享图片</span></button>" in app
-    assert '<div class="cmt-foot">${clueChips(item.clues)}${shareBtn}</div>' in app
+    # 轻量小图标：无文字，紧挨「···」放在评论头部，不抢正文
+    assert "<span>分享图片</span>" not in app
+    assert '<span class="cmt-head-acts">${shareBtn}${hasMenu ?' in app
 
     # 繁简统一：复用站内异体字规范化与 t2s 映射，默认简体、跟随站内偏好
     assert "import { T2S } from './t2s.js?v=" in card
@@ -78,8 +78,8 @@ def test_comment_share_card_assets_and_behavior(client):
 
     # 预览与导出：长按保存 + 下载按钮 + 支持时系统分享
     assert ".share-overlay" in styles and ".share-img" in styles and ".cmt-share" in styles
-    assert ".cmt-foot{" in styles and "border-radius:14px" in styles
-    assert "background:linear-gradient(180deg,#fbece4" in styles
+    assert ".cmt-head-acts{" in styles and "gap:2px" in styles
+    assert ".cmt-share svg{width:14px;height:14px}" in styles
     assert "长按图片保存" in card
     assert "data-share-download" in card and "a.download" in card
     assert "navigator.canShare" in card and "navigator.share({ files: [file]" in card

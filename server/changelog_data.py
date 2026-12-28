@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.25",
+        "date": "2026-12-28",
+        "title": '分享按钮回归轻量',
+        "changes": [
+            '去掉「分享图片」文字与胶囊底色，改为头部紧挨「···」的朱砂小图标，不抢评论主体',
+        ],
+    },
+    {
         "version": "0.100.24",
         "date": "2026-12-28",
         "title": '分享按钮改版',
