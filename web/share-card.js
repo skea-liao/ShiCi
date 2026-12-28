@@ -1,8 +1,8 @@
 /* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
-   纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响。 */
+   纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响；二维码矩阵内嵌（见 SHARE_QR）。 */
 
-import { T2S } from './t2s.js?v=0.100.34';
-import { normalizeText } from './variants.js?v=0.100.34';
+import { T2S } from './t2s.js?v=0.100.35';
+import { normalizeText } from './variants.js?v=0.100.35';
 
 // 与站内展示同一套异体字规范化 + 繁简转换，默认简体（可通过 simplified:false 跟随繁体偏好）
 function cardText(value, simplified = true) {
@@ -22,6 +22,10 @@ const MAX_POEM_LINES = 24;  // 排版合并后最多保留行数，超出则「�
 const MAX_POEM_CHARS = 180; // 诗句最多保留字数，超出则「后略」
 const MAX_LINE_CHARS = 14;  // 相邻短句合并成一行的字数上限（不含标点）
 const MAX_COMMENT_CHARS = 520;
+const QR_SIZE = 62.5;       // 25×25 模块 × 2.5 逻辑像素（DPR=2 → 每模块 5 物理像素，边缘锐利）
+const QR_PAD = 3.5;         // 二维码白底内边距
+const QR_BOX = QR_SIZE + QR_PAD * 2; // 69.5
+const FOOT_H = 136;         // 底部落款区：分隔线 + 文案/印章 + 二维码/扫码小字
 const SERIF = '"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif';
 const SANS = '"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif';
 const C = {
@@ -34,12 +38,45 @@ const C = {
   accent: '#a8503a',
   accentSoft: '#f0e0d8',
   gold: '#b08d4f',
+  qrInk: '#1f1a16',
+  qrPaper: '#ffffff',
 };
+
+// 分享图右下角二维码：内容为站内网址 http://101.34.205.36:8100/app/
+// 25×25 模块、ECC M，由 scripts/gen_share_qr.py 生成；更换网址后重跑脚本替换本常量即可。
+const SHARE_QR = [
+  '1111111001111111001111111',
+  '1000001010110011101000001',
+  '1011101010111000101011101',
+  '1011101011000011101011101',
+  '1011101001010000101011101',
+  '1000001001001010001000001',
+  '1111111010101010101111111',
+  '0000000010100110100000000',
+  '1000001010000101011001110',
+  '0100010110010010001011110',
+  '1100011101010000011001011',
+  '0110000000101101010001001',
+  '1011111001111011110110001',
+  '1111110001000100110000010',
+  '1010001110010011001011011',
+  '1011010011011000000010101',
+  '1001111000011001111111100',
+  '0000000010101001100010000',
+  '1111111001011110101011101',
+  '1000001001100010100010101',
+  '1011101001110000111110111',
+  '1011101001001100100101101',
+  '1011101001001001001110101',
+  '1000001000100000110111101',
+  '1111111010100100001011001',
+];
 
 const PUNCT_CLASS = /[，。！？；、,.!?;:：…""''（）()《》「」]/.source;
 const PUNCT_RE = new RegExp(PUNCT_CLASS, 'g');
 const PUNCT_TEST = new RegExp(PUNCT_CLASS);
 const SENTENCE_PUNCT = /^[，。！？；、,.!?;:：]$/;
+const SENTENCE_END = /[。！？!?；;]/;
 const stripPunct = (s) => String(s || '').replace(PUNCT_RE, '').replace(/\s/g, '');
 
 // 把高亮区间两侧紧邻的句读标点一并纳入，使整句引用连标点一起标红。
@@ -87,6 +124,24 @@ function mergeRanges(ranges) {
     else out.push(sorted[i].slice());
   }
   return out;
+}
+
+// 诗句全文里的引用高亮扩展到所在完整句：评论挂的是半句（如「国破山河在」）时，
+// 把同一联/同一句的其余分句一并标红；已含句末标点的整句引用不再向左带出上一句。
+function expandRangesToSentence(text, ranges) {
+  return mergeRanges(ranges.map(([s, e]) => {
+    let a = s, b = e;
+    let closed = false;
+    for (let i = s; i < e; i++) {
+      if (SENTENCE_END.test(text[i])) { closed = true; break; }
+    }
+    if (!closed) {
+      while (a > 0 && !SENTENCE_END.test(text[a - 1])) a--;
+    }
+    while (b < text.length && !SENTENCE_END.test(text[b])) b++;
+    if (b < text.length && SENTENCE_END.test(text[b])) b++;
+    return [a, b];
+  }));
 }
 
 // 按高亮区间把一行拆成「普通 / 朱砂」片段，逐段测量绘制，支持左对齐与居中。
@@ -193,6 +248,21 @@ function seal(ctx, x, y, size, char) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(char, x + size / 2, y + size / 2 + 1);
+  ctx.restore();
+}
+
+// 分享图二维码：按内嵌矩阵逐格绘制深墨模块（不引入前端第三方库）。
+function drawShareQr(ctx, x, y, size) {
+  const n = SHARE_QR.length;
+  const cell = size / n;
+  ctx.save();
+  ctx.fillStyle = C.qrInk;
+  for (let r = 0; r < n; r++) {
+    const row = SHARE_QR[r];
+    for (let c = 0; c < n; c++) {
+      if (row[c] === '1') ctx.fillRect(x + c * cell, y + r * cell, cell, cell);
+    }
+  }
   ctx.restore();
 }
 
@@ -408,7 +478,7 @@ function renderCanvas(data, poem) {
     + 10
     + (commentLines.length ? commentLines.length * commentLineHeight : 18)
     + (clueList.length ? 34 : 0)
-    + 88                                       // 底部落款（留白 + 两行文案 + 印章）
+    + FOOT_H                                   // 底部落款（两行文案 + 印章 + 二维码）
     + cardY
   );
   canvas.height = totalH * DPR;
@@ -470,9 +540,9 @@ function renderCanvas(data, poem) {
     y += 22;
   }
 
-  // 诗句全文（引用句朱砂标红）
+  // 诗句全文（引用句朱砂标红；半句引用扩展到所在完整句）
   for (const line of poemSel.lines) {
-    const ranges = findPhraseRanges(line, linkPhrases);
+    const ranges = expandRangesToSentence(line, findPhraseRanges(line, linkPhrases));
     drawRichLine(ctx, line, contentX, y, contentW, ranges, {
       align: 'center', font: poemFont, accentFont: poemBoldFont, color: C.ink,
     });
@@ -577,20 +647,40 @@ function renderCanvas(data, poem) {
     y += 30;
   }
 
-  // 底部落款：统一左右对齐网格，两行品牌文案与右侧「诗」印章垂直居中对齐
-  const footY = totalH - cardY - 56;
+  // 底部落款：左侧两行品牌文案 + 印章，右侧站点二维码（扫码进站）
+  const footBase = totalH - cardY;
+  const footLineY = footBase - 116;
   ctx.strokeStyle = C.line;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(contentX, footY - 10.5);
-  ctx.lineTo(contentX + contentW, footY - 10.5);
+  ctx.moveTo(contentX, footLineY + .5);
+  ctx.lineTo(contentX + contentW, footLineY + .5);
   ctx.stroke();
+
+  const qrBoxX = contentX + contentW - QR_BOX;
+  const qrBoxY = footLineY + 14;
+  ctx.fillStyle = C.qrPaper;
+  roundRect(ctx, qrBoxX, qrBoxY, QR_BOX, QR_BOX, 6);
+  ctx.fill();
+  ctx.strokeStyle = C.line;
+  roundRect(ctx, qrBoxX + .5, qrBoxY + .5, QR_BOX - 1, QR_BOX - 1, 6);
+  ctx.stroke();
+  drawShareQr(ctx, qrBoxX + QR_PAD, qrBoxY + QR_PAD, QR_SIZE);
+  ctx.fillStyle = C.ink3;
+  ctx.font = `9.5px ${SANS}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('扫码进站', qrBoxX + QR_BOX / 2, qrBoxY + QR_BOX + 6);
+  ctx.textAlign = 'left';
+
+  const textTop = qrBoxY + 18;
   ctx.fillStyle = C.ink2;
   ctx.font = `13px ${SERIF}`;
-  ctx.fillText('以诗达意，以文会友', contentX, footY + 2);
+  ctx.fillText('以诗达意，以文会友', contentX, textTop);
+  const brandW = ctx.measureText('以诗达意，以文会友').width;
   ctx.fillStyle = C.ink3;
   ctx.font = smallFont;
-  ctx.fillText('93万首诗词，随便查', contentX, footY + 23);
-  seal(ctx, cardX + cardW - INNER - 26, footY + 5, 26, '诗');
+  ctx.fillText('93万首诗词，随便查', contentX, textTop + 22);
+  seal(ctx, contentX + brandW + 14, textTop + 4, 26, '诗');
 
   return canvas;
 }

@@ -46,10 +46,10 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "ctx.fillText('一句一世界', contentX, y);" in card
     assert "'评'" not in card
     assert "诗词互联 · 一句一世界" not in card
-    # 全卡统一左右对齐网格：顶栏、评论、线索、落款同起于 contentX，印章与两行文案垂直居中
-    assert "ctx.fillText('以诗达意，以文会友', contentX, footY + 2);" in card
-    assert "ctx.fillText('93万首诗词，随便查', contentX, footY + 23);" in card
-    assert "seal(ctx, cardX + cardW - INNER - 26, footY + 5, 26, '诗');" in card
+    # 全卡统一左右对齐网格：顶栏、评论、线索同起于 contentX；落款左侧文案 + 印章，右侧二维码
+    assert "ctx.fillText('以诗达意，以文会友', contentX, textTop);" in card
+    assert "ctx.fillText('93万首诗词，随便查', contentX, textTop + 22);" in card
+    assert "seal(ctx, contentX + brandW + 14, textTop + 4, 26, '诗');" in card
     assert "wrapText(ctx, commentShown, contentW)" in card
     assert "drawRichLine(ctx, line, contentX, y, contentW, shifted" in card
     assert "let cx = contentX;" in card
@@ -83,3 +83,45 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "长按图片保存" in card
     assert "data-share-download" in card and "a.download" in card
     assert "navigator.canShare" in card and "navigator.share({ files: [file]" in card
+
+
+def test_comment_share_card_qr_and_full_sentence_highlight(client):
+    """分享图：右下角站点二维码（扫码进站）与半句引用扩展到完整句标红。"""
+    import pathlib
+    import re
+
+    card = client.get("/app/share-card.js").text
+
+    # 半句引用（如「国破山河在」）在诗句全文中扩展到所在完整句标红；
+    # 评论正文继续只标用户实际写下的引用，不扩句。
+    assert "const SENTENCE_END = /[。！？!?；;]/;" in card
+    assert "function expandRangesToSentence(text, ranges)" in card
+    assert "const ranges = expandRangesToSentence(line, findPhraseRanges(line, linkPhrases));" in card
+    assert "const directRanges = findPhraseRanges(commentShown, linkPhrases);" in card
+    # 引用已带句末标点时不向左带红上一句
+    assert "if (!closed) {" in card
+    assert "while (a > 0 && !SENTENCE_END.test(text[a - 1])) a--;" in card
+    assert "while (b < text.length && !SENTENCE_END.test(text[b])) b++;" in card
+
+    # 二维码：内嵌 25×25 矩阵，深墨逐格绘制在白底圆角块上，下方「扫码进站」
+    assert "const SHARE_QR = [" in card
+    assert "// 分享图右下角二维码：内容为站内网址 http://101.34.205.36:8100/app/" in card
+    assert "25×25 模块、ECC M，由 scripts/gen_share_qr.py 生成" in card
+    rows = re.findall(r"^  '([01]{25})',$", card, re.M)
+    assert len(rows) == 25
+    assert "const QR_SIZE = 62.5;" in card and "const QR_PAD = 3.5;" in card
+    assert "const FOOT_H = 136;" in card
+    assert "function drawShareQr(ctx, x, y, size)" in card
+    assert "for (let r = 0; r < n; r++)" in card and "if (row[c] === '1') ctx.fillRect(" in card
+    assert "drawShareQr(ctx, qrBoxX + QR_PAD, qrBoxY + QR_PAD, QR_SIZE);" in card
+    assert "ctx.fillStyle = C.qrPaper;" in card and "ctx.fillStyle = C.qrInk;" in card
+    assert "ctx.fillText('扫码进站', qrBoxX + QR_BOX / 2, qrBoxY + QR_BOX + 6);" in card
+    assert "const qrBoxX = contentX + contentW - QR_BOX;" in card
+    assert "+ FOOT_H" in card
+
+    # 生成脚本：换网址（如正式域名）时重跑生成新矩阵
+    script = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "gen_share_qr.py"
+    assert script.exists()
+    src = script.read_text(encoding="utf-8")
+    assert "ERROR_CORRECT_M" in src and "DEFAULT_URL" in src
+    assert "http://101.34.205.36:8100/app/" in src
