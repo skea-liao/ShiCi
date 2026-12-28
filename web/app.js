@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.32';
-import { normalizeText } from './variants.js?v=0.100.32';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.32';
-import { openShareCard } from './share-card.js?v=0.100.32';
+import { T2S } from './t2s.js?v=0.100.33';
+import { normalizeText } from './variants.js?v=0.100.33';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.33';
+import { openShareCard } from './share-card.js?v=0.100.33';
 
 const API = '/api/v1';
 
@@ -137,6 +137,7 @@ function peopleFeatureCard() {
 
 // 首页人物志轮播：自动抓取后端按吸引力挑好的 长文/年谱/小说/共建 片段轮流播放。
 const PFEAT_AUTO_MS = 2 * 60 * 1000; // 自动轮播间隔：2 分钟
+let pfeatGuidePaused = false; // 新手开屏指引打开时暂停首页人物志轮播
 let pfeatCleanup = null;
 let pfeatCache = { at: 0, items: [] };
 
@@ -198,7 +199,7 @@ function mountPeopleFeatureCarousel(myEpoch) {
       if (timer) clearInterval(timer);
       timer = setInterval(() => {
         if (document.hidden || epoch !== myEpoch || !card.isConnected) return;
-        if (hoverPause || !inView()) return;
+        if (pfeatGuidePaused || hoverPause || !inView()) return;
         apply(idx + 1);
       }, PFEAT_AUTO_MS);
     };
@@ -293,6 +294,528 @@ function mountPeopleFeatureCarousel(myEpoch) {
     .catch(() => { /* 接口不可用时保留首帧静态苏轼卡 */ });
 }
 
+/* ---------- 新手开屏指引（未登录首次进入） ---------- */
+
+const ONBOARDING_DONE_KEY = 'shici.onboarding.v1.done';
+const PENDING_WRITE_KEY = 'shici.pendingWrite';
+let onboardingState = null;
+
+function normalizeHash(hash) {
+  const raw = String(hash || '');
+  return (!raw || raw === '#') ? '#/' : (raw.startsWith('#') ? raw : `#${raw}`);
+}
+function currentHash() { return normalizeHash(location.hash); }
+function onboardingDone() {
+  try { return localStorage.getItem(ONBOARDING_DONE_KEY) === '1'; } catch (_) { return false; }
+}
+function markOnboardingDone() {
+  try { localStorage.setItem(ONBOARDING_DONE_KEY, '1'); } catch (_) { /* 隐私模式忽略 */ }
+}
+
+// 未登录点「写评论」时记住意图，登录成功后自动回到原页并打开写作弹层。
+function pickPendingVerse(v) {
+  if (!v || (!v.verse_id && !v.content)) return null;
+  return {
+    verse_id: v.verse_id || '',
+    content: v.content || '',
+    author: v.author || '',
+    title: v.title || '',
+    dynasty: v.dynasty || '',
+  };
+}
+function stashPendingWrite(options = {}) {
+  let payload;
+  if (options.type === 'annotation') {
+    payload = {
+      type: 'annotation',
+      scope: options.scope || 'profile',
+      targetId: options.targetId || '',
+      returnPath: options.returnPath || currentHash(),
+    };
+  } else {
+    const tree = options.tree || null;
+    const fallback = options.anchorVerse || options.verse
+      || (tree && (tree.__rootVerse || tree.root)) || null;
+    payload = {
+      type: 'write',
+      mode: options.mode || 'reply',
+      returnPath: options.returnPath || currentHash(),
+      verse: pickPendingVerse(options.verse),
+      anchorVerse: pickPendingVerse(options.anchorVerse),
+      fallbackVerse: pickPendingVerse(fallback),
+      presetText: options.presetText || '',
+      treeId: tree && tree.id ? tree.id : '',
+      parentId: options.parent && options.parent.id ? options.parent.id : '',
+    };
+  }
+  try { sessionStorage.setItem(PENDING_WRITE_KEY, JSON.stringify(payload)); } catch (_) { /* 忽略 */ }
+  return payload;
+}
+function readPendingWrite() {
+  try {
+    const raw = sessionStorage.getItem(PENDING_WRITE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' ? data : null;
+  } catch (_) { return null; }
+}
+function clearPendingWrite() {
+  try { sessionStorage.removeItem(PENDING_WRITE_KEY); } catch (_) { /* 忽略 */ }
+}
+function takePendingWrite() {
+  const data = readPendingWrite();
+  if (data) clearPendingWrite();
+  return data;
+}
+function resumePendingWrite(pending) {
+  if (!pending) return;
+  if (pending.type === 'annotation') {
+    openAnnotationSheet({
+      scope: pending.scope || 'profile',
+      targetId: pending.targetId || '',
+      onDone: refreshCurrent,
+    });
+    return;
+  }
+  let mode = pending.mode || 'free';
+  let tree = null;
+  let parent = null;
+  if (mode === 'reply' || mode === 'branch') {
+    if (pending.treeId && activeTree && activeTree.id === pending.treeId) {
+      tree = activeTree;
+      parent = pending.parentId
+        ? (activeTree.nodes || []).find((n) => n.id === pending.parentId) || null
+        : null;
+    } else {
+      // 原树上下文未能恢复时退回「因诗写」，不阻断用户继续落笔。
+      const fallback = pending.anchorVerse || pending.verse || pending.fallbackVerse;
+      if (fallback) { mode = 'verse'; } else { mode = 'free'; }
+    }
+  }
+  openWriteSheet({
+    mode,
+    tree,
+    parent,
+    verse: pending.verse || pending.fallbackVerse || null,
+    anchorVerse: pending.anchorVerse || null,
+    presetText: pending.presetText || '',
+  });
+}
+// 登录成功后的统一出口：有未完成写作意图则回原页续写，否则照常刷新。
+function finishLoginAndResume() {
+  const pending = takePendingWrite();
+  if (!pending) { route(); return; }
+  const target = normalizeHash(pending.returnPath || '#/');
+  afterRouteOnce = { hash: target, fn: () => resumePendingWrite(pending) };
+  if (currentHash() === target) {
+    history.replaceState(null, '', target);
+    route();
+  } else {
+    navigate(target);
+  }
+}
+
+const OB_ICONS = {
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>',
+  comment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4V5z"></path><path d="M8 9h8M8 12h5"></path></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c2.5-.7 5.2-.6 8 1 2.8-1.6 5.5-1.7 8-1v13c-2.5-.7-5.2-.6-8 1-2.8-1.6-5.5-1.7-8-1v-13z"></path><path d="M12 6.5v13"></path></svg>',
+  brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c2.5-.5 4-1.8 5-4l8.5-8.5a2.1 2.1 0 0 0-3-3L6 13c-2.2 1-3.5 2.5-4 5 1 .7 1.3 1.3 2 2z"></path><path d="M13.5 6.5l3 3"></path></svg>',
+};
+
+const OB_STEPS = [
+  {
+    seal: '壹',
+    quote: '众里寻他千百度',
+    title: '诗句、作者、词牌，都能直接搜',
+    icon: OB_ICONS.search,
+    targets: [{ sel: '.search', pad: 5, radius: 24, label: '顶部搜索栏', place: 'bottom', align: 'start' }],
+  },
+  {
+    seal: '贰',
+    quote: '奇文共欣赏，疑义相与析',
+    title: '想看评论，两条路都顺',
+    icon: OB_ICONS.comment,
+    targets: [
+      { sel: '.tabbar [data-tab="discover"]', pad: 8, tab: true, fixedBottom: true },
+      { sel: '.ftree', smallSel: '.ftree-seed', smallPad: 7, smallRadius: 12, pad: 4, radius: 14 },
+    ],
+  },
+  {
+    seal: '叁',
+    quote: '既读诗，也读人',
+    title: '读诗，也读写诗的人',
+    icon: OB_ICONS.book,
+    targets: [
+      { sel: '.tabbar [data-tab="people"]', pad: 7, tab: true, fixedBottom: true },
+      { sel: '.prow .prow-btns', pad: 5, radius: 12 },
+    ],
+  },
+  {
+    seal: '肆',
+    quote: '我手写我口',
+    title: '读到心里有触动，就写一句',
+    icon: OB_ICONS.brush,
+    targets: [{ sel: '.discover-invite .invite-go', pad: 5, radius: 24 }],
+  },
+];
+
+function onboardingStepHash(step, originalHash) {
+  if (step === 0) return originalHash;
+  return step === 2 ? '#/people' : '#/discover';
+}
+
+function onboardingCardHtml(step) {
+  const s = OB_STEPS[step];
+  const logged = Boolean(session.token);
+  const dots = OB_STEPS.map((_, i) =>
+    `<button type="button" class="ob-dot${i === step ? ' on' : ''}" data-ob-dot="${i}" aria-label="第 ${i + 1} 页"${i === step ? ' aria-current="step"' : ''}></button>`
+  ).join('');
+  let body = '';
+  if (step === 0) {
+    body = `<p class="ob-desc">记得半句就搜半句，简体、繁体都能认。输入后点「查诗词」，原文、全诗和评论一起出来。</p>
+      <div class="ob-mock ob-mock-search" aria-hidden="true">
+        <div class="ob-mock-input"><span class="ob-mock-glass">${OB_ICONS.search}</span><span>一蓑烟雨任平生</span><i class="ob-mock-caret"></i></div>
+        <div class="ob-mock-hint"><span class="ob-mock-kicker">搜到</span><b>苏轼《定风波》</b><em>全诗与评论</em></div>
+      </div>`;
+  } else if (step === 1) {
+    body = `<div class="ob-ways">
+        <div class="ob-way"><span class="ob-way-n">1</span><p><b>逛大家的评论</b>　点底部第 2 个「评论」，看热门评论、动人评价、大家在评论什么。</p></div>
+        <div class="ob-way"><span class="ob-way-n">2</span><p><b>看某首诗的评论</b>　点诗句文字，弹出全诗，下面就是「关于这首诗的评论」。</p></div>
+      </div>
+      <div class="ob-mock ob-mock-quote" aria-hidden="true"><span class="ob-mock-red">暮投石壕村，有吏夜捉人。</span><i>→</i><span class="ob-mock-count">7 条评论</span></div>`;
+  } else if (step === 2) {
+    body = `<p class="ob-desc">点底部正中的圆形书本图标进人物志。苏轼有长文、年谱，辛弃疾有小说，还有大家上传的「共建」文章，选中文字还能划线共评。</p>
+      <div class="ob-tags" aria-hidden="true">
+        <span>长文 · 读一生</span><span>年谱 · 看行踪</span><span>小说 · 入其境</span><span>共建 · 共批注</span>
+      </div>
+      <p class="ob-fine">首页顶部那张人物卡片，也能左右滑着读。</p>`;
+  } else {
+    const tip = logged
+      ? '你已登录，点任意写作入口就能直接发布。'
+      : '写评论需要登录。点写作入口会先去「我的」用手机号登录或注册，登录成功后自动回到写作弹层继续写。';
+    body = `<div class="ob-ways ob-ways-3">
+        <div class="ob-way"><span class="ob-way-n">1</span><p><b>为某句诗而写</b>　点诗句 → 全诗弹层底部「写评论」，可先选句再落笔。</p></div>
+        <div class="ob-way"><span class="ob-way-n">2</span><p><b>随手写感想</b>　评论页上方「写一句评论 ›」，或首页「我也来评 ›」。</p></div>
+        <div class="ob-way"><span class="ob-way-n">3</span><p><b>接着聊 / 划线批注</b>　诗树页点「＋ 接着写」；人物志文章里选中文字就能划线批注。</p></div>
+      </div>
+      <div class="ob-login-tip"><span>登录说明</span><p>${tip}</p></div>`;
+  }
+  const prevBtn = `<button type="button" class="ob-btn ghost" data-ob-prev${step === 0 ? ' disabled tabindex="-1" aria-hidden="true"' : ''}>上一步</button>`;
+  const foot = step < OB_STEPS.length - 1
+    ? `<div class="ob-foot">${prevBtn}<div class="ob-dots" aria-label="指引进度">${dots}</div>
+        <button type="button" class="ob-btn primary" data-ob-next>下一步</button></div>`
+    : `<div class="ob-foot ob-foot-end">${prevBtn}<div class="ob-dots" aria-label="指引进度">${dots}</div><span class="ob-foot-spacer"></span></div>
+      <div class="ob-final-acts">
+        <button type="button" class="ob-btn primary" data-ob-primary>${logged ? '去写第一句' : '登录 / 注册，去写第一句'}</button>
+        <button type="button" class="ob-btn ghost" data-ob-return>先随便看看</button>
+      </div>`;
+  return `<div class="ob-card-in">
+    <div class="ob-top">
+      <span class="ob-seal" aria-hidden="true">${s.seal}</span>
+      <span class="ob-count">新手入门 · ${step + 1} / ${OB_STEPS.length}</span>
+      <button type="button" class="ob-skip" data-ob-skip>跳过</button>
+    </div>
+    <div class="ob-quote">「${s.quote}」</div>
+    <div class="ob-head"><span class="ob-ico" aria-hidden="true">${s.icon}</span><h3 class="ob-title">${s.title}</h3></div>
+    <div class="ob-body">${body}</div>
+    ${foot}
+  </div>`;
+}
+
+function clearOnboardingSpotlight() {
+  const st = onboardingState;
+  if (!st) return;
+  const scrim = $('.ob-scrim', st.root);
+  const ringsEl = $('.ob-rings', st.root);
+  if (ringsEl) ringsEl.innerHTML = '';
+  if (scrim) {
+    scrim.removeAttribute('viewBox');
+    scrim.innerHTML = '<rect class="ob-scrim-bg" x="0" y="0" width="100%" height="100%"></rect>';
+  }
+}
+
+function positionOnboardingSpotlight() {
+  const st = onboardingState;
+  if (!st) return;
+  const step = OB_STEPS[st.step];
+  const card = $('.ob-card', st.root);
+  const scrim = $('.ob-scrim', st.root);
+  const ringsEl = $('.ob-rings', st.root);
+  if (!step || !card || !scrim || !ringsEl) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const cardRect = card.getBoundingClientRect();
+  const header = $('.app-header');
+  const headerBottom = header ? Math.max(0, header.getBoundingClientRect().bottom) : 0;
+  const holes = [];
+
+  const shortScreen = h < 720;
+  for (const def of step.targets) {
+    const useSmall = shortScreen && def.smallSel;
+    const el = $(useSmall ? def.smallSel : def.sel);
+    if (!el) continue;
+    let r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) continue;
+    // 卡片以上、顶部栏以下的空间不够时，把底层页面轻轻上移，避免目标被讲解卡挡住。
+    if (!def.fixedBottom && r.bottom > cardRect.top - 12) {
+      const minTop = headerBottom + 10;
+      const need = r.bottom - (cardRect.top - 16);
+      const canMove = Math.max(0, r.top - minTop);
+      const move = Math.min(need, canMove);
+      if (move > 0) {
+        window.scrollBy(0, move);
+        r = el.getBoundingClientRect();
+      }
+    }
+    const pad = useSmall && def.smallPad != null ? def.smallPad : (def.pad == null ? 6 : def.pad);
+    const x = Math.max(4, r.left - pad);
+    const y = Math.max(4, r.top - pad);
+    const x2 = Math.min(w - 4, r.right + pad);
+    const y2 = Math.min(h - 2, r.bottom + pad);
+    holes.push({
+      x, y, w: Math.max(2, x2 - x), h: Math.max(2, y2 - y),
+      rx: useSmall && def.smallRadius != null ? def.smallRadius : (def.radius == null ? 14 : def.radius),
+      def, rect: r,
+    });
+  }
+
+  const maskHoles = holes.map((ho) =>
+    `<rect x="${ho.x.toFixed(1)}" y="${ho.y.toFixed(1)}" width="${ho.w.toFixed(1)}" height="${ho.h.toFixed(1)}" rx="${ho.rx}" fill="#000"></rect>`
+  ).join('');
+  scrim.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  scrim.setAttribute('width', String(w));
+  scrim.setAttribute('height', String(h));
+  scrim.innerHTML = `<defs><mask id="ob-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}">
+      <rect x="0" y="0" width="${w}" height="${h}" fill="#fff"></rect>${maskHoles}</mask></defs>
+    <rect class="ob-scrim-bg" x="0" y="0" width="${w}" height="${h}" mask="url(#ob-mask)"></rect>`;
+
+  ringsEl.innerHTML = holes.map((ho, i) =>
+    `<div class="ob-ring${ho.def.tab ? ' ob-ring-tab' : ''}" style="left:${ho.x.toFixed(1)}px;top:${ho.y.toFixed(1)}px;width:${ho.w.toFixed(1)}px;height:${ho.h.toFixed(1)}px;border-radius:${ho.rx}px"></div>`
+    + (ho.def.label ? `<div class="ob-tag" data-ob-tag="${i}">${ho.def.label}</div>` : '')
+  ).join('');
+  $$('.ob-tag', ringsEl).forEach((tagEl) => {
+    const ho = holes[Number(tagEl.dataset.obTag)];
+    if (!ho) return;
+    const tw = tagEl.offsetWidth;
+    const th = tagEl.offsetHeight;
+    let left;
+    let top;
+    if (ho.def.place === 'right') {
+      // 底部 tab 的位置标签放在 tab 右侧，避开上方讲解卡。
+      left = ho.x + ho.w + 10;
+      top = ho.y + ho.h / 2 - th / 2;
+      if (left + tw > w - 10) left = ho.x - tw - 10;
+    } else {
+      top = ho.def.place === 'top' ? ho.rect.top - th - 10 : ho.rect.bottom + 10;
+      left = ho.def.align === 'center'
+        ? ho.rect.left + ho.rect.width / 2 - tw / 2
+        : ho.rect.left;
+      if (ho.def.place !== 'top' && top + th > cardRect.top - 8) top = ho.rect.top - th - 10;
+    }
+    left = Math.max(10, Math.min(w - tw - 10, left));
+    top = Math.max(8, Math.min(h - th - 8, top));
+    tagEl.style.left = `${left.toFixed(1)}px`;
+    tagEl.style.top = `${top.toFixed(1)}px`;
+  });
+}
+
+function teardownOnboarding() {
+  const st = onboardingState;
+  if (!st) return;
+  onboardingState = null;
+  pfeatGuidePaused = false;
+  window.removeEventListener('resize', st.onResize);
+  window.removeEventListener('popstate', st.onPop);
+  if (st.root && st.root.parentNode) st.root.remove();
+}
+
+// 关闭并回到进入指引前的页面与滚动位置（跳过 / 先随便看看 / 点遮罩不关，必须点按钮）。
+function closeOnboardingToOrigin() {
+  const st = onboardingState;
+  if (!st) return;
+  markOnboardingDone();
+  const target = st.originalHash;
+  const willRoute = currentHash() !== target;
+  teardownOnboarding();
+  const restore = () => window.scrollTo(0, st.savedScrollY);
+  if (willRoute) afterRouteOnce = { hash: target, fn: restore };
+  history.back();
+  if (!willRoute) requestAnimationFrame(restore);
+}
+
+// 最后一页主动去登录 / 去写作：用目标页替换当前这条指引历史，不留下多余返回步骤。
+function completeOnboardingTo(dest, after) {
+  const st = onboardingState;
+  if (!st) return;
+  markOnboardingDone();
+  teardownOnboarding();
+  const target = normalizeHash(dest);
+  history.replaceState(null, '', target);
+  afterRouteOnce = { hash: target, fn: after || (() => {}) };
+  route();
+}
+
+function openOnboarding({ auto = false, returnHash = '' } = {}) {
+  if (onboardingState) return;
+  if (auto && (session.token || onboardingDone())) return;
+  const originalHash = normalizeHash(returnHash || location.hash);
+  const root = document.createElement('div');
+  root.className = 'ob-root';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.setAttribute('aria-label', '新手入门指引');
+  root.innerHTML = `<svg class="ob-scrim" aria-hidden="true"></svg>
+    <div class="ob-rings" aria-hidden="true"></div>
+    <section class="ob-card" tabindex="-1"></section>`;
+  document.body.appendChild(root);
+  pfeatGuidePaused = true;
+  history.pushState({ shiciOnboarding: true }, '', location.href);
+
+  const card = $('.ob-card', root);
+  const st = {
+    root, card,
+    step: -1,
+    originalHash,
+    savedScrollY: window.scrollY || 0,
+  };
+  onboardingState = st;
+
+  const setStep = async (next) => {
+    const cur = onboardingState;
+    if (!cur) return;
+    const i = Math.max(0, Math.min(OB_STEPS.length - 1, next));
+    if (i === cur.step) return;
+    cur.step = i;
+    card.innerHTML = onboardingCardHtml(i);
+    card.setAttribute('aria-label', `新手入门 第 ${i + 1} 页，共 ${OB_STEPS.length} 页`);
+    const bg = onboardingStepHash(i, cur.originalHash);
+    if (currentHash() !== bg) {
+      history.replaceState({ shiciOnboarding: true }, '', bg);
+      clearOnboardingSpotlight();
+      await route();
+      if (!onboardingState || onboardingState !== cur || cur.step !== i) return;
+    }
+    positionOnboardingSpotlight();
+    requestAnimationFrame(() => {
+      if (onboardingState === cur && cur.step === i) positionOnboardingSpotlight();
+    });
+    setTimeout(() => {
+      if (onboardingState === cur && cur.step === i) positionOnboardingSpotlight();
+    }, 380);
+  };
+  st.setStep = setStep;
+
+  root.addEventListener('click', (event) => {
+    const btn = event.target.closest('button');
+    if (!btn || !root.contains(btn)) return;
+    if (btn.hasAttribute('data-ob-dot')) { setStep(Number(btn.dataset.obDot)); return; }
+    if (btn.hasAttribute('data-ob-next')) { setStep(st.step + 1); return; }
+    if (btn.hasAttribute('data-ob-prev')) { setStep(st.step - 1); return; }
+    if (btn.hasAttribute('data-ob-skip') || btn.hasAttribute('data-ob-return')) {
+      closeOnboardingToOrigin();
+      return;
+    }
+    if (btn.hasAttribute('data-ob-primary')) {
+      if (session.token) {
+        completeOnboardingTo('#/discover', () => openWriteSheet({ mode: 'free' }));
+      } else {
+        stashPendingWrite({ mode: 'free', returnPath: '#/discover' });
+        completeOnboardingTo('/me?from=write');
+      }
+    }
+  });
+
+  // 阻止底层滚动与误点；指引卡自身内容超高时仍可内部滚动。
+  const allowCardScroll = (target) => {
+    const c = target && target.closest ? target.closest('.ob-card') : null;
+    return Boolean(c && c.scrollHeight > c.clientHeight + 1);
+  };
+  const stopWheel = (event) => { if (!allowCardScroll(event.target)) event.preventDefault(); };
+  const stopTouchMove = (event) => { if (!allowCardScroll(event.target)) event.preventDefault(); };
+  root.addEventListener('wheel', stopWheel, { passive: false });
+  root.addEventListener('touchmove', stopTouchMove, { passive: false });
+
+  // 指引卡左右滑翻页（与首页人物志轮播手势一致）。
+  let swipe = null;
+  const onPointerDown = (event) => {
+    if (event.target.closest('button')) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+    try { card.setPointerCapture(event.pointerId); } catch (_) { /* 合成事件忽略 */ }
+  };
+  const onPointerMove = (event) => {
+    if (!swipe || swipe.id !== event.pointerId || swipe.active) return;
+    const dx = event.clientX - swipe.x;
+    const dy = event.clientY - swipe.y;
+    if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }
+    if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) swipe.active = true;
+  };
+  const finishSwipe = (event, cancelled) => {
+    if (!swipe || swipe.id !== event.pointerId) return;
+    const g = swipe;
+    swipe = null;
+    if (cancelled || !g.active) return;
+    const dx = event.clientX - g.x;
+    const dy = event.clientY - g.y;
+    if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0 && st.step < OB_STEPS.length - 1) setStep(st.step + 1);
+      else if (dx > 0 && st.step > 0) setStep(st.step - 1);
+    }
+  };
+  const onPointerUp = (event) => finishSwipe(event, false);
+  const onPointerCancel = (event) => finishSwipe(event, true);
+  card.addEventListener('pointerdown', onPointerDown);
+  card.addEventListener('pointermove', onPointerMove);
+  card.addEventListener('pointerup', onPointerUp);
+  card.addEventListener('pointercancel', onPointerCancel);
+
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); closeOnboardingToOrigin(); }
+    else if (event.key === 'ArrowRight') {
+      if (st.step < OB_STEPS.length - 1) { event.preventDefault(); setStep(st.step + 1); }
+    } else if (event.key === 'ArrowLeft') {
+      if (st.step > 0) { event.preventDefault(); setStep(st.step - 1); }
+    }
+  });
+
+  // 系统返回键 = 关闭指引并回到原页；只占一条历史记录，不会连退四步。
+  st.onPop = () => {
+    const cur = onboardingState;
+    if (!cur) return;
+    markOnboardingDone();
+    const target = normalizeHash(location.hash);
+    const prevHash = onboardingStepHash(cur.step, cur.originalHash);
+    const restore = () => window.scrollTo(0, cur.savedScrollY);
+    teardownOnboarding();
+    if (prevHash !== target) afterRouteOnce = { hash: target, fn: restore };
+    requestAnimationFrame(restore);
+    setTimeout(restore, 360);
+  };
+  window.addEventListener('popstate', st.onPop);
+  st.onResize = () => {
+    const cur = onboardingState;
+    if (cur !== st) return;
+    requestAnimationFrame(() => { if (onboardingState === st) positionOnboardingSpotlight(); });
+  };
+  window.addEventListener('resize', st.onResize);
+
+  requestAnimationFrame(() => root.classList.add('on'));
+  card.focus({ preventScroll: true });
+  setStep(0);
+}
+
+// 首次未登录访问：首屏稳定后弹出一次；已看过、已登录都不再打扰。
+function maybeAutoShowOnboarding() {
+  if (session.token || onboardingDone()) return;
+  const atHash = currentHash();
+  setTimeout(() => {
+    if (onboardingState || session.token || onboardingDone() || document.hidden) return;
+    if (currentHash() !== atHash) return;
+    if (document.querySelector('.sheet-overlay')) return;
+    openOnboarding({ auto: true });
+  }, 520);
+}
+
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
 function toSimple(text) {
   let out = '';
@@ -314,6 +837,7 @@ function disp(value) {
 let epoch = 0;
 let toastTimer = 0;
 let headerTimer = 0;
+let afterRouteOnce = null;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
@@ -1014,6 +1538,8 @@ let novelFillTo = null;
 async function route(options = {}) {
   const myEpoch = ++epoch;
   const { path, query } = parseHash();
+  // 未登录离开登录页时，丢弃上一次「去登录再写评论」的临时意图，避免之后登录被意外弹出。
+  if (!session.token && path !== '/me' && readPendingWrite()) clearPendingWrite();
 
   if (pfeatCleanup) { pfeatCleanup(); pfeatCleanup = null; }
   novelFillAll = null;
@@ -1083,6 +1609,11 @@ async function route(options = {}) {
   } catch (error) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+  }
+  const hook = afterRouteOnce;
+  if (hook && normalizeHash(location.hash) === hook.hash) {
+    afterRouteOnce = null;
+    hook.fn(myEpoch);
   }
 }
 
@@ -3904,7 +4435,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.32`),
+      fetch(`./chronicle_sushi.html?v=0.100.33`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3993,7 +4524,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.32`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.33`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4593,10 +5124,11 @@ function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
 async function openAnnotationSheet({
   scope = 'profile', targetId, anchorKey = '', draft = null, onDone, focusNoteId = '', all = false,
 } = {}) {
-  // 新写评论必须登录；已锚定评论与全文一览允许匿名先看、再决定登录参与。
+  // 新写评论必须登录；记住来源，登录成功后自动回到原页打开批注弹层。
   if (!session.token && !anchorKey && !all) {
+    stashPendingWrite({ type: 'annotation', scope, targetId });
     toast('登录后才能写评论');
-    navigate('/me');
+    navigate('/me?from=write');
     return;
   }
   const allUrl = scope === 'profile'
@@ -5215,7 +5747,17 @@ const ME_ICONS = {
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
   font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"></path><path d="M10 11v6M14 11v6"></path></svg>',
+  guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 3 14 3-7h5"></path></svg>',
 };
+
+function guideReplayRow() {
+  return `<button type="button" class="me-item me-item-link me-btn-row" data-onboarding-replay>
+    <span class="me-ico">${ME_ICONS.guide}</span>
+    <span class="me-label">新手指引</span>
+    <span class="me-value">再看一次</span>
+    <span class="me-arrow">›</span>
+  </button>`;
+}
 // 「我的」页字号调整行：减号 / 当前档位 / 加号，整体同比例增减。
 function fontScaleRow() {
   return `<div class="me-item font-scale-row">
@@ -5262,6 +5804,7 @@ async function renderMe(myEpoch) {
       <div style="margin-top:14px">${meToolsRow()}</div>
       <div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>
       <div class="me-group" style="margin-top:14px">
+        ${guideReplayRow()}
         <div class="me-item" id="update-card">${loading('检查更新…')}</div>
       </div>
       <div class="me-group" style="margin-top:14px">${installEntryCard()}</div>
@@ -5269,7 +5812,7 @@ async function renderMe(myEpoch) {
         <div class="me-item" id="health-card">${loading('服务状态…')}</div>
       </div>
     </section>`;
-    bindLoginForm(() => route());
+    bindLoginForm(() => finishLoginAndResume());
     syncScript();
     syncTheme();
     refreshNotifBadge();
@@ -5329,6 +5872,7 @@ async function renderMe(myEpoch) {
     <div class="me-group">${installEntryCard()}</div>
 
     <div class="me-group">
+      ${guideReplayRow()}
       <div class="me-item" id="update-card">${loading('检查更新…')}</div>
       <div class="me-item" id="health-card">${loading('服务状态…')}</div>
     </div>
@@ -6167,8 +6711,9 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 //       | 'branch' 以选中句新起一棵树，同时作为分支挂回当前树。
 function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, onDone, editNode = null, presetText = '' } = {}) {
   if (!session.token) {
+    stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetText });
     toast('登录后才能写');
-    navigate('/me');
+    navigate('/me?from=write');
     return;
   }
 
@@ -6651,6 +7196,11 @@ document.addEventListener('keydown', (event) => {
 window.addEventListener('hashchange', () => route());
 // 控件已移入「我的」页动态渲染，统一用事件委托绑定
 document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-onboarding-replay]')) {
+    event.preventDefault();
+    openOnboarding({ auto: false });
+    return;
+  }
   if (event.target.closest('#script-chip')) toggleScript();
   if (event.target.closest('#theme-chip')) toggleTheme();
   if (event.target.closest('#notif-bell')) openNotificationSheet();
@@ -6659,4 +7209,5 @@ initPWA();
 syncScript();
 syncTheme();
 route();
+maybeAutoShowOnboarding();
 promptNewVersionOnLaunch();
