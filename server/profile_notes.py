@@ -381,6 +381,55 @@ def list_notes(
     }
 
 
+def list_note_groups(
+    conn: sqlite3.Connection,
+    profile_id: str,
+    work_id: str,
+    viewer_id: str | None = None,
+) -> dict:
+    """共建作品全文划线评论汇总：按正文出现顺序分组，含划线句、评论与回复。"""
+    wsql, wargs = _work_filter(work_id)
+    rows = conn.execute(
+        f"""
+        SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
+               content, verse_links, created_at, updated_at, anchor_key, parent_id
+        FROM profile_note
+        WHERE profile_id = ? AND {wsql}
+        ORDER BY created_at, id
+        """,
+        (profile_id, *wargs),
+    ).fetchall()
+    users: dict[str, dict] = {}
+    parents = {r["id"]: r for r in rows}
+    clue_ctx = _clue_context(conn)
+    by_key: dict[str, dict] = {}
+    for r in rows:
+        key = r["anchor_key"] or anchor_key(
+            profile_id, r["block_key"], r["start"], r["end"], r["quote"], work_id
+        )
+        if key not in by_key:
+            by_key[key] = {
+                "anchor_key": key,
+                "block_key": r["block_key"],
+                "start": r["start"],
+                "end": r["end"],
+                "quote": r["quote"],
+                "items": [],
+            }
+        by_key[key]["items"].append(
+            _serialize_note(conn, r, viewer_id, users, parents, clue_ctx)
+        )
+
+    def _order(g: dict) -> tuple[int, int, str]:
+        m = re.fullmatch(r"p(\d+)", g["block_key"] or "")
+        return (int(m.group(1)) if m else 0, g["start"] or 0, g["anchor_key"])
+
+    groups = sorted(by_key.values(), key=_order)
+    for g in groups:
+        g["count"] = len(g["items"])
+    return {"total": sum(g["count"] for g in groups), "groups": groups}
+
+
 def _validate_content(content: str) -> str:
     text = (content or "").strip()
     if not text or len(text) > MAX_NOTE_LEN:

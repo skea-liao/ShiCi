@@ -1414,6 +1414,22 @@ def get_work_note_anchors(
     return profile_notes_mod.list_anchors(conn, row["profile_id"], work_id=work_id)
 
 
+@app.get("/api/v1/works/{work_id}/notes/all")
+def get_work_note_groups(
+    work_id: str, user=Depends(optional_user), conn=Depends(get_db)
+):
+    """共建作品全文划线评论（按正文顺序，含划线句、评论与回复），供一键跳转定位。"""
+    row, _ = profile_works_mod.get_work_blocks(
+        conn, work_id, user["id"] if user else None
+    )
+    return profile_notes_mod.list_note_groups(
+        conn,
+        row["profile_id"],
+        work_id=work_id,
+        viewer_id=user["id"] if user else None,
+    )
+
+
 @app.get("/api/v1/works/{work_id}/notes/{anchor_key}")
 def get_work_note_items(
     work_id: str,

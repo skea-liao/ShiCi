@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.26",
+        "date": "2026-12-28",
+        "title": '全文评论一览与正文操作收敛',
+        "changes": [
+            '编辑正文/删除收进右上角「···」轻巧菜单',
+            '新增「本文全部评论」按钮，按正文顺序列出划线句、评论与回复，点击跳回对应划线位置并高亮',
+            '新增 GET /api/v1/works/{id}/notes/all 聚合接口',
+        ],
+    },
+    {
         "version": "0.100.25",
         "date": "2026-12-28",
         "title": '分享按钮回归轻量',

@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.25';
-import { normalizeText } from './variants.js?v=0.100.25';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.25';
-import { openShareCard } from './share-card.js?v=0.100.25';
+import { T2S } from './t2s.js?v=0.100.26';
+import { normalizeText } from './variants.js?v=0.100.26';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.26';
+import { openShareCard } from './share-card.js?v=0.100.26';
 
 const API = '/api/v1';
 
@@ -3332,21 +3332,27 @@ async function renderWork(workId, myEpoch) {
     `<span>${disp((work.creator && work.creator.nickname) || '匿名')}</span>`,
     `<span>${disp((work.created_at || '').slice(0, 10))}</span>`,
     `<span>${work.char_count || 0} 字</span>`,
-    `<span>${work.note_count || 0} 条评论</span>`,
+    `<button type="button" class="work-meta-cmt" data-work-all-cmts>${work.note_count || 0} 条评论</button>`,
     ...(work.edited ? ['<span>已编辑</span>'] : []),
     ...(isPrivate ? ['<span class="work-priv">仅自己可见</span>'] : []),
   ];
   viewEl.innerHTML = `<section class="page work-page">
     <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
     <header class="work-head">
+      ${work.can_edit ? `<div class="work-own">
+        <button type="button" class="work-more" data-work-more aria-label="作品操作" title="更多操作">···</button>
+        <div class="work-more-menu" data-work-more-menu hidden>
+          <button type="button" data-work-edit>编辑正文</button>
+          <button type="button" class="danger" data-work-del>删除</button>
+        </div>
+      </div>` : ''}
       <div class="pf-kicker">人物志 · 诗词共建 · ${disp(work.profile_author)}</div>
       <h2 class="work-title">${disp(work.title || '')}</h2>
       <div class="work-meta">${metaBits.join('<i></i>')}</div>
+      <div class="work-cmt-entry">
+        <button type="button" class="work-all-cmts" data-work-all-cmts>本文全部评论${work.note_count ? `（${work.note_count}）` : ''} ›</button>
+      </div>
       ${work.summary ? `<p class="work-summary">${disp(work.summary)}</p>` : ''}
-      ${work.can_edit ? `<div class="work-actions">
-        <button type="button" class="btn ghost work-act" data-work-edit>编辑正文</button>
-        <button type="button" class="btn ghost work-act danger" data-work-del>删除</button>
-      </div>` : ''}
     </header>
     <article class="work-sheet" aria-label="${esc(work.title || '共建作品')}">
       ${paragraphs.length
@@ -3363,6 +3369,16 @@ async function renderWork(workId, myEpoch) {
     </div>
   </section>`;
   viewEl.onclick = (event) => {
+    const moreMenu = $('[data-work-more-menu]', viewEl);
+    if (event.target.closest('[data-work-more]')) {
+      if (moreMenu) moreMenu.hidden = !moreMenu.hidden;
+      return;
+    }
+    if (moreMenu && !event.target.closest('[data-work-more-menu]')) moreMenu.hidden = true;
+    if (event.target.closest('[data-work-all-cmts]')) {
+      openWorkAllNotesSheet({ workId });
+      return;
+    }
     const ann = event.target.closest('[data-ann-key]');
     if (ann) {
       openWorkNoteSheet({
@@ -3373,10 +3389,12 @@ async function renderWork(workId, myEpoch) {
       return;
     }
     if (event.target.closest('[data-work-edit]')) {
+      if (moreMenu) moreMenu.hidden = true;
       enterWorkEdit(work, myEpoch);
       return;
     }
     if (event.target.closest('[data-work-del]')) {
+      if (moreMenu) moreMenu.hidden = true;
       (async () => {
         const ok = await confirmSheet('作品会移入回收站，划线评论一并保留，可随时恢复；彻底删除后才不可恢复。', '移入回收站');
         if (!ok) return;
@@ -3705,7 +3723,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.25`),
+      fetch(`./chronicle_sushi.html?v=0.100.26`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3781,7 +3799,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.25`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.26`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4642,6 +4660,90 @@ function openWorkNoteSheet(args = {}) {
   return openAnnotationSheet({
     ...args, scope: 'work', targetId: args.workId,
   });
+}
+
+// 从「本文全部评论」跳回正文中的具体划线位置：关掉弹层、平滑滚动并短暂高亮。
+function focusWorkAnchor(anchorKey, blockKey) {
+  document.querySelectorAll('.sheet-overlay').forEach((el) => el.remove());
+  const sheet = $('.work-sheet');
+  if (!sheet) return;
+  const target = sheet.querySelector(`.pf-annot[data-ann-key="${CSS.escape(anchorKey)}"]`)
+    || sheet.querySelector(`[data-ann-key="${CSS.escape(anchorKey)}"]`)
+    || (blockKey ? sheet.querySelector(`[data-pf-block="${CSS.escape(blockKey)}"]`) : null);
+  if (!target) return;
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.classList.remove('pf-annot-focus');
+  void target.offsetWidth;
+  target.classList.add('pf-annot-focus');
+  setTimeout(() => target.classList.remove('pf-annot-focus'), 2600);
+}
+
+// 共建作品「本文全部评论」：按正文顺序列出每处划线句、评论与回复，点任意一条跳回正文对应划线位置。
+async function openWorkAllNotesSheet({ workId } = {}) {
+  const { el, close } = openSheet(`<div class="sheet-head"><b>本文全部评论</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="wan-body">${loading('读取全部评论…')}</div>`);
+  const body = $('.wan-body', el);
+
+  const itemHtml = (it, anchorKey, blockKey, depth = 0) => {
+    const extra = (it.reply_to
+      ? `<div class="pn-reply-to">回复 @${disp(it.reply_to.nickname || '匿名')}</div>` : '')
+      + (it.edited ? '<div class="cmt-edited">已编辑</div>' : '');
+    return commentCard(it, {
+      cls: depth ? 'pn-reply wan-item' : 'wan-item',
+      attrs: `data-wan-item="${esc(it.id)}" data-wan-anchor="${esc(anchorKey)}" data-wan-block="${esc(blockKey)}"`,
+      extra,
+    });
+  };
+
+  const groupHtml = (g) => {
+    const byId = new Map(g.items.map((it) => [it.id, it]));
+    const roots = [];
+    const kids = new Map();
+    for (const it of g.items) {
+      if (!it.parent_id || !byId.has(it.parent_id)) { roots.push(it); continue; }
+      const arr = kids.get(it.parent_id) || [];
+      arr.push(it);
+      kids.set(it.parent_id, arr);
+    }
+    return `<section class="wan-group">
+      <div class="wan-quote" data-wan-jump="${esc(g.anchor_key)}" data-wan-block="${esc(g.block_key)}" role="button" tabindex="0">
+        <span class="wan-quote-txt">「${disp(g.quote)}」</span>
+        <span class="wan-jump-hint">跳到正文 ›</span>
+      </div>
+      ${roots.map((root) => itemHtml(root, g.anchor_key, g.block_key)
+        + (kids.get(root.id) || []).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+          .map((k) => itemHtml(k, g.anchor_key, g.block_key, 1)).join('')).join('')}
+    </section>`;
+  };
+
+  try {
+    const data = await api(`/works/${encodeURIComponent(workId)}/notes/all`, { token: '' });
+    const groups = data.groups || [];
+    body.innerHTML = data.total
+      ? `<div class="wan-meta">${data.total} 条评论 · ${groups.length} 处划线</div>${groups.map(groupHtml).join('')}`
+      : `<div class="empty">本文还没有评论，划选任意一句写下第一句吧</div>`;
+  } catch (error) {
+    body.innerHTML = errorView(error.message);
+  }
+  body.onclick = (event) => {
+    if (event.target.closest('a,button')) return;
+    const jump = event.target.closest('[data-wan-jump]');
+    if (jump) {
+      close();
+      focusWorkAnchor(jump.dataset.wanJump, jump.dataset.wanBlock);
+      return;
+    }
+    const item = event.target.closest('[data-wan-item]');
+    if (item) {
+      close();
+      focusWorkAnchor(item.dataset.wanAnchor, item.dataset.wanBlock);
+    }
+  };
+  body.onkeydown = (event) => {
+    if (event.key !== 'Enter') return;
+    const jump = event.target.closest('[data-wan-jump]');
+    if (jump) { close(); focusWorkAnchor(jump.dataset.wanJump, jump.dataset.wanBlock); }
+  };
 }
 
 function openMaterialNoteSheet(args = {}) {
