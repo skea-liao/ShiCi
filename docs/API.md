@@ -512,7 +512,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 静态素材接口（`material_key` 取 `chronicle:sushi`、`novel:xinqiji`）：
 - `GET /api/v1/materials/{material_key}` 返回 `{key, title, kind, profile_author, blocks: [{block_key, text}], anchors, total}`，供前端给静态段落赋稳定 `data-pf-block` 并就地渲染批注虚线与上标数字。
-- `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）。
+- `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）；`GET /api/v1/materials/{material_key}/notes/all` 全文划线评论分组汇总（`{total, groups: [{anchor_key, block_key, start, end, quote, count, items}]}`，按正文段落顺序，含回复，匿名可读）。长文与共建作品同口径：`GET /api/v1/profiles/{author}/notes/all`、`GET /api/v1/works/{work_id}/notes/all`。三类 `/notes/all` 均由前端统一评论弹层复用，支持在总览中直接回复、编辑、删除并跳回对应划线处。
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点。
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
 - 公开的人物志评论（含回复）凡 `verse_links` 命中某首诗，即同步进入该诗的诗评 `/poems/{poem_id}/comments`、诗卡 `comment_count` / `my_comment`、作者页评论与共读池；评论弹层里的诗句链接点开全诗时直达「关于这首诗的评论」。私密作品与回收站作品评论不进入任何公开聚合，只计入作者本人 `my_comment`。
@@ -1124,6 +1124,8 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.29`：四类正文统一全文评论总览入口与聚合接口
+- `0.100.29`：长文/年谱/小说全文评论总览 `/notes/all`；正文入口统一收敛为显眼的「N 条评论 ›」
 - `0.100.28`：统一评论内核编辑保存动作分发
 - `0.100.27`：全文评论弹层复用统一评论内核并压缩划线框空白
 - `0.100.26`：新增 GET /works/{id}/notes/all 全文划线评论分组汇总

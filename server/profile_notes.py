@@ -420,9 +420,23 @@ def list_note_groups(
             _serialize_note(conn, r, viewer_id, users, parents, clue_ctx)
         )
 
-    def _order(g: dict) -> tuple[int, int, str]:
-        m = re.fullmatch(r"p(\d+)", g["block_key"] or "")
-        return (int(m.group(1)) if m else 0, g["start"] or 0, g["anchor_key"])
+    def _order(g: dict) -> tuple[int, int, int, str]:
+        """按正文段落顺序排：长文 intro/sN:bN/outro、作品 pN、素材 bN。"""
+        key = g["block_key"] or ""
+        start = g["start"] or 0
+        m = re.fullmatch(r"p(\d+)|b(\d+)", key)
+        if m:
+            return (0, int(m.group(1) or m.group(2)), start, g["anchor_key"])
+        m = re.fullmatch(r"intro:(\d+)", key)
+        if m:
+            return (-1, int(m.group(1)), start, g["anchor_key"])
+        m = re.fullmatch(r"s(\d+):b(\d+)", key)
+        if m:
+            return (int(m.group(1)), int(m.group(2)), start, g["anchor_key"])
+        m = re.fullmatch(r"outro:(\d+)", key)
+        if m:
+            return (9999, int(m.group(1)), start, g["anchor_key"])
+        return (0, 0, start, g["anchor_key"])
 
     groups = sorted(by_key.values(), key=_order)
     for g in groups:

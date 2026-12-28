@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.100.29",
+        "date": "2026-12-28",
+        "title": '全站全文评论总览',
+        "changes": [
+            '去掉正文页另起一行的「本文全部评论」按钮，meta 行「N 条评论 ›」改为醒目朱砂胶囊',
+            '长文、年谱、小说同步加上全文评论总览入口，支持直接回复编辑删除与跳回划线',
+            '新增 GET /profiles/{author}/notes/all 与 /materials/{key}/notes/all',
+        ],
+    },
+    {
         "version": "0.100.28",
         "date": "2026-12-28",
         "title": '全文评论编辑保存修复',

@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.28';
-import { normalizeText } from './variants.js?v=0.100.28';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.28';
-import { openShareCard } from './share-card.js?v=0.100.28';
+import { T2S } from './t2s.js?v=0.100.29';
+import { normalizeText } from './variants.js?v=0.100.29';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.29';
+import { openShareCard } from './share-card.js?v=0.100.29';
 
 const API = '/api/v1';
 
@@ -850,6 +850,7 @@ function goBack() {
 
 let novelObserver = null;
 let novelCleanup = null;
+let novelFillAll = null;
 
 async function route(options = {}) {
   const myEpoch = ++epoch;
@@ -3338,7 +3339,7 @@ async function renderWork(workId, myEpoch) {
     `<span>${disp((work.creator && work.creator.nickname) || '匿名')}</span>`,
     `<span>${disp((work.created_at || '').slice(0, 10))}</span>`,
     `<span>${work.char_count || 0} 字</span>`,
-    `<button type="button" class="work-meta-cmt" data-work-all-cmts>${work.note_count || 0} 条评论</button>`,
+    `<button type="button" class="work-meta-cmt" data-note-all>${work.note_count || 0} 条评论 ›</button>`,
     ...(work.edited ? ['<span>已编辑</span>'] : []),
     ...(isPrivate ? ['<span class="work-priv">仅自己可见</span>'] : []),
   ];
@@ -3355,9 +3356,6 @@ async function renderWork(workId, myEpoch) {
       <div class="pf-kicker">人物志 · 诗词共建 · ${disp(work.profile_author)}</div>
       <h2 class="work-title">${disp(work.title || '')}</h2>
       <div class="work-meta">${metaBits.join('<i></i>')}</div>
-      <div class="work-cmt-entry">
-        <button type="button" class="work-all-cmts" data-work-all-cmts>本文全部评论${work.note_count ? `（${work.note_count}）` : ''} ›</button>
-      </div>
       ${work.summary ? `<p class="work-summary">${disp(work.summary)}</p>` : ''}
     </header>
     <article class="work-sheet" aria-label="${esc(work.title || '共建作品')}">
@@ -3381,7 +3379,7 @@ async function renderWork(workId, myEpoch) {
       return;
     }
     if (moreMenu && !event.target.closest('[data-work-more-menu]')) moreMenu.hidden = true;
-    if (event.target.closest('[data-work-all-cmts]')) {
+    if (event.target.closest('[data-note-all]')) {
       openAnnotationSheet({
         scope: 'work', targetId: workId, all: true,
         onDone: () => renderWork(workId, myEpoch),
@@ -3526,6 +3524,7 @@ async function renderProfile(author, myEpoch) {
 
   const linkable = new Set(data.linkable_people || []);
   const counts = data.reading_counts || {};
+  const noteTotal = (data.note_anchors || []).reduce((sum, a) => sum + (a.count || 0), 0);
   // 共建批注锚点按段落 key 索引，供正文就地渲染极淡虚线与极小上标。
   const anchorsByBlock = new Map();
   for (const a of (data.note_anchors || [])) {
@@ -3647,6 +3646,7 @@ async function renderProfile(author, myEpoch) {
       <div class="pf-kicker">人物志 · 长文 · ${disp(data.dynasty)} · ${disp(data.author)}</div>
       <h2 class="pf-title">${disp(data.title)}</h2>
       <div class="pf-sub">${disp(data.subtitle)}</div>
+      <button type="button" class="note-all-btn" data-note-all>${noteTotal} 条评论 ›</button>
     </header>
     <div class="pf-intro">${(data.intro || []).map((p, i) => `<p class="pf-p" data-pf-block="intro:${i}">${renderAnnotatedProse(p, `intro:${i}`, anchorsByBlock.get(`intro:${i}`))}</p>`).join('')}</div>
     ${(data.sections || []).map((s) => `<section class="pf-sec">
@@ -3670,6 +3670,13 @@ async function renderProfile(author, myEpoch) {
   const authorBtn = $('[data-profile-author]', viewEl);
   if (authorBtn) authorBtn.onclick = () => navigate(`/author/${encodeURIComponent(authorBtn.dataset.profileAuthor)}`);
   viewEl.onclick = (event) => {
+    if (event.target.closest('[data-note-all]')) {
+      openAnnotationSheet({
+        scope: 'profile', targetId: author, all: true,
+        onDone: () => renderProfile(author, myEpoch),
+      });
+      return;
+    }
     const person = event.target.closest('[data-profile-person]');
     if (person) { navigate(`/author/${encodeURIComponent(person.dataset.profilePerson)}`); return; }
     const readBtn = event.target.closest('[data-pf-readings]');
@@ -3732,7 +3739,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.28`),
+      fetch(`./chronicle_sushi.html?v=0.100.29`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3745,9 +3752,18 @@ async function renderChronicle(slug, myEpoch) {
     if (!body || !body.isConnected) return;
     body.innerHTML = `<div class="chronicle-doc">${html}</div>
       <div class="chronicle-source">原载：若夫水与月《苏轼一生年谱长卷增补版（1036—1101）》</div>`;
+    const head = $('.chronicle-head', viewEl);
+    if (head) head.insertAdjacentHTML('beforeend', `<button type="button" class="note-all-btn" data-note-all>${catalog.total || 0} 条评论 ›</button>`);
     const blocks = materialBlockMap(catalog);
     annotateMaterialBlocks($('.chronicle-doc', body), blocks, catalog.anchors);
     viewEl.onclick = (event) => {
+      if (event.target.closest('[data-note-all]')) {
+        openAnnotationSheet({
+          scope: 'material', targetId: MATERIAL_KEY.chronicle, all: true,
+          onDone: () => renderChronicle(slug, myEpoch),
+        });
+        return;
+      }
       const ann = event.target.closest('[data-ann-key]');
       if (!ann) return;
       openMaterialNoteSheet({
@@ -3790,6 +3806,7 @@ async function renderChronicle(slug, myEpoch) {
 async function renderNovel(slug, myEpoch) {
   if (pfSelState) pfSelState.hide();
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
+  novelFillAll = null;
   const author = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug);
   const meta = NOVEL_META[slug];
   if (!author || !meta) {
@@ -3801,6 +3818,7 @@ async function renderNovel(slug, myEpoch) {
   }
   viewEl.innerHTML = `<section class="page novel-page">
     <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <div class="note-all-entry" id="novel-note-entry"></div>
     <div id="novel-resume" class="novel-resume" hidden></div>
     <div id="novel-body">${loading('展开书卷…')}</div>
     <button type="button" class="novel-toc-fab" data-novel-toc>☰ 目录</button>
@@ -3808,7 +3826,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.28`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.29`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3820,9 +3838,18 @@ async function renderNovel(slug, myEpoch) {
     const body = $('#novel-body');
     if (!body || !body.isConnected) return;
     body.innerHTML = html;
+    const noteEntry = $('#novel-note-entry');
+    if (noteEntry) noteEntry.innerHTML = `<button type="button" class="note-all-btn" data-note-all>${catalog.total || 0} 条评论 ›</button>`;
     const blocks = materialBlockMap(catalog);
     const cursor = annotateMaterialBlocks(body, blocks, catalog.anchors);
     viewEl.onclick = (event) => {
+      if (event.target.closest('[data-note-all]')) {
+        openAnnotationSheet({
+          scope: 'material', targetId: MATERIAL_KEY.novel, all: true,
+          onDone: () => renderNovel(slug, myEpoch),
+        });
+        return;
+      }
       const ann = event.target.closest('[data-ann-key]');
       if (!ann) return;
       openMaterialNoteSheet({
@@ -3968,6 +3995,7 @@ function initNovelPaging(myEpoch, slug, material = null) {
       jumping = false;
     }
   }
+  novelFillAll = () => fillTo(TOTAL);
 
   let scrollLockUntil = 0;
   async function jumpToChapter(n) {
@@ -4402,6 +4430,11 @@ async function openAnnotationSheet({
     navigate('/me');
     return;
   }
+  const allUrl = scope === 'profile'
+    ? `/profiles/${encodeURIComponent(targetId)}/notes/all`
+    : scope === 'material'
+      ? `/materials/${encodeURIComponent(targetId)}/notes/all`
+      : `/works/${encodeURIComponent(targetId)}/notes/all`;
   const composeHtml = session.token
     ? `<div class="pn-replybar" data-pn-replybar hidden>
         <span data-pn-reply-label></span>
@@ -4558,7 +4591,7 @@ async function openAnnotationSheet({
     if (!keepEditing) editingId = '';
     try {
       if (all) {
-        const data = await api(`/works/${encodeURIComponent(targetId)}/notes/all`);
+        const data = await api(allUrl);
         groupsCache = data.groups || [];
         totalCache = data.total || 0;
         itemsCache = groupsCache.flatMap((g) => g.items || []);
@@ -4692,7 +4725,7 @@ async function openAnnotationSheet({
       const jump = event.target.closest('[data-wan-jump]');
       if (!jump) return;
       close();
-      focusWorkAnchor(jump.dataset.wanJump, jump.dataset.wanBlock);
+      focusNoteAnchor(jump.dataset.wanJump, jump.dataset.wanBlock);
     };
     body.addEventListener('click', jumpToBody);
     body.addEventListener('keydown', (event) => {
@@ -4714,14 +4747,17 @@ function openWorkNoteSheet(args = {}) {
   });
 }
 
-// 从「本文全部评论」跳回正文中的具体划线位置：关掉弹层、平滑滚动并短暂高亮。
-function focusWorkAnchor(anchorKey, blockKey) {
+// 从「全文评论」跳回正文中的具体划线位置：关掉弹层、补齐小说未展开章节、平滑滚动并短暂高亮。
+async function focusNoteAnchor(anchorKey, blockKey) {
   document.querySelectorAll('.sheet-overlay').forEach((el) => el.remove());
-  const sheet = $('.work-sheet');
-  if (!sheet) return;
-  const target = sheet.querySelector(`.pf-annot[data-ann-key="${CSS.escape(anchorKey)}"]`)
-    || sheet.querySelector(`[data-ann-key="${CSS.escape(anchorKey)}"]`)
-    || (blockKey ? sheet.querySelector(`[data-pf-block="${CSS.escape(blockKey)}"]`) : null);
+  const find = () => viewEl.querySelector(`.pf-annot[data-ann-key="${CSS.escape(anchorKey)}"]`)
+    || viewEl.querySelector(`[data-ann-key="${CSS.escape(anchorKey)}"]`)
+    || (blockKey ? viewEl.querySelector(`[data-pf-block="${CSS.escape(blockKey)}"]`) : null);
+  let target = find();
+  if (!target && novelFillAll) {
+    await novelFillAll();
+    target = find();
+  }
   if (!target) return;
   target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   target.classList.remove('pf-annot-focus');

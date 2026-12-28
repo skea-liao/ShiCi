@@ -1634,17 +1634,18 @@ html[data-theme="dark"] .novel-doc .toc li{border-bottom-color:rgba(210,193,160,
 }
 .work-more-menu button:active{background:var(--accent-soft);color:var(--accent)}
 .work-more-menu button.danger{color:var(--accent)}
-.work-meta-cmt{
-  color:inherit;font-size:inherit;background:none;border:0;padding:0;cursor:pointer;
-  border-bottom:1px dotted rgba(168,80,58,.4);
+/* 全文评论总览入口：meta 行 / 长文年谱小说头部共用的朱砂胶囊 */
+.work-meta-cmt,.note-all-btn{
+  display:inline-flex;align-items:center;gap:2px;height:24px;padding:0 10px;border-radius:12px;
+  background:linear-gradient(180deg,#fbece4 0%,#f4ded4 100%);
+  border:1px solid rgba(168,80,58,.36);color:var(--accent);
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));
+  font-weight:700;letter-spacing:.3px;line-height:1;cursor:pointer;
+  box-shadow:0 1px 3px rgba(168,80,58,.08);
 }
-.work-cmt-entry{margin-top:10px;display:flex;justify-content:center}
-.work-all-cmts{
-  display:inline-flex;align-items:center;gap:3px;height:29px;padding:0 14px;border-radius:15px;
-  background:var(--accent-soft);border:1px solid rgba(168,80,58,.28);color:var(--accent);
-  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.4px;
-}
-.work-all-cmts:active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.work-meta-cmt:active,.note-all-btn:active{background:var(--accent);border-color:var(--accent);color:#fff}
+.note-all-entry{margin:6px 0 10px;text-align:center}
+.pf-head .note-all-btn,.chronicle-head .note-all-btn{margin-top:11px}
 .pf-annot-focus{
   background:rgba(168,80,58,.2);border-radius:3px;
   box-shadow:0 0 0 3px rgba(168,80,58,.16);animation:pfFocus 2.6s ease-out;

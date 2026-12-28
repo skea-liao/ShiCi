@@ -1182,6 +1182,19 @@ def get_profile_note_anchors(author: str, conn=Depends(get_db)):
     return profile_notes_mod.list_anchors(conn, data["id"])
 
 
+@app.get("/api/v1/profiles/{author}/notes/all")
+def get_profile_note_groups(
+    author: str, user=Depends(optional_user), conn=Depends(get_db)
+):
+    """长文全文划线评论汇总（按正文顺序，含划线句、评论与回复）。"""
+    data = profiles_mod.get_profile(author)
+    if data is None:
+        raise ApiError("NOT_FOUND", 404, "还没有这位名人的串诗长文")
+    return profile_notes_mod.list_note_groups(
+        conn, data["id"], work_id="", viewer_id=user["id"] if user else None
+    )
+
+
 @app.get("/api/v1/profiles/{author}/notes/{anchor_key}")
 def get_profile_note_items(
     author: str,
@@ -1563,6 +1576,18 @@ def get_material_note_anchors(
     mat = materials_mod.get_material(material_key)
     return profile_notes_mod.list_anchors(
         conn, mat["profile_id"], work_id=mat["work_id"]
+    )
+
+
+@app.get("/api/v1/materials/{material_key}/notes/all")
+def get_material_note_groups(
+    material_key: str, user=Depends(optional_user), conn=Depends(get_db)
+):
+    """年谱/小说全文划线评论汇总（按正文顺序，含划线句、评论与回复）。"""
+    mat = materials_mod.get_material(material_key)
+    return profile_notes_mod.list_note_groups(
+        conn, mat["profile_id"], work_id=mat["work_id"],
+        viewer_id=user["id"] if user else None,
     )
 
 
