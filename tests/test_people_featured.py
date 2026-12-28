@@ -69,9 +69,15 @@ def test_people_featured_frontend_contract(client):
     home = app[app.index("async function renderHome(myEpoch, focus)"):app.index("async function renderHomeBody(")]
     assert "mountPeopleFeatureCarousel(myEpoch)" in home
     assert "api('/people/featured'" in app
-    assert "data-pfeat-dot" in app and "touchstart" in app and "touchend" in app
+    assert "data-pfeat-dot" in app
+    assert "const PFEAT_AUTO_MS = 2 * 60 * 1000" in app and "}, PFEAT_AUTO_MS);" in app
+    for event_name in ("pointerdown", "pointermove", "pointerup", "pointercancel"):
+        assert f"card.addEventListener('{event_name}'" in app
+    assert "manualSwitch(idx + (dx < 0 ? 1 : -1))" in app
+    assert "suppressClickUntil" in app and "restartTimer();" in app
     assert "if (pfeatCleanup) { pfeatCleanup(); pfeatCleanup = null; }" in app
     assert ".pfeat-dot{" in styles and ".pfeat-kind{" in styles and ".pfeat-anim{" in styles
+    assert ".pfeat{touch-action:pan-y}" in styles
 
     # 四类正文页都接入了 ?b= 段落深链定位
     assert "async function focusBlockDeepLink(myEpoch)" in app

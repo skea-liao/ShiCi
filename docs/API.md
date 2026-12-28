@@ -512,7 +512,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 
 静态素材接口（`material_key` 取 `chronicle:sushi`、`novel:xinqiji`）：
 - `GET /api/v1/materials/{material_key}` 返回 `{key, title, kind, profile_author, blocks: [{block_key, text}], anchors, total}`，供前端给静态段落赋稳定 `data-pf-block` 并就地渲染批注虚线与上标数字。
-- `GET /api/v1/people/featured` 首页人物志轮播精选（匿名可读）：自动从长文、年谱、小说、公开未删共建作品挑选吸引力段落，按 长文→年谱→小说→共建 四类穿插返回 `{date, total, items: [{id, kind, kind_label, author, heading, sub, text, excerpt, block_key, chapter, slug, work_id, href}]}`；`href` 自带 `?b=<block_key>`（小说附 `&ch=`），前端可直达对应段落定位高亮。
+- `GET /api/v1/people/featured` 首页人物志轮播精选（匿名可读）：自动从长文、年谱、小说、公开未删共建作品挑选吸引力段落，按 长文→年谱→小说→共建 四类穿插返回 `{date, total, items: [{id, kind, kind_label, author, heading, sub, text, excerpt, block_key, chapter, slug, work_id, href}]}`；`href` 自带 `?b=<block_key>`（小说附 `&ch=`），前端可直达对应段落定位高亮；前端每 2 分钟自动轮播一次，支持圆点点击与卡片左右滑动（触摸/鼠标拖动，手动切换后重新计时 2 分钟）。
 - `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）；`GET /api/v1/materials/{material_key}/notes/all` 全文划线评论分组汇总（`{total, groups: [{anchor_key, block_key, start, end, quote, count, items}]}`，按正文段落顺序，含回复，匿名可读）。长文与共建作品同口径：`GET /api/v1/profiles/{author}/notes/all`、`GET /api/v1/works/{work_id}/notes/all`。三类 `/notes/all` 均由前端统一评论弹层复用，支持在总览中直接回复、编辑、删除并跳回对应划线处。
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点。
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
@@ -1125,6 +1125,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.100.32`：人物志轮播间隔调整为 2 分钟（PFEAT_AUTO_MS = 120000），支持触摸与鼠标指针左右滑动切换，手动切换后重置 2 分钟计时
 - `0.100.31`：小说段落深链定位顺序修正
 - `0.100.30`：新增 GET /api/v1/people/featured 人物志精选轮播接口与段落深链
 - `0.100.30` / `0.100.31`：新增 GET /people/featured 首页人物志四类精选轮播与正文 `?b=` 段落深链定位

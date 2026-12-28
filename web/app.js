@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.31';
-import { normalizeText } from './variants.js?v=0.100.31';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.31';
-import { openShareCard } from './share-card.js?v=0.100.31';
+import { T2S } from './t2s.js?v=0.100.32';
+import { normalizeText } from './variants.js?v=0.100.32';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.32';
+import { openShareCard } from './share-card.js?v=0.100.32';
 
 const API = '/api/v1';
 
@@ -136,6 +136,7 @@ function peopleFeatureCard() {
 }
 
 // 首页人物志轮播：自动抓取后端按吸引力挑好的 长文/年谱/小说/共建 片段轮流播放。
+const PFEAT_AUTO_MS = 2 * 60 * 1000; // 自动轮播间隔：2 分钟
 let pfeatCleanup = null;
 let pfeatCache = { at: 0, items: [] };
 
@@ -164,8 +165,8 @@ function mountPeopleFeatureCarousel(myEpoch) {
 
     let idx = 0;
     let timer = 0;
-    let manualHoldUntil = 0;
-    let touchStart = null;
+    let gesture = null;
+    let suppressClickUntil = 0;
     let hoverPause = false;
 
     const apply = (next, animate = true) => {
@@ -197,9 +198,14 @@ function mountPeopleFeatureCarousel(myEpoch) {
       if (timer) clearInterval(timer);
       timer = setInterval(() => {
         if (document.hidden || epoch !== myEpoch || !card.isConnected) return;
-        if (Date.now() < manualHoldUntil || hoverPause || !inView()) return;
+        if (hoverPause || !inView()) return;
         apply(idx + 1);
-      }, 6000);
+      }, PFEAT_AUTO_MS);
+    };
+    // 手动切换后重新计满 2 分钟，避免刚手动切完就被自动轮播切走。
+    const manualSwitch = (next) => {
+      restartTimer();
+      apply(next);
     };
 
     apply(0, false);
@@ -209,33 +215,70 @@ function mountPeopleFeatureCarousel(myEpoch) {
       const btn = event.target.closest('[data-pfeat-dot]');
       if (!btn) return;
       event.preventDefault();
-      manualHoldUntil = Date.now() + 12000;
-      apply(Number(btn.dataset.pfeatDot) || 0);
+      manualSwitch(Number(btn.dataset.pfeatDot) || 0);
     });
 
-    const onTouchStart = (event) => {
-      if (!event.touches || !event.touches.length) return;
-      touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
-      manualHoldUntil = Date.now() + 12000;
+    // 左右滑动/拖动：触摸与桌面鼠标统一走 Pointer Events，纵向滚动不劫持。
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (event.target.closest('[data-pfeat-dot]')) return;
+      gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+      try { card.setPointerCapture(event.pointerId); } catch (_) { /* 合成事件无活动指针 */ }
     };
-    const onTouchEnd = (event) => {
-      if (!touchStart || !event.changedTouches || !event.changedTouches.length) return;
-      const dx = event.changedTouches[0].clientX - touchStart.x;
-      const dy = event.changedTouches[0].clientY - touchStart.y;
-      touchStart = null;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-        apply(idx + (dx < 0 ? 1 : -1));
+    const onPointerMove = (event) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      if (gesture.active) return;
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+        gesture = null; // 明确纵向滚动，交还页面滚动
+        return;
+      }
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) gesture.active = true;
+    };
+    const finishGesture = (event, cancelled) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const g = gesture;
+      gesture = null;
+      if (cancelled || !g.active) return;
+      const dx = event.clientX - g.x;
+      const dy = event.clientY - g.y;
+      if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        suppressClickUntil = Date.now() + 600;
+        manualSwitch(idx + (dx < 0 ? 1 : -1)); // 左滑下一条，右滑上一条
       }
     };
-    card.addEventListener('touchstart', onTouchStart, { passive: true });
-    card.addEventListener('touchend', onTouchEnd, { passive: true });
-    card.addEventListener('mouseenter', () => { hoverPause = true; });
-    card.addEventListener('mouseleave', () => { hoverPause = false; });
+    const onPointerUp = (event) => finishGesture(event, false);
+    const onPointerCancel = (event) => finishGesture(event, true);
+    const onClickCapture = (event) => {
+      if (Date.now() >= suppressClickUntil) return;
+      suppressClickUntil = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onDragStart = (event) => event.preventDefault();
+    const onMouseEnter = () => { hoverPause = true; };
+    const onMouseLeave = () => { hoverPause = false; };
+
+    card.addEventListener('pointerdown', onPointerDown);
+    card.addEventListener('pointermove', onPointerMove);
+    card.addEventListener('pointerup', onPointerUp);
+    card.addEventListener('pointercancel', onPointerCancel);
+    card.addEventListener('click', onClickCapture, true);
+    card.addEventListener('dragstart', onDragStart);
+    card.addEventListener('mouseenter', onMouseEnter);
+    card.addEventListener('mouseleave', onMouseLeave);
 
     pfeatCleanup = () => {
       if (timer) clearInterval(timer);
-      card.removeEventListener('touchstart', onTouchStart);
-      card.removeEventListener('touchend', onTouchEnd);
+      card.removeEventListener('pointerdown', onPointerDown);
+      card.removeEventListener('pointermove', onPointerMove);
+      card.removeEventListener('pointerup', onPointerUp);
+      card.removeEventListener('pointercancel', onPointerCancel);
+      card.removeEventListener('click', onClickCapture, true);
+      card.removeEventListener('dragstart', onDragStart);
+      card.removeEventListener('mouseenter', onMouseEnter);
+      card.removeEventListener('mouseleave', onMouseLeave);
     };
   };
 
@@ -3861,7 +3904,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.31`),
+      fetch(`./chronicle_sushi.html?v=0.100.32`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3950,7 +3993,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.31`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.32`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
