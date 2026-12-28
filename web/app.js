@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.30';
-import { normalizeText } from './variants.js?v=0.100.30';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.30';
-import { openShareCard } from './share-card.js?v=0.100.30';
+import { T2S } from './t2s.js?v=0.100.31';
+import { normalizeText } from './variants.js?v=0.100.31';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.31';
+import { openShareCard } from './share-card.js?v=0.100.31';
 
 const API = '/api/v1';
 
@@ -3861,7 +3861,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.30`),
+      fetch(`./chronicle_sushi.html?v=0.100.31`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3950,7 +3950,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.30`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.31`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3996,7 +3996,6 @@ async function renderNovel(slug, myEpoch) {
         onDone: () => renderNovel(slug, myEpoch),
       });
     }
-    if (!deep) await focusBlockDeepLink(myEpoch);
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -4005,6 +4004,7 @@ async function renderNovel(slug, myEpoch) {
       + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
       + personWorkLinks(author, wdata);
     initNovelPaging(myEpoch, slug, { blocks, anchors: catalog.anchors, cursor });
+    if (!deep) await focusBlockDeepLink(myEpoch);
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#novel-body');

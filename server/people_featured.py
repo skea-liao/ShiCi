@@ -172,7 +172,7 @@ def score_text(text: str, kind: str) -> float:
     return score
 
 
-def make_excerpt(text: str, limit: int = 104) -> str:
+def make_excerpt(text: str, limit: int = 96) -> str:
     t = clean_plain(text)
     if len(t) <= limit:
         return t
