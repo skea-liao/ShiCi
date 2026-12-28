@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.29';
-import { normalizeText } from './variants.js?v=0.100.29';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.29';
-import { openShareCard } from './share-card.js?v=0.100.29';
+import { T2S } from './t2s.js?v=0.100.30';
+import { normalizeText } from './variants.js?v=0.100.30';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.30';
+import { openShareCard } from './share-card.js?v=0.100.30';
 
 const API = '/api/v1';
 
@@ -123,7 +123,7 @@ const PEOPLE_ROSTER = [
 // 灵感页首屏人物志展示框：登录/未登录新用户一进来都能看见，读一段好文，一键看全部人物。
 // 整块上半部（人物志标签 + 节选正文）都是原生链接，点任意处直达苏轼长文全篇。
 function peopleFeatureCard() {
-  return `<section class="pfeat" aria-label="人物志">
+  return `<section class="pfeat" data-pfeat-card aria-label="人物志">
     <a class="pfeat-hit" href="#/profile/${encodeURIComponent('苏轼')}">
       <div class="pfeat-top"><span class="pfeat-who">苏轼 · 从眉山到儋州</span></div>
       <p class="pfeat-text">${disp(PEOPLE_FEATURE_EXCERPT)}……</p>
@@ -133,6 +133,121 @@ function peopleFeatureCard() {
       <a class="pfeat-all" href="#/people">全部人物志 ›</a>
     </div>
   </section>`;
+}
+
+// 首页人物志轮播：自动抓取后端按吸引力挑好的 长文/年谱/小说/共建 片段轮流播放。
+let pfeatCleanup = null;
+let pfeatCache = { at: 0, items: [] };
+
+function mountPeopleFeatureCarousel(myEpoch) {
+  const card = $('[data-pfeat-card]', viewEl);
+  if (!card) return;
+
+  const start = (rawItems) => {
+    if (epoch !== myEpoch || !card.isConnected || !Array.isArray(rawItems) || !rawItems.length) return;
+    const items = rawItems;
+    const topEl = $('.pfeat-top', card);
+    const whoEl = $('.pfeat-who', card);
+    const textEl = $('.pfeat-text', card);
+    const hitEl = $('.pfeat-hit', card);
+    const readBtn = $('.pfeat-read', card);
+    if (!topEl || !whoEl || !textEl || !hitEl || !readBtn) return;
+
+    const kindEl = document.createElement('span');
+    kindEl.className = 'pfeat-kind';
+    const dotsEl = document.createElement('span');
+    dotsEl.className = 'pfeat-dots';
+    dotsEl.innerHTML = items.map((_, i) =>
+      `<button type="button" class="pfeat-dot${i === 0 ? ' on' : ''}" data-pfeat-dot="${i}" aria-label="看第 ${i + 1} 条"></button>`
+    ).join('');
+    topEl.append(kindEl, dotsEl);
+
+    let idx = 0;
+    let timer = 0;
+    let manualHoldUntil = 0;
+    let touchStart = null;
+    let hoverPause = false;
+
+    const apply = (next, animate = true) => {
+      idx = (next + items.length) % items.length;
+      const it = items[idx];
+      whoEl.textContent = dispText(it.heading || `${it.author} · ${it.kind_label}`);
+      whoEl.title = it.heading || '';
+      kindEl.textContent = it.kind_label || '人物志';
+      kindEl.dataset.kind = it.kind || 'profile';
+      textEl.innerHTML = disp(it.excerpt || it.text || '');
+      hitEl.href = it.href || '#/people';
+      readBtn.href = hitEl.href;
+      $$('.pfeat-dot', dotsEl).forEach((d, i) => d.classList.toggle('on', i === idx));
+      if (animate) {
+        const stage = $('.pfeat-hit', card);
+        stage.classList.remove('pfeat-anim');
+        void stage.offsetWidth;
+        stage.classList.add('pfeat-anim');
+      }
+    };
+
+    const inView = () => {
+      const r = card.getBoundingClientRect();
+      const h = window.innerHeight || document.documentElement.clientHeight || 800;
+      return r.bottom > 70 && r.top < h - 40;
+    };
+
+    const restartTimer = () => {
+      if (timer) clearInterval(timer);
+      timer = setInterval(() => {
+        if (document.hidden || epoch !== myEpoch || !card.isConnected) return;
+        if (Date.now() < manualHoldUntil || hoverPause || !inView()) return;
+        apply(idx + 1);
+      }, 6000);
+    };
+
+    apply(0, false);
+    restartTimer();
+
+    dotsEl.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-pfeat-dot]');
+      if (!btn) return;
+      event.preventDefault();
+      manualHoldUntil = Date.now() + 12000;
+      apply(Number(btn.dataset.pfeatDot) || 0);
+    });
+
+    const onTouchStart = (event) => {
+      if (!event.touches || !event.touches.length) return;
+      touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      manualHoldUntil = Date.now() + 12000;
+    };
+    const onTouchEnd = (event) => {
+      if (!touchStart || !event.changedTouches || !event.changedTouches.length) return;
+      const dx = event.changedTouches[0].clientX - touchStart.x;
+      const dy = event.changedTouches[0].clientY - touchStart.y;
+      touchStart = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+        apply(idx + (dx < 0 ? 1 : -1));
+      }
+    };
+    card.addEventListener('touchstart', onTouchStart, { passive: true });
+    card.addEventListener('touchend', onTouchEnd, { passive: true });
+    card.addEventListener('mouseenter', () => { hoverPause = true; });
+    card.addEventListener('mouseleave', () => { hoverPause = false; });
+
+    pfeatCleanup = () => {
+      if (timer) clearInterval(timer);
+      card.removeEventListener('touchstart', onTouchStart);
+      card.removeEventListener('touchend', onTouchEnd);
+    };
+  };
+
+  const cached = pfeatCache.items.length && Date.now() - pfeatCache.at < 5 * 60 * 1000;
+  if (cached) { start(pfeatCache.items); return; }
+  api('/people/featured', { token: '' })
+    .then((data) => {
+      const items = Array.isArray(data && data.items) ? data.items : [];
+      if (items.length) pfeatCache = { at: Date.now(), items };
+      start(items);
+    })
+    .catch(() => { /* 接口不可用时保留首帧静态苏轼卡 */ });
 }
 
 // 繁体 -> 简体（逐字映射，未收录字原样保留）
@@ -851,11 +966,15 @@ function goBack() {
 let novelObserver = null;
 let novelCleanup = null;
 let novelFillAll = null;
+let novelFillTo = null;
 
 async function route(options = {}) {
   const myEpoch = ++epoch;
   const { path, query } = parseHash();
 
+  if (pfeatCleanup) { pfeatCleanup(); pfeatCleanup = null; }
+  novelFillAll = null;
+  novelFillTo = null;
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   if (novelCleanup) { novelCleanup(); novelCleanup = null; }
   if (!options.keepScroll) window.scrollTo(0, 0);
@@ -937,6 +1056,7 @@ async function renderHome(myEpoch, focus) {
   // 登录态一屏给出「我写了多少句」与「关联了多少首」两条清晰内容流。
   const segment = session.token ? 'path' : 'discover';
   viewEl.innerHTML = `<section class="page">${peopleFeatureCard()}<div id="home-body"></div></section>`;
+  mountPeopleFeatureCarousel(myEpoch);
   await renderHomeBody(segment, myEpoch, focus);
 }
 
@@ -3425,6 +3545,7 @@ async function renderWork(workId, myEpoch) {
       onDone: () => renderWork(workId, myEpoch),
     });
   }
+  if (!deep) focusBlockDeepLink(myEpoch);
 }
 
 // 作品回收站：删除的共建作品先留在这里，可恢复（含划线评论），也可彻底删除。
@@ -3707,6 +3828,7 @@ async function renderProfile(author, myEpoch) {
       onDone: () => renderProfile(author, myEpoch),
     });
   }
+  if (!deep) focusBlockDeepLink(myEpoch);
 }
 
 // 苏轼一生年谱长卷：原样嵌入静态片段（保留原排版与六处底色转弯年份），
@@ -3739,7 +3861,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.29`),
+      fetch(`./chronicle_sushi.html?v=0.100.30`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3786,6 +3908,7 @@ async function renderChronicle(slug, myEpoch) {
         onDone: () => renderChronicle(slug, myEpoch),
       });
     }
+    if (!deep) focusBlockDeepLink(myEpoch);
     const others = personMaterialLinks(author, (pdata.items || []), '年谱');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -3807,6 +3930,7 @@ async function renderNovel(slug, myEpoch) {
   if (pfSelState) pfSelState.hide();
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   novelFillAll = null;
+  novelFillTo = null;
   const author = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug);
   const meta = NOVEL_META[slug];
   if (!author || !meta) {
@@ -3826,7 +3950,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.29`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.30`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -3872,6 +3996,7 @@ async function renderNovel(slug, myEpoch) {
         onDone: () => renderNovel(slug, myEpoch),
       });
     }
+    if (!deep) await focusBlockDeepLink(myEpoch);
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -3996,6 +4121,7 @@ function initNovelPaging(myEpoch, slug, material = null) {
     }
   }
   novelFillAll = () => fillTo(TOTAL);
+  novelFillTo = (n) => fillTo(Math.max(1, Math.min(TOTAL, n)));
 
   let scrollLockUntil = 0;
   async function jumpToChapter(n) {
@@ -4770,6 +4896,40 @@ function openMaterialNoteSheet(args = {}) {
   return openAnnotationSheet({
     ...args, scope: 'material', targetId: args.materialKey,
   });
+}
+
+// 首页轮播「跳回原文段落」深链：支持 ?b=<block_key>（小说附 &ch=<章号>），平滑滚动到该段并高亮。
+// 定位后把 b/ch 从地址栏抹掉（replaceState 不触发重路由），避免页内评论刷新再次跳走。
+async function focusBlockDeepLink(myEpoch) {
+  const { path, query } = parseHash();
+  const blockKey = query.get('b') || '';
+  if (!blockKey) return;
+  const ch = Number(query.get('ch')) || 0;
+  const find = () => viewEl.querySelector(`[data-pf-block="${CSS.escape(blockKey)}"]`);
+  let target = find();
+  if (!target && novelFillTo) {
+    await novelFillTo(ch || 40);
+    target = find();
+  }
+  if (!target && novelFillAll) {
+    await novelFillAll();
+    target = find();
+  }
+  if (epoch !== myEpoch) return;
+  const nextQuery = new URLSearchParams(query);
+  nextQuery.delete('b');
+  nextQuery.delete('ch');
+  const qs = nextQuery.toString();
+  history.replaceState(null, '', `#${path}${qs ? `?${qs}` : ''}`);
+  if (!target) return;
+  setTimeout(() => {
+    if (!target.isConnected) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.remove('pf-annot-focus');
+    void target.offsetWidth;
+    target.classList.add('pf-annot-focus');
+    setTimeout(() => target.classList.remove('pf-annot-focus'), 3000);
+  }, 80);
 }
 
 // 共读弹层：按 poem_id 聚合所有公共树上对同一首词/诗的读者解读，读者可直接看、直接接一句。

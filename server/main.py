@@ -62,6 +62,7 @@ from server import profile_notes as profile_notes_mod
 from server import profile_works as profile_works_mod
 from server import work_import as work_import_mod
 from server import profiles as profiles_mod
+from server import people_featured as people_featured_mod
 from server import readings as readings_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
@@ -1156,6 +1157,12 @@ def get_collection_detail(
         raise ApiError("NOT_FOUND", 404, "诗单不存在")
     attach_poem_stats(conn, data.get("items"), user["id"] if user else None)
     return data
+
+
+@app.get("/api/v1/people/featured")
+def get_people_featured(conn=Depends(get_db)):
+    """首页人物志轮播：长文 / 年谱 / 小说 / 公开共建作品中自动挑选吸引力片段并四类穿插。"""
+    return people_featured_mod.list_people_featured(conn)
 
 
 @app.get("/api/v1/profiles")
