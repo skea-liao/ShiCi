@@ -346,13 +346,11 @@ input,textarea{font:inherit;color:inherit}
   position:fixed;z-index:60;display:flex;align-items:center;gap:6px;
 }
 .pf-sel-popbar[hidden]{display:none}
-.pf-sel-pop,.pf-sel-ext{
+.pf-sel-pop{
   border:1px solid var(--line);background:var(--card);color:var(--accent);
   font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));border-radius:999px;
   padding:5px 11px;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;
 }
-.pf-sel-ext{color:var(--ink-2);padding:5px 9px}
-.pf-sel-pop[hidden],.pf-sel-ext[hidden]{display:none}
 /* 手机端长按四类资料正文走自建按句锚定，关掉系统原生选词与 callout，避免本地菜单盖住「写评论」 */
 @media (hover: none) and (pointer: coarse){
   [data-pf-block]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -362,6 +360,24 @@ input,textarea{font:inherit;color:inherit}
   position:absolute;background:rgba(168,80,58,.13);border-bottom:1.5px solid rgba(168,80,58,.6);
   border-radius:2px;pointer-events:none;
 }
+/* 选区两端竖条拖柄：竖条落在句首/句尾，底部圆点好按住，拖到哪句就选到哪句 */
+.pf-sel-handles{position:fixed;inset:0;z-index:59;pointer-events:none}
+.pf-sel-handles[hidden]{display:none}
+.pf-sel-handle{
+  position:absolute;width:28px;margin-left:-14px;
+  pointer-events:auto;touch-action:none;cursor:ew-resize;
+  -webkit-tap-highlight-color:transparent;
+}
+.pf-sel-handle::before{
+  content:'';position:absolute;left:50%;top:0;bottom:0;width:2.5px;margin-left:-1.25px;
+  border-radius:99px;background:var(--accent);box-shadow:0 0 0 1px rgba(255,255,255,.75);
+}
+.pf-sel-handle::after{
+  content:'';position:absolute;left:50%;bottom:-7px;width:12px;height:12px;margin-left:-6px;
+  border-radius:50%;background:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.25);
+}
+body.pf-sel-dragging .pf-sel-handles,
+body.pf-sel-dragging .pf-sel-handles *{pointer-events:none !important}
 /* 划线评论弹层：顶部只留关闭钮，正文与输入框更满幅，输入识别与站外同一套 */
 .pn-top{display:flex;justify-content:flex-end;padding:4px 8px 0}
 .pn-body{padding:4px 10px 8px;max-height:55vh;overflow:auto}

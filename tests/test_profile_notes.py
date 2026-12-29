@@ -191,34 +191,38 @@ def test_web_profile_note_contract(client):
 
 
 def test_mobile_selection_can_extend_and_shrink_sentences(client):
-    """手机端长按初选一句后，可用浮条「＋前句 / −前句」「＋后句 / −后句」自由增减整句。"""
+    """手机端长按初选一句后，选区两端各有一根竖条拖柄，竖条拖到哪句就选到哪句。"""
     app = client.get("/app/app.js").text
     css = client.get("/app/styles.css").text
-    # 浮条包含前后增减按钮与写评论主按钮
+    body = app[app.index("function bindTextSelection"):app.index("function bindProfileSelection")]
+    # 拖柄容器、两根竖条、缓存字符矩形、拖动回调与写评论主按钮
     for token in (
-        "pf-sel-popbar", "pf-sel-ext", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'",
-        "sentenceSpans", "syncExt", "stepSel", "applySel", "MAX_SEL_CHARS = 500",
-        "prevBtn.onclick", "nextBtn.onclick",
+        "pf-sel-popbar", "pf-sel-handles", "pf-sel-handle", "handleL", "handleR", "mkHandle",
+        "sentenceSpans", "buildCharRects", "nearestCharIdx", "startDrag", "onDragMove",
+        "applySel", "MAX_SEL_CHARS = 500", "setPointerCapture",
     ):
         assert token in app, token
-    # 初选锚定句后，前后扩展与收缩都在同一段的可选句范围内
-    assert "sel.from < sel.anchorIdx ? '− 前句' : '＋ 前句'" in app
-    assert "sel.to > sel.anchorIdx ? '− 后句' : '＋ 后句'" in app
-    assert "if (from < sel.anchorIdx) from += 1;" in app
-    assert "else if (from > 0) from -= 1;" in app
-    assert "if (to > sel.anchorIdx) to -= 1;" in app
-    assert "else if (to < sel.spans.length - 1) to += 1;" in app
-    # 点浮条按钮不能先被全局隐藏逻辑清掉选区
-    assert "bar.contains(e.target)" in app
-    assert "if (bar.contains(e.target)) return;" in app
-    # 长按高亮改为浮层，不再往正文里插 span；高亮与浮钮随增减重绘
+    # 旧的「＋/− 前句后句」按钮方案已移除
+    for gone in ("pf-sel-ext", "syncExt", "stepSel", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'"):
+        assert gone not in body, gone
+    # 拖到哪句端点就落在哪句，且左右端点不交叉
+    assert "const from = drag.side === 'left' ? Math.min(si, sel.to) : sel.from;" in app
+    assert "const to = drag.side === 'right' ? Math.max(si, sel.from) : sel.to;" in app
+    # 拖柄触摸不能被全局隐藏逻辑 / 新长按手势清掉选区
+    assert "if (!bar.contains(e.target) && !handleBox.contains(e.target)) hide();" in app
+    assert "if (bar.contains(e.target) || handleBox.contains(e.target)) return;" in app
+    # 长按高亮改为浮层，不再往正文里插 span；高亮与浮钮随拖柄重绘
     assert "pf-sel-hls" in app and "paintHighlight" in app
     assert "state.range.getClientRects()" in app
-    assert "range.surroundContents(span)" not in app[app.index("function bindTextSelection"):app.index("function bindProfileSelection")]
+    assert "range.surroundContents(span)" not in body
     # 字数上限放宽到 500，与后端 quote 上限对齐，支持一次选多句
     assert "quote.length < 2 || quote.length > MAX_SEL_CHARS" in app
-    # 样式：浮条、增减按钮与定位高亮层
-    for token in (".pf-sel-popbar{", ".pf-sel-pop,.pf-sel-ext{", ".pf-sel-ext{", ".pf-sel-hls{", ".pf-sel-ext[hidden]"):
+    # 样式：浮条、定位高亮层、两端竖条与拖动态
+    for token in (
+        ".pf-sel-popbar{", ".pf-sel-pop{", ".pf-sel-hls{", ".pf-sel-handles{",
+        ".pf-sel-handle{", ".pf-sel-handle::before", ".pf-sel-handle::after",
+        "body.pf-sel-dragging",
+    ):
         assert token in css, token
 
 
