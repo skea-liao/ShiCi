@@ -84,7 +84,7 @@ def test_work_page_all_notes_and_offset_actions_contract(client):
     assert '.wan-jump-hint' not in app and '.wan-jump-hint' not in styles
 
     # 点击划线句或「定位正文」跳回正文对应划线位置并高亮
-    assert 'async function focusNoteAnchor(anchorKey, blockKey)' in app
+    assert 'async function focusNoteAnchor(anchorKey, blockKey, options = {})' in app
     assert '.pf-annot[data-ann-key="' in app
     assert "target.scrollIntoView({ behavior: 'smooth', block: 'center' })" in app
     assert '.pf-annot-focus{' in styles

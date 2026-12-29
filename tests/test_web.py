@@ -934,7 +934,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.100.42" in chronicle
+    assert "./chronicle_sushi.html?v=0.100.43" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1059,7 +1059,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.100.42" in app
+    assert "./novel_xinqiji/index.html?v=0.100.43" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1118,7 +1118,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.100.42" in app
+    assert "./novel_xinqiji/index.html?v=0.100.43" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1131,7 +1131,7 @@ def test_web_novel_progress_and_inplace_refresh_v010041(client):
     assert "unannotateMaterialBlocks(root)" in novel
     assert "annotateMaterialBlocks(root, material.blocks, material.anchors, 0)" in novel
     assert "const root = $('#novel-body');" in novel
-    assert novel.count("onDone: refreshNotes") >= 4
+    assert novel.count("onDone: refreshNotes") >= 3
     assert "onDone: () => renderNovel(slug, myEpoch)" not in novel
     # 进度：记章号 + 视口阅读线所在段落与块内偏移，继续读精确落回上次位置
     assert "const READ_LINE = 140;" in paging
@@ -1147,6 +1147,26 @@ def test_web_novel_progress_and_inplace_refresh_v010041(client):
     assert "window.scrollY <= 4" in paging and "clearProgress();" in paging
     assert "window.addEventListener('pagehide', flushSave)" in paging
     assert "if (resumeBar && saved && (saved.ch > 1 || saved.block || Math.abs(saved.chOff) > 80))" in paging
+
+
+def test_web_comment_deeplink_focus_anchor_v010043(client):
+    """v0.100.43：评论卡深链直达原文划线处，小说按需补齐到锚点所在章节，不再只弹评论层。"""
+    app = client.get("/app/app.js").text
+    # 深链参数消费后直接定位并高亮原文划线，四类资料页口径一致
+    assert 'async function focusNoteAnchor(anchorKey, blockKey, options = {})' in app
+    assert "target.scrollIntoView({ behavior: 'instant', block: 'center' })" in app
+    assert "target.scrollIntoView({ behavior: 'smooth', block: 'center' })" in app
+    for fn_name in ("renderWork", "renderProfile", "renderChronicle", "renderNovel"):
+        seg = app[app.index(f"async function {fn_name}("):]
+        assert "focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 })" in seg[:16000], fn_name
+    # 小说：先初始化分页，再按需逐批补齐到锚点所在章节，不一次展开全 40 章
+    novel = app[app.index("async function renderNovel("):app.index("function initNovelPaging(")]
+    assert novel.index("initNovelPaging(myEpoch, slug, material);") < novel.index("focusNoteAnchor(deep.anchorKey")
+    assert "novelEnsureAnchor = async (anchorKey) => {" in app
+    assert "const target = Math.min(TOTAL, loaded + 4);" in app
+    assert "if (!target && novelEnsureAnchor) target = await novelEnsureAnchor(anchorKey);" in app
+    # 深链进入不再自动弹评论层拦截原文
+    assert "anchorKey: deep.anchorKey" not in app
 
 
 def test_web_one_poem_one_tree_v0870(client):

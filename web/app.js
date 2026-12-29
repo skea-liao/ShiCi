@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.42';
-import { normalizeText } from './variants.js?v=0.100.42';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.42';
-import { openShareCard } from './share-card.js?v=0.100.42';
+import { T2S } from './t2s.js?v=0.100.43';
+import { normalizeText } from './variants.js?v=0.100.43';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.43';
+import { openShareCard } from './share-card.js?v=0.100.43';
 
 const API = '/api/v1';
 
@@ -1534,6 +1534,7 @@ let novelObserver = null;
 let novelCleanup = null;
 let novelFillAll = null;
 let novelFillTo = null;
+let novelEnsureAnchor = null;
 let novelRefreshNotes = null;
 
 async function route(options = {}) {
@@ -1545,6 +1546,7 @@ async function route(options = {}) {
   if (pfeatCleanup) { pfeatCleanup(); pfeatCleanup = null; }
   novelFillAll = null;
   novelFillTo = null;
+  novelEnsureAnchor = null;
   novelRefreshNotes = null;
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   if (novelCleanup) { novelCleanup(); novelCleanup = null; }
@@ -4159,14 +4161,10 @@ async function renderWork(workId, myEpoch) {
   bindWorkSelection(workId, myEpoch);
   const deep = consumeNoteDeepLink();
   if (deep) {
-    openWorkNoteSheet({
-      workId,
-      anchorKey: deep.anchorKey,
-      focusNoteId: deep.noteId,
-      onDone: () => renderWork(workId, myEpoch),
-    });
+    focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
+  } else {
+    focusBlockDeepLink(myEpoch);
   }
-  if (!deep) focusBlockDeepLink(myEpoch);
 }
 
 // 作品回收站：删除的共建作品先留在这里，可恢复（含划线评论），也可彻底删除。
@@ -4455,14 +4453,10 @@ async function renderProfile(author, myEpoch) {
   bindProfileSelection(author, myEpoch);
   const deep = consumeNoteDeepLink();
   if (deep) {
-    openProfileNoteSheet({
-      author,
-      anchorKey: deep.anchorKey,
-      focusNoteId: deep.noteId,
-      onDone: () => renderProfile(author, myEpoch),
-    });
+    focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
+  } else {
+    focusBlockDeepLink(myEpoch);
   }
-  if (!deep) focusBlockDeepLink(myEpoch);
 }
 
 // 苏轼一生年谱长卷：原样嵌入静态片段（保留原排版与六处底色转弯年份），
@@ -4495,7 +4489,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.42`),
+      fetch(`./chronicle_sushi.html?v=0.100.43`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4535,14 +4529,10 @@ async function renderChronicle(slug, myEpoch) {
     }));
     const deep = consumeNoteDeepLink();
     if (deep) {
-      openMaterialNoteSheet({
-        materialKey: MATERIAL_KEY.chronicle,
-        anchorKey: deep.anchorKey,
-        focusNoteId: deep.noteId,
-        onDone: () => renderChronicle(slug, myEpoch),
-      });
+      focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
+    } else {
+      focusBlockDeepLink(myEpoch);
     }
-    if (!deep) focusBlockDeepLink(myEpoch);
     const others = personMaterialLinks(author, (pdata.items || []), '年谱');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -4565,6 +4555,7 @@ async function renderNovel(slug, myEpoch) {
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   novelFillAll = null;
   novelFillTo = null;
+  novelEnsureAnchor = null;
   novelRefreshNotes = null;
   const author = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug);
   const meta = NOVEL_META[slug];
@@ -4585,7 +4576,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.42`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.43`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4645,14 +4636,6 @@ async function renderNovel(slug, myEpoch) {
       onDone: refreshNotes,
     }));
     const deep = consumeNoteDeepLink();
-    if (deep) {
-      openMaterialNoteSheet({
-        materialKey: MATERIAL_KEY.novel,
-        anchorKey: deep.anchorKey,
-        focusNoteId: deep.noteId,
-        onDone: refreshNotes,
-      });
-    }
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
     const cta = { 长文: '读', 年谱: '看', 小说: '读', 诗作: '看' };
     const suffix = { 长文: '长文', 年谱: '年谱长卷', 小说: '小说', 诗作: '全部诗作' };
@@ -4661,7 +4644,11 @@ async function renderNovel(slug, myEpoch) {
       + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
       + personWorkLinks(author, wdata);
     initNovelPaging(myEpoch, slug, material);
-    if (!deep) await focusBlockDeepLink(myEpoch);
+    if (deep) {
+      await focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
+    } else {
+      await focusBlockDeepLink(myEpoch);
+    }
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#novel-body');
@@ -4813,6 +4800,18 @@ function initNovelPaging(myEpoch, slug, material = null) {
   }
   novelFillAll = () => fillTo(TOTAL);
   novelFillTo = (n) => fillTo(Math.max(1, Math.min(TOTAL, n)));
+  // 按需补齐到锚点所在章节：从评论卡深链进小说时不必一次展开全部 40 章。
+  novelEnsureAnchor = async (anchorKey) => {
+    const sel = `[data-ann-key="${CSS.escape(anchorKey)}"]`;
+    const lookup = () => viewEl.querySelector(sel);
+    let hit = lookup();
+    while (!hit && loaded < TOTAL && epoch === myEpoch && article.isConnected) {
+      const target = Math.min(TOTAL, loaded + 4);
+      if (!await fillTo(target)) break;
+      hit = lookup();
+    }
+    return hit;
+  };
 
   // 进度防抖写入；首屏路由归零 / 浏览器自动滚动恢复不覆盖旧进度，只记录真实阅读中的滚动。
   const prevRestoration = ('scrollRestoration' in history) ? history.scrollRestoration : '';
@@ -6056,23 +6055,27 @@ function openWorkNoteSheet(args = {}) {
   });
 }
 
-// 从「全文评论」跳回正文中的具体划线位置：关掉弹层、补齐小说未展开章节、平滑滚动并短暂高亮。
-async function focusNoteAnchor(anchorKey, blockKey) {
+// 跳回正文中的具体划线位置：关掉弹层、按需补齐小说未展开章节、滚动并短暂高亮。
+// 评论卡深链进入时用 instant 直接落到划线处；「全部评论」里点选保持平滑滚动。
+async function focusNoteAnchor(anchorKey, blockKey, options = {}) {
   document.querySelectorAll('.sheet-overlay').forEach((el) => el.remove());
   const find = () => viewEl.querySelector(`.pf-annot[data-ann-key="${CSS.escape(anchorKey)}"]`)
     || viewEl.querySelector(`[data-ann-key="${CSS.escape(anchorKey)}"]`)
     || (blockKey ? viewEl.querySelector(`[data-pf-block="${CSS.escape(blockKey)}"]`) : null);
   let target = find();
+  if (!target && novelEnsureAnchor) target = await novelEnsureAnchor(anchorKey);
   if (!target && novelFillAll) {
     await novelFillAll();
     target = find();
   }
-  if (!target) return;
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (!target) return false;
+  if (options.instant) target.scrollIntoView({ behavior: 'instant', block: 'center' });
+  else target.scrollIntoView({ behavior: 'smooth', block: 'center' });
   target.classList.remove('pf-annot-focus');
   void target.offsetWidth;
   target.classList.add('pf-annot-focus');
-  setTimeout(() => target.classList.remove('pf-annot-focus'), 2600);
+  setTimeout(() => target.classList.remove('pf-annot-focus'), options.hold || 2600);
+  return true;
 }
 
 function openMaterialNoteSheet(args = {}) {
