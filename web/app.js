@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.39';
-import { normalizeText } from './variants.js?v=0.100.39';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.39';
-import { openShareCard } from './share-card.js?v=0.100.39';
+import { T2S } from './t2s.js?v=0.100.40';
+import { normalizeText } from './variants.js?v=0.100.40';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.40';
+import { openShareCard } from './share-card.js?v=0.100.40';
 
 const API = '/api/v1';
 
@@ -4435,7 +4435,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.39`),
+      fetch(`./chronicle_sushi.html?v=0.100.40`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4524,7 +4524,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.39`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.40`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4799,7 +4799,7 @@ function openNovelTocSheet(current, onPick) {
 }
 
 // 划选批注：桌面端鼠标划选任意连续片段（2–500 字）浮出「写评论」按钮；
-// 手机端长按先按语义句锚定，选区两端各出一根竖条拖柄，竖条拖到哪句就选到哪句，
+// 手机端长按先按语义句锚定，选区两端各出一根竖条拖柄，拖动时逐字调整起止边界，
 // 绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
 // 长文 / 年谱 / 小说 / 共建作品统一用 [data-pf-block] 锚定段落。
 // 全局单例：进出错页面不会重复绑 document 监听或残留浮钮。
@@ -4821,7 +4821,7 @@ function bindTextSelection(myEpoch, onPick) {
     hlBox.className = 'pf-sel-hls';
     hlBox.hidden = true;
     document.body.appendChild(hlBox);
-    // 选区起止两端各一根可拖动竖条，拖到哪句就选到哪句。
+    // 选区起止两端各一根可拖动竖条，左右拖动时逐字调整起止边界。
     const handleBox = document.createElement('div');
     handleBox.className = 'pf-sel-handles';
     handleBox.hidden = true;
@@ -5013,10 +5013,10 @@ function bindTextSelection(myEpoch, onPick) {
     const applySel = () => {
       const sel = state.sel;
       if (!sel) return;
-      const s = sel.spans[sel.from][0];
-      const e = sel.spans[sel.to][1];
+      const s = sel.start;
+      const e = sel.end;
       const quote = sel.text.slice(s, e);
-      if (quote.trim().length < 2) return;
+      if (!quote.trim()) return;
       const r = rangeFor(sel.nodes, s, e);
       if (!r) return;
       state.range = r;
@@ -5052,15 +5052,25 @@ function bindTextSelection(myEpoch, onPick) {
       }
       return best;
     };
+    const pickDragSide = (event, fallback) => {
+      // 选区很短时两根竖条靠得近，按按下点离哪根竖条的中心更近来决定拖哪一端。
+      const cl = handleL.getBoundingClientRect();
+      const cr = handleR.getBoundingClientRect();
+      const dl = Math.abs(event.clientX - (cl.left + cl.width / 2));
+      const dr = Math.abs(event.clientX - (cr.left + cr.width / 2));
+      if (Math.abs(dl - dr) < 0.5) return fallback;
+      return dl < dr ? 'left' : 'right';
+    };
     const startDrag = (side) => (event) => {
       const sel = state.sel;
       if (!sel) return;
       event.preventDefault();
       event.stopPropagation();
+      const chosen = pickDragSide(event, side);
       state.charRects = buildCharRects(sel.nodes);
-      state.drag = { side, warned: false };
+      state.drag = { side: chosen, warned: false };
       document.body.classList.add('pf-sel-dragging');
-      try { (side === 'left' ? handleL : handleR).setPointerCapture(event.pointerId); } catch (_) {}
+      try { (chosen === 'left' ? handleL : handleR).setPointerCapture(event.pointerId); } catch (_) {}
       if (navigator.vibrate) navigator.vibrate(6);
     };
     const onDragMove = (event) => {
@@ -5070,19 +5080,17 @@ function bindTextSelection(myEpoch, onPick) {
       event.preventDefault();
       const idx = nearestCharIdx(event.clientX, event.clientY);
       if (idx < 0) return;
-      const si = sel.spans.findIndex(([s, e]) => idx < e);
-      if (si < 0) return;
-      // 竖条拖到哪句，选区端点就落在哪句；两端不交叉。
-      const from = drag.side === 'left' ? Math.min(si, sel.to) : sel.from;
-      const to = drag.side === 'right' ? Math.max(si, sel.from) : sel.to;
-      if (from === sel.from && to === sel.to) return;
-      const s = sel.spans[from][0], e = sel.spans[to][1];
-      if (e - s > MAX_SEL_CHARS) {
+      // 逐字调整：左柄落在所拖字的左边缘，右柄覆盖所拖字（结束于其后一字符）；两端不交叉。
+      let nextStart = drag.side === 'left' ? Math.min(idx, sel.end - 1) : sel.start;
+      let nextEnd = drag.side === 'right' ? Math.max(idx + 1, sel.start + 1) : sel.end;
+      if (nextEnd - nextStart > MAX_SEL_CHARS) {
+        if (drag.side === 'left') nextStart = nextEnd - MAX_SEL_CHARS;
+        else nextEnd = nextStart + MAX_SEL_CHARS;
         if (!drag.warned) { toast(`一次最多选 ${MAX_SEL_CHARS} 字`); drag.warned = true; }
-        return;
       }
-      sel.from = from;
-      sel.to = to;
+      if (nextStart === sel.start && nextEnd === sel.end) return;
+      sel.start = nextStart;
+      sel.end = nextEnd;
       applySel();
     };
     const onDragEnd = () => {
@@ -5100,20 +5108,14 @@ function bindTextSelection(myEpoch, onPick) {
       const text = nodes.map((n) => n.node.nodeValue).join('');
       if (text.length < 2) return;
       const idx = Math.min(Math.max(offsetAt(p, x, y, nodes), 0), text.length - 1);
-      const spans = sentenceSpans(text);
-      let anchorIdx = spans.findIndex(([s, e]) => idx < e);
-      if (anchorIdx < 0) anchorIdx = Math.max(0, spans.length - 1);
       const [s, e] = sentenceOf(text, idx);
       const quote = text.slice(s, e);
-      if (quote.trim().length < 2) return;
+      if (!quote.trim()) return;
       clearHighlight();
       const r = rangeFor(nodes, s, e);
       if (!r) return;
       state.range = r;
-      state.sel = {
-        nodes, text, spans,
-        from: anchorIdx, to: anchorIdx, blockKey: p.dataset.pfBlock,
-      };
+      state.sel = { nodes, text, blockKey: p.dataset.pfBlock, start: s, end: e };
       state.draft = { block_key: p.dataset.pfBlock, start: s, end: e, quote };
       bar.hidden = false;
       place();

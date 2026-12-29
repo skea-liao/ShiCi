@@ -190,30 +190,38 @@ def test_web_profile_note_contract(client):
     assert ".pf-hold-hl{" in css
 
 
-def test_mobile_selection_can_extend_and_shrink_sentences(client):
-    """手机端长按初选一句后，选区两端各有一根竖条拖柄，竖条拖到哪句就选到哪句。"""
+def test_mobile_selection_drag_adjusts_by_character(client):
+    """手机端长按初选一句后，选区两端竖条拖柄按字逐个调整起止边界（不再按句整句吸附）。"""
     app = client.get("/app/app.js").text
     css = client.get("/app/styles.css").text
     body = app[app.index("function bindTextSelection"):app.index("function bindProfileSelection")]
-    # 拖柄容器、两根竖条、缓存字符矩形、拖动回调与写评论主按钮
+    # 拖柄容器、两根竖条、缓存字符矩形、逐字拖动回调与写评论主按钮
     for token in (
         "pf-sel-popbar", "pf-sel-handles", "pf-sel-handle", "handleL", "handleR", "mkHandle",
-        "sentenceSpans", "buildCharRects", "nearestCharIdx", "startDrag", "onDragMove",
+        "sentenceSpans", "buildCharRects", "nearestCharIdx", "pickDragSide", "startDrag", "onDragMove",
         "applySel", "MAX_SEL_CHARS = 500", "setPointerCapture",
     ):
         assert token in app, token
-    # 旧的「＋/− 前句后句」按钮方案已移除
-    for gone in ("pf-sel-ext", "syncExt", "stepSel", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'"):
+    # 旧的「＋/− 前句后句」按钮方案与按句吸附拖动均已移除
+    for gone in (
+        "pf-sel-ext", "syncExt", "stepSel", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'",
+        "sel.spans.findIndex", "sel.from", "sel.to",
+    ):
         assert gone not in body, gone
-    # 拖到哪句端点就落在哪句，且左右端点不交叉
-    assert "const from = drag.side === 'left' ? Math.min(si, sel.to) : sel.from;" in app
-    assert "const to = drag.side === 'right' ? Math.max(si, sel.from) : sel.to;" in app
+    # 选区由字符起止下标维护：左柄落在所拖字左边缘，右柄覆盖所拖字，端点不交叉
+    assert "const s = sel.start;" in body and "const e = sel.end;" in body
+    assert "let nextStart = drag.side === 'left' ? Math.min(idx, sel.end - 1) : sel.start;" in body
+    assert "let nextEnd = drag.side === 'right' ? Math.max(idx + 1, sel.start + 1) : sel.end;" in body
+    assert "if (nextEnd - nextStart > MAX_SEL_CHARS)" in body
+    assert "state.sel = { nodes, text, blockKey: p.dataset.pfBlock, start: s, end: e };" in body
+    # 拖动过程不再按句子段映射
+    assert "const si = sel.spans.findIndex" not in body
     # 拖柄触摸不能被全局隐藏逻辑 / 新长按手势清掉选区
-    assert "if (!bar.contains(e.target) && !handleBox.contains(e.target)) hide();" in app
-    assert "if (bar.contains(e.target) || handleBox.contains(e.target)) return;" in app
+    assert "if (!bar.contains(e.target) && !handleBox.contains(e.target)) hide();" in body
+    assert "if (bar.contains(e.target) || handleBox.contains(e.target)) return;" in body
     # 长按高亮改为浮层，不再往正文里插 span；高亮与浮钮随拖柄重绘
-    assert "pf-sel-hls" in app and "paintHighlight" in app
-    assert "state.range.getClientRects()" in app
+    assert "pf-sel-hls" in body and "paintHighlight" in body
+    assert "state.range.getClientRects()" in body
     assert "range.surroundContents(span)" not in body
     # 字数上限放宽到 500，与后端 quote 上限对齐，支持一次选多句
     assert "quote.length < 2 || quote.length > MAX_SEL_CHARS" in app
