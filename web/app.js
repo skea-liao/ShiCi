@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.40';
-import { normalizeText } from './variants.js?v=0.100.40';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.40';
-import { openShareCard } from './share-card.js?v=0.100.40';
+import { T2S } from './t2s.js?v=0.100.41';
+import { normalizeText } from './variants.js?v=0.100.41';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.41';
+import { openShareCard } from './share-card.js?v=0.100.41';
 
 const API = '/api/v1';
 
@@ -1534,6 +1534,7 @@ let novelObserver = null;
 let novelCleanup = null;
 let novelFillAll = null;
 let novelFillTo = null;
+let novelRefreshNotes = null;
 
 async function route(options = {}) {
   const myEpoch = ++epoch;
@@ -1544,6 +1545,7 @@ async function route(options = {}) {
   if (pfeatCleanup) { pfeatCleanup(); pfeatCleanup = null; }
   novelFillAll = null;
   novelFillTo = null;
+  novelRefreshNotes = null;
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   if (novelCleanup) { novelCleanup(); novelCleanup = null; }
   if (!options.keepScroll) window.scrollTo(0, 0);
@@ -4435,7 +4437,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.40`),
+      fetch(`./chronicle_sushi.html?v=0.100.41`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4505,6 +4507,7 @@ async function renderNovel(slug, myEpoch) {
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   novelFillAll = null;
   novelFillTo = null;
+  novelRefreshNotes = null;
   const author = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug);
   const meta = NOVEL_META[slug];
   if (!author || !meta) {
@@ -4524,7 +4527,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.40`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.41`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4540,11 +4543,33 @@ async function renderNovel(slug, myEpoch) {
     if (noteEntry) noteEntry.innerHTML = `<button type="button" class="note-all-btn" data-note-all>${catalog.total || 0} 条评论 ›</button>`;
     const blocks = materialBlockMap(catalog);
     const cursor = annotateMaterialBlocks(body, blocks, catalog.anchors);
+    const material = { blocks, anchors: catalog.anchors || [], cursor };
+    // 提交 / 编辑 / 删除评论后只就地刷新批注与计数，不重绘整页，保住已展开章节与阅读位置。
+    const refreshNotes = async () => {
+      if (epoch !== myEpoch) return;
+      try {
+        const fresh = await api(`/materials/${encodeURIComponent(MATERIAL_KEY.novel)}`);
+        if (epoch !== myEpoch) return;
+        // 必须从 #novel-body 整棵重扫：块键按素材全部 <p> 顺序编号（含卷首题记），只扫正文会整体错位。
+        const root = $('#novel-body');
+        if (!root || !root.isConnected) return;
+        if (pfSelState) pfSelState.hide();
+        unannotateMaterialBlocks(root);
+        material.blocks = materialBlockMap(fresh);
+        material.anchors = fresh.anchors || [];
+        material.cursor = annotateMaterialBlocks(root, material.blocks, material.anchors, 0);
+        const entry = $('#novel-note-entry');
+        if (entry) {
+          entry.innerHTML = `<button type="button" class="note-all-btn" data-note-all>${fresh.total || 0} 条评论 ›</button>`;
+        }
+      } catch (_) {}
+    };
+    novelRefreshNotes = refreshNotes;
     viewEl.onclick = (event) => {
       if (event.target.closest('[data-note-all]')) {
         openAnnotationSheet({
           scope: 'material', targetId: MATERIAL_KEY.novel, all: true,
-          onDone: () => renderNovel(slug, myEpoch),
+          onDone: refreshNotes,
         });
         return;
       }
@@ -4553,13 +4578,13 @@ async function renderNovel(slug, myEpoch) {
       openMaterialNoteSheet({
         materialKey: MATERIAL_KEY.novel,
         anchorKey: ann.dataset.annKey,
-        onDone: () => renderNovel(slug, myEpoch),
+        onDone: refreshNotes,
       });
     };
     bindTextSelection(myEpoch, (draft) => openMaterialNoteSheet({
       materialKey: MATERIAL_KEY.novel,
       draft,
-      onDone: () => renderNovel(slug, myEpoch),
+      onDone: refreshNotes,
     }));
     const deep = consumeNoteDeepLink();
     if (deep) {
@@ -4567,7 +4592,7 @@ async function renderNovel(slug, myEpoch) {
         materialKey: MATERIAL_KEY.novel,
         anchorKey: deep.anchorKey,
         focusNoteId: deep.noteId,
-        onDone: () => renderNovel(slug, myEpoch),
+        onDone: refreshNotes,
       });
     }
     const others = personMaterialLinks(author, (pdata.items || []), '小说');
@@ -4577,7 +4602,7 @@ async function renderNovel(slug, myEpoch) {
     if (read) read.innerHTML = `<a class="btn ghost pf-col-btn" href="#/people">回到人物志</a>`
       + others.map((it) => `<a class="btn ghost pf-col-btn" href="${esc(it.href)}">${cta[it.kind]}${disp(author)}${suffix[it.kind]}</a>`).join('')
       + personWorkLinks(author, wdata);
-    initNovelPaging(myEpoch, slug, { blocks, anchors: catalog.anchors, cursor });
+    initNovelPaging(myEpoch, slug, material);
     if (!deep) await focusBlockDeepLink(myEpoch);
   } catch (error) {
     if (epoch !== myEpoch) return;
@@ -4604,15 +4629,30 @@ function initNovelPaging(myEpoch, slug, material = null) {
     }
   };
 
-  // 阅读进度存本机，仅记章号；下次进来顶部给「继续读」入口，不自动跳走封面与目录
+  // 阅读进度存本机：章号 + 阅读线所在的段落与偏移，回来/刷新都能落回上次停下的位置。
   const KEY = `shici.novel.${slug || 'xinqiji'}`;
-  const readProgress = () => {
-    try { return Number(JSON.parse(localStorage.getItem(KEY) || '{}').ch) || 0; }
-    catch (_) { return 0; }
+  const READ_LINE = 140;
+  const readSaved = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (!raw) return null;
+      const ch = Number(typeof raw === 'number' ? raw : raw.ch);
+      if (!Number.isFinite(ch) || ch < 1 || ch > TOTAL) return null;
+      return {
+        ch: Math.floor(ch),
+        block: typeof raw.block === 'string' ? raw.block : '',
+        off: Number(raw.off) || 0,
+        chOff: Number(raw.chOff) || 0,
+        at: Number(raw.at) || 0,
+      };
+    } catch (_) { return null; }
   };
-  const saveProgress = (ch) => {
-    try { localStorage.setItem(KEY, JSON.stringify({ ch, at: Date.now() })); }
+  const saveProgress = (pos) => {
+    try { localStorage.setItem(KEY, JSON.stringify({ ...pos, at: Date.now() })); }
     catch (_) {}
+  };
+  const clearProgress = () => {
+    try { localStorage.removeItem(KEY); } catch (_) {}
   };
   const markToc = (ch) => {
     $$('.novel-doc .toc a[data-goto], .ntoc-item[data-goto]').forEach((x) => {
@@ -4623,17 +4663,36 @@ function initNovelPaging(myEpoch, slug, material = null) {
   const currentChapter = () => {
     let cur = 1;
     for (const h of heads()) {
-      if (h.getBoundingClientRect().top > 140) break;
+      if (h.getBoundingClientRect().top > READ_LINE) break;
       cur = Number(h.id.replace(/^ch/, '')) || cur;
     }
     return Math.min(Math.max(cur, 1), TOTAL);
   };
+  const readPosition = () => {
+    const ch = currentChapter();
+    const h = document.getElementById(`ch${ch}`);
+    const chOff = h ? Math.round(-h.getBoundingClientRect().top) : 0;
+    // 二分找阅读线下方最近的段落；章节全展开后段落很多，避免逐段取矩形。
+    const blocks = $$('#novel-article [data-pf-block]');
+    let lo = 0, hi = blocks.length - 1, pick = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (blocks[mid].getBoundingClientRect().bottom > READ_LINE) { pick = mid; hi = mid - 1; }
+      else lo = mid + 1;
+    }
+    let block = '', off = 0;
+    if (pick >= 0) {
+      const r = blocks[pick].getBoundingClientRect();
+      block = blocks[pick].dataset.pfBlock || '';
+      off = Math.round(READ_LINE - r.top);
+    }
+    return { ch, block, off, chOff };
+  };
 
-  const saved = readProgress();
-  let lastCh = Math.max(currentChapter(), saved || 1);
+  const saved = readSaved();
   const resumeBar = $('#novel-resume');
-  if (resumeBar && saved > 1 && saved <= TOTAL) {
-    resumeBar.innerHTML = `<span>上次读到第 ${saved} 章</span><button type="button" data-novel-resume="${saved}">继续读 ›</button>`;
+  if (resumeBar && saved && (saved.ch > 1 || saved.block || Math.abs(saved.chOff) > 80)) {
+    resumeBar.innerHTML = `<span>上次读到第 ${saved.ch} 章</span><button type="button" data-novel-resume="${saved.ch}">继续读 ›</button>`;
     resumeBar.hidden = false;
   }
 
@@ -4697,21 +4756,98 @@ function initNovelPaging(myEpoch, slug, material = null) {
   novelFillAll = () => fillTo(TOTAL);
   novelFillTo = (n) => fillTo(Math.max(1, Math.min(TOTAL, n)));
 
-  let scrollLockUntil = 0;
+  // 进度防抖写入；首屏路由归零 / 浏览器自动滚动恢复不覆盖旧进度，只记录真实阅读中的滚动。
+  const prevRestoration = ('scrollRestoration' in history) ? history.scrollRestoration : '';
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    // 路由的 scrollTo(0,0) 受全站平滑滚动影响；进小说页立即落顶，避免动画中的滚动事件误写进度。
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } catch (_) {}
+  let armed = false;
+  let restoring = false;
+  let dirty = false;
+  let saveTimer = 0;
+  let armTimer = 0;
+  const arm = () => {
+    if (armed) return;
+    armed = true;
+    if (armTimer) { clearTimeout(armTimer); armTimer = 0; }
+  };
+  const onIntent = () => arm();
+  armTimer = setTimeout(arm, 350);
+  window.addEventListener('wheel', onIntent, { passive: true });
+  window.addEventListener('touchstart', onIntent, { passive: true });
+  window.addEventListener('pointerdown', onIntent, { passive: true });
+  window.addEventListener('keydown', onIntent);
+  const persistNow = (force = false) => {
+    if (restoring || (!force && !dirty)) return;
+    if (window.scrollY <= 4) {
+      // 回到封面顶部视为没在读，清掉旧进度，下次不再弹「继续读」。
+      clearProgress();
+      dirty = false;
+      return;
+    }
+    const pos = readPosition();
+    saveProgress(pos);
+    dirty = false;
+    markToc(pos.ch);
+  };
+  const flushSave = () => {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    if (dirty) persistNow(true);
+  };
+  const onVisibility = () => { if (document.visibilityState === 'hidden') flushSave(); };
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', onVisibility);
+  const afterScrollSettled = () => new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+  const scrollToPosition = (pos) => {
+    const el = pos.block
+      ? article.querySelector(`[data-pf-block="${CSS.escape(pos.block)}"]`)
+      : null;
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - READ_LINE + pos.off;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+      return;
+    }
+    const h = document.getElementById(`ch${pos.ch}`);
+    if (!h) return;
+    if (Math.abs(pos.chOff) > 2) {
+      const y = h.getBoundingClientRect().top + window.scrollY + pos.chOff;
+      window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+    } else {
+      h.scrollIntoView({ behavior: 'instant', block: 'start' });
+    }
+  };
   async function jumpToChapter(n) {
     if (!n || n < 1 || n > TOTAL || epoch !== myEpoch) return;
-    // 补齐与定位期间锁住进度写入，避免途中经过的章节覆盖目标章
-    scrollLockUntil = Number.MAX_SAFE_INTEGER;
-    lastCh = n;
-    saveProgress(n);
+    restoring = true;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
     markToc(n);
-    if (!await fillTo(n) || epoch !== myEpoch) return;
-    const el = document.getElementById(`ch${n}`);
-    if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
-    lastCh = n;
-    saveProgress(n);
-    markToc(n);
-    scrollLockUntil = Date.now() + 800;
+    try {
+      if (!await fillTo(n) || epoch !== myEpoch) return;
+      const el = document.getElementById(`ch${n}`);
+      if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
+      await afterScrollSettled();
+    } finally {
+      restoring = false;
+    }
+    persistNow(true);
+  }
+  async function jumpToProgress(pos) {
+    if (!pos || pos.ch < 1 || pos.ch > TOTAL || epoch !== myEpoch) return;
+    restoring = true;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    markToc(pos.ch);
+    try {
+      if (!await fillTo(pos.ch) || epoch !== myEpoch) return;
+      scrollToPosition(pos);
+      await afterScrollSettled();
+    } finally {
+      restoring = false;
+    }
+    persistNow(true);
   }
 
   more.onclick = (event) => {
@@ -4719,7 +4855,7 @@ function initNovelPaging(myEpoch, slug, material = null) {
   };
   if (resumeBar) resumeBar.onclick = (event) => {
     const btn = event.target.closest('[data-novel-resume]');
-    if (btn) jumpToChapter(Number(btn.dataset.novelResume));
+    if (btn) jumpToProgress(saved);
   };
 
   // 顶部目录点选：补齐到目标章再滚动定位，不用 #chN 锚点以免与 SPA 路由冲突
@@ -4737,7 +4873,7 @@ function initNovelPaging(myEpoch, slug, material = null) {
   if (fab) fab.onclick = () => {
     const cur = currentChapter();
     markToc(cur);
-    saveProgress(cur);
+    flushSave();
     const sheet = openNovelTocSheet(cur, jumpToChapter);
     if (!sheet) return;
     const list = $('#novel-toc-sheet', sheet.el);
@@ -4748,20 +4884,28 @@ function initNovelPaging(myEpoch, slug, material = null) {
     }
   };
 
-  let lastTick = 0;
   const onScroll = () => {
-    const now = Date.now();
-    if (now < scrollLockUntil || now - lastTick < 400) return;
-    lastTick = now;
-    const ch = currentChapter();
-    if (ch !== lastCh) {
-      lastCh = ch;
-      saveProgress(ch);
-      markToc(ch);
-    }
+    if (!armed || restoring) return;
+    dirty = true;
+    if (saveTimer) return;
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      persistNow();
+    }, 160);
   };
   window.addEventListener('scroll', onScroll, { passive: true });
-  novelCleanup = () => window.removeEventListener('scroll', onScroll);
+  novelCleanup = () => {
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('wheel', onIntent);
+    window.removeEventListener('touchstart', onIntent);
+    window.removeEventListener('pointerdown', onIntent);
+    window.removeEventListener('keydown', onIntent);
+    window.removeEventListener('pagehide', flushSave);
+    document.removeEventListener('visibilitychange', onVisibility);
+    if (armTimer) clearTimeout(armTimer);
+    flushSave();
+    try { if ('scrollRestoration' in history) history.scrollRestoration = prevRestoration || 'auto'; } catch (_) {}
+  };
 
   // 滚动接近底部自动续读下一章
   if ('IntersectionObserver' in window) {
@@ -5301,6 +5445,18 @@ function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
     }
   }
   return cursor;
+}
+
+// 刷新批注前先拆掉旧的包裹与上标，恢复成纯 <p>，避免重复包裹与块键漂移。
+function unannotateMaterialBlocks(root) {
+  for (const span of Array.from(root.querySelectorAll('.pf-annot'))) {
+    const parent = span.parentNode;
+    if (!parent) continue;
+    while (span.firstChild) parent.insertBefore(span.firstChild, span);
+    span.remove();
+  }
+  root.querySelectorAll('.pf-annot-n').forEach((n) => n.remove());
+  root.querySelectorAll('[data-pf-block]').forEach((p) => { delete p.dataset.pfBlock; });
 }
 
 // 共建评论弹层：长文、年谱、小说与上传作品通用；看评论、划线写新评论、编辑自己的、相互回复、回复可再回复。

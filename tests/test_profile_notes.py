@@ -171,7 +171,7 @@ def test_web_profile_note_contract(client):
         "✎ 写评论", "[data-pf-block]",
         "MATERIAL_KEY.chronicle", "MATERIAL_KEY.novel",
         "annotateMaterialBlocks($('.chronicle-doc', body)",
-        "initNovelPaging(myEpoch, slug, { blocks, anchors: catalog.anchors, cursor })",
+        "initNovelPaging(myEpoch, slug, material)", "unannotateMaterialBlocks",
     ):
         assert token in app, token
     assert "[data-pf-block]{-webkit-user-select:none" in css
