@@ -591,6 +591,7 @@ class VerseIndex:
     _DYNASTY_CACHE: dict[tuple, list[str]] = {}
     _FAMOUS_CONTAINS_CACHE: dict[tuple, list] = {}
     _SEED_POEM_CACHE: dict[tuple, list[tuple[str, int, str]]] = {}
+    _FAMOUS_TITLE_CACHE: dict[tuple, list[tuple[str, str, str]]] = {}
     _ANCHOR_ROW_CACHE: dict[tuple, sqlite3.Row | None] = {}
 
     def famous_seed_row(self, anchor: str) -> sqlite3.Row | None:
@@ -686,6 +687,55 @@ class VerseIndex:
             VerseIndex._SEED_POEM_CACHE.clear()
         VerseIndex._SEED_POEM_CACHE[key] = seeds
         return seeds
+
+    def _famous_title_index(self) -> list[tuple[str, str, str]]:
+        """名篇种子对应的 (标题, 首句种子, poem_id)，按库指纹缓存。
+
+        词牌 / 同题检索（如「如梦令」有 400 余首）时，诗名索引只取前
+        limit*3 条，名篇常被冷门同题诗挤到召回窗口之外。借名篇种子反查
+        标题，就能把公认名篇补进候选，再按知名度顺位参与排序。
+        """
+        key = self._db_key()
+        cached = VerseIndex._FAMOUS_TITLE_CACHE.get(key)
+        if cached is not None:
+            return cached
+        pids = sorted({pid for _, _, pid in self._seed_poem_rows()})
+        titles: dict[str, str] = {}
+        for i in range(0, len(pids), 400):
+            chunk = pids[i:i + 400]
+            ph = ",".join("?" for _ in chunk)
+            for r in self.conn.execute(
+                f"SELECT id, title_simple FROM poem WHERE id IN ({ph})", chunk
+            ):
+                titles[r["id"]] = clean_title(r["title_simple"] or "")
+        out = [(titles[pid], seed, pid) for seed, _rank, pid in self._seed_poem_rows() if titles.get(pid)]
+        if len(VerseIndex._FAMOUS_TITLE_CACHE) >= 16:
+            VerseIndex._FAMOUS_TITLE_CACHE.clear()
+        VerseIndex._FAMOUS_TITLE_CACHE[key] = out
+        return out
+
+    def _famous_title_rows(self, q: str) -> list[tuple[sqlite3.Row, int]]:
+        """标题命中 q 的名篇原句 [(verse_row, poem_score)]，按标题精度给分。"""
+        out: list[tuple[sqlite3.Row, int]] = []
+        for title, seed, pid in self._famous_title_index():
+            if q == title:
+                score = 960
+            elif title.startswith(q):
+                score = 930
+            elif q in title:
+                score = 880
+            else:
+                continue
+            row = self.conn.execute(
+                "SELECT * FROM verse WHERE poem_id = ? AND normalized_simple LIKE ? "
+                "ESCAPE '\\' ORDER BY line_no LIMIT 1",
+                (pid, f"{like_escape(seed)}%"),
+            ).fetchone()
+            if row is None:
+                row = self._first_verse(pid)
+            if row is not None:
+                out.append((row, score))
+        return out
 
     def _famous_contains_rows(self, q: str, max_rows: int) -> list[tuple[dict, int]]:
         """短查询（1~2 字）名篇全文补召回：返回 [(verse, 名篇种子顺位)]。
@@ -972,6 +1022,14 @@ class VerseIndex:
             else:
                 poem_score = 880
             add([first], "poem", poem_score)
+
+        # 3c. 词牌 / 共同标题的名篇补召回：步骤 3 的索引窗口只有 limit*3，
+        #     「如梦令」这类 400+ 首同题的词牌会被入库顺序占满，李清照两首
+        #     《如梦令》根本进不了候选。按名篇种子反查标题，把原篇补进来，
+        #     再由 _rank 的名篇顺位顶到前排。
+        if len(q) >= 2:
+            for row, score in self._famous_title_rows(q):
+                add([row], "poem", score)
 
         # 3a. 朝代（「唐」「宋」等单字/短语）：不再在 FTS 虚表上 LIKE 全表扫，
         #     用缓存的朝代小集合匹配 + idx_poem_dynasty 取诗。
