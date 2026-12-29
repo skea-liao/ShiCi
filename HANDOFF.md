@@ -25,9 +25,9 @@
 
 ## 当前阶段
 
-**当前版本：`0.100.41`**（2026-12-29，线上已同步；测试 347 passed / 10 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
+**当前版本：`0.100.41`**（2026-12-29，线上已同步；测试 348 passed / 10 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
 
-### 近期进展（v0.88.0 – v0.100.38）
+### 近期进展（v0.88.0 – v0.100.41）
 
 - **数据修复（2026-12-29）《如梦令》评论树归位与合并重复记录清理**：用户评论分享图上出现李清照两首《如梦令》（常记溪亭日暮 / 昨夜雨疏风骤）拼成「一首词」——根因是全量库导入时部分同题作品被合并成一条 `kind=shi` 的重复 poem（`6e0b569b9d925e19`），且该条挂有 1 棵评论树。已将树 `tre_01MARBGWV82Z5Y1VCJZZ3N0YEF` 与节点 `nod_01MARBGWYQT0VWC9J7BBZVB7F6` 迁移到独立的《如梦令·昨夜雨疏风骤》（`9b1beda083396941`，根句「知否」→ verse `bde16a54b7119c90`，`poem_key` 重算为 `李清照|昨夜雨疏风骤浓睡不消残酒试问`），修正评论 verse_links（兴尽晚回舟/误入藕花深处 → 第一首《如梦令》`d84c586374f4cd52`；绿肥红瘦 → 第二首《如梦令》），并删除该合并 poem 的 11 句 verse、poem 行与 `poem_fts` 索引、同步刷新 `poetry.db.counts.json`。线上备份在 `/root/shici-dreamlike-backup.json`。全库扫描同类「同作者同题且被一条 poem 包含」的疑似合并重复记录 1639 条，其中挂有树/评论的仅此 1 条，其余暂未动。
 
@@ -47,7 +47,10 @@
 - **v0.100.35 分享图整句标红与站点二维码**：分享图诗句全文中，评论只挂半句（如「国破山河在」）时高亮扩展到所在完整句/整联标红（`expandRangesToSentence`，已含句末标点不向左带出上一句），评论正文仍只标用户实际写下的引用；落款区改为左侧两行品牌文案 + 印章、右侧站点二维码（25×25 内嵌矩阵，白底深墨逐格绘制，下方「扫码进站」，扫码得到 `http://101.34.205.36:8100/app/`），分享图整体加高 48px。二维码不引前端库：矩阵由 `scripts/gen_share_qr.py` 生成并作为 `SHARE_QR` 常量内嵌，换正式域名时重跑脚本替换常量即可。`tests/test_comment_share_card.py` 增补契约。
 - **v0.100.36 分享图「扫码进站」文字加黑**：二维码下方说明由 `C.ink3` 9.5px 常规改为 `C.ink2` 10px 加粗（`700 10px ${SANS}`），扫码提示更清晰；`tests/test_comment_share_card.py` 补充样式契约。
 - **v0.100.37 热门评论诗句字号收敛**：评论页「热门评论」句卡诗句 `.ftree-seed` 由 18px 调为 15px（字距 1px → .6px），与卡内评论正文（12px）及区块标题（16px）更协调；`tests/test_web.py` 补充字号契约。
-- **v0.100.38 人物志划线写评论支持增减整句**：手机端长按正文（长文 / 年谱 / 小说 / 共建作品共用 `bindTextSelection`）初选一句后，浮条新增「＋ 前句 / − 前句」「＋ 后句 / − 后句」按钮，可自由增减相邻整句、圈定同一段内连续多句再写评论，按钮随是否已并入切换文案；高亮改为固定定位浮层按行合并矩形重绘（不再往正文插 span，反复增减不破坏已有批注/诗句链接渲染），并放宽单次划选上限到 `MAX_SEL_CHARS = 500` 与后端 quote 上限对齐。修复触摸抬起的模拟 mouseup / click 误清长按选区的问题（按 `touchAt` 忽略触摸后的 mouseup，长按抑制 click 延续到点击浮条按钮为止）；桌面端鼠标拖选仍只显示「写评论」。`tests/test_profile_notes.py` 新增 `test_mobile_selection_can_extend_and_shrink_sentences`。
+- **v0.100.38 人物志划线写评论支持增减整句**：手机端长按正文（长文 / 年谱 / 小说 / 共建作品共用 `bindTextSelection`）初选一句后，浮条新增「＋ 前句 / − 前句」「＋ 后句 / − 后句」按钮，可自由增减相邻整句、圈定同一段内连续多句再写评论，按钮随是否已并入切换文案；高亮改为固定定位浮层按行合并矩形重绘（不再往正文插 span，反复增减不破坏已有批注/诗句链接渲染），并放宽单次划选上限到 `MAX_SEL_CHARS = 500` 与后端 quote 上限对齐。修复触摸抬起的模拟 mouseup / click 误清长按选区的问题（按 `touchAt` 忽略触摸后的 mouseup，长按抑制 click 延续到点击浮条按钮为止）；桌面端鼠标拖选仍只显示「写评论」。`tests/test_profile_notes.py` 新增 `test_mobile_selection_can_extend_and_shrink_sentences`（v0.100.40 起交互已改为两端竖条逐字拖选，见下）。
+- **v0.100.39 人物志划线改为两端竖条拖柄**：移除「＋/− 前句后句」浮条按钮；手机端长按初选后，选区首行左侧与末行右侧各出现一根竖条拖柄（`.pf-sel-handles` / `.pf-sel-handle`），拖动时按句调整选区起止，支持跨句连选、端点不交叉，拖动中禁止页面滚动，点空白处收起，选区上方保留「✎ 写评论」。`tests/test_profile_notes.py` 契约同步改写。
+- **v0.100.40 人物志划线拖柄改为逐字选择**：按句吸附容易选不中，改为逐字调整起止边界——拖动时把指针位置映射到最近字符（`buildCharRects` / `nearestCharIdx`），竖条移到哪个字就选到哪个字，最短可缩到单字（至少 1 个非空白字符），单次仍限 500 字；两根竖条靠近时按按下位置自动判断拖哪一端（`pickDragSide`）。契约测试改为 `test_mobile_selection_drag_adjusts_by_character`。
+- **v0.100.41 小说续读精确回位与评论后就地刷新**：① 提交 / 编辑 / 删除评论后不再 `renderNovel()` 整页重绘，改由 `refreshNotes()` 拉取 `/materials/{key}` 并对 `#novel-body` 整棵先 `unannotateMaterialBlocks()` 再重铺批注、更新「N 条评论 ›」计数，已展开章节与滚动位置保持不动（块键按含卷首题记的全部 `<p>` 顺序编号，只扫 `#novel-article` 会整体错位）；② 阅读进度 `shici.novel.xinqiji` 由只记章号改为记 `{ch, block, off, chOff, at}`，`readPosition()` 二分找阅读线（140px）所在段落及块内偏移，`jumpToProgress()` 精确落回上次停下的位置而非章首；③ 修复刷新后「继续读」入口消失：进小说页手动接管 `history.scrollRestoration` 并瞬时归顶，等 350ms 或有真实交互（`wheel` / `touchstart` / `pointerdown` / `keydown`）才 `arm()` 记录滚动，定位期间 `restoring` 锁写入，滚动节流 160ms 落盘 + `pagehide` / `visibilitychange` 兜底，只有回到封面顶（`scrollY <= 4`）才清进度。新增 `test_web_novel_progress_and_inplace_refresh_v010041`，全套 **348 passed / 10 skipped**。
 - **v0.100.34** 新手指引常驻「我的」：登录用户也可随时看
 - **v0.100.35** 分享图整句标红与站点二维码
 - **v0.100.36** 分享图「扫码进站」文字加黑
@@ -1241,9 +1244,9 @@ curl http://127.0.0.1:8000/api/v1/health
 **服务器**：腾讯云轻量应用服务器 `lhins-9t6artia`（Ubuntu 24.04，上海五区，4C/4G/40G/3Mbps，到期 2027-12-20），公网 `101.34.205.36`，内网 10.0.0.11。同机跑进销存 Docker（`jxc-app` / `jxc-nginx` / `jxc-postgres`），**不要动**。根分区现约 13G/40G 已用（2026-12-25 已清掉 Docker 旧版 jinxiaocun-server 镜像 25 个 + 全部构建缓存，回收 10.68GB；基础镜像 nginx:1.27-alpine、postgres:18-bookworm、node:22-bookworm-slim 保留）。另一条纪律：宿主机解包用 `ssh ... 'tar -x -C /opt/shici'`，**绝不能把 tar 管道喂给 `bash -s`**（曾误生成 `/root/⚠️` 已删）。
 
 **诗词服务**：
-- 代码 `/opt/shici`（v0.100.25，增量同步上传）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
+- 代码 `/opt/shici`（v0.100.41，增量同步上传；2026-12-29 核验 `/opt/shici/.deployed_sha` 与本地 `HEAD` 一致）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
 - systemd：`shici.service`（enabled；`uvicorn server.main:app --host 0.0.0.0 --port 8100 --workers 1`；MemoryHigh=512M / MemoryMax=768M；ProtectSystem=strict，ReadWritePaths=/opt/shici/data）。重启：`systemctl restart shici`，日志 `journalctl -u shici`。
-- 库 `/opt/shici/data/poetry.db`（2026-12-28 线上 health：932030 首 / 9928218 句）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
+- 库 `/opt/shici/data/poetry.db`（2026-12-29 线上 `/api/v1/health`：932029 首 / 9928207 句，《如梦令》合并重复记录清理后）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
 - 自动备份：`/etc/cron.d/shici-backup`，每日 03:00 `scripts/backup_db.py --keep 2` → `/opt/shici/data/backups/`；03:05 备份 `token_secret`。日志 `/opt/shici/data/backups/cron.log`。
 - 临时入口：`http://101.34.205.36:8100/app/`（ufw 已 allow 8100；轻量防火墙已加 TCP 8100 规则）。实测 health 69ms / 搜索 174ms / 静态 30~140ms。
 
