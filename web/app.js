@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.41';
-import { normalizeText } from './variants.js?v=0.100.41';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.41';
-import { openShareCard } from './share-card.js?v=0.100.41';
+import { T2S } from './t2s.js?v=0.100.42';
+import { normalizeText } from './variants.js?v=0.100.42';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.42';
+import { openShareCard } from './share-card.js?v=0.100.42';
 
 const API = '/api/v1';
 
@@ -3690,6 +3690,49 @@ function workParagraphClass(style) {
 }
 
 // 作品正文：划线批注 + 可点诗句（点诗句弹出全诗，可在诗下写评论）。
+// 把跨段锚点按正文块顺序拆成每段一个片段：首段 [start, len]、中间段整段、末段 [0, end]，
+// 各片段共享同一个 anchor_key，上标只在起始段出现（sup=false 的片段不缀数字）。
+// 同段锚点原样返回；顺序或长度对不上时降级为只按起始段处理，绝不锚错段落。
+function expandAnchorSegments(anchors, order, lengthOf) {
+  const pos = new Map((order || []).map((k, i) => [k, i]));
+  const out = [];
+  for (const a of anchors || []) {
+    const ek = a.end_block_key || '';
+    if (!ek || ek === a.block_key) { out.push(a); continue; }
+    const i0 = pos.get(a.block_key);
+    const i1 = pos.get(ek);
+    if (i0 === undefined || i1 === undefined || i1 <= i0) { out.push(a); continue; }
+    const segs = [];
+    let ok = true;
+    for (let i = i0; i <= i1; i++) {
+      const key = order[i];
+      const len = lengthOf ? lengthOf(key) : 0;
+      const s = i === i0 ? (a.start || 0) : 0;
+      const e = i === i1 ? (a.end || 0) : len;
+      if (!len || s < 0 || e > len || e <= s) { ok = false; break; }
+      segs.push({ ...a, block_key: key, end_block_key: '', start: s, end: e, sup: i === i0 });
+    }
+    if (ok && segs.length) out.push(...segs);
+    else out.push(a);
+  }
+  return out;
+}
+
+// 长文正文的展示纯文本（剥掉 [[v:id|label]] / [[name]] 标记并按当前字形显示），
+// 长度口径与后端 display_text 及 renderAnnotatedProse 的字符偏移一致。
+function prosePlain(text) {
+  const src = String(text || '');
+  const re = /\[\[v:([^|\]]+)\|([^\]]+)\]\]|\[\[([^\]]+)\]\]/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += dispText(src.slice(last, m.index));
+    out += dispText(m[1] ? m[2] : m[3]);
+    last = re.lastIndex;
+  }
+  out += dispText(src.slice(last));
+  return out;
+}
+
 function plainAnnotatedHtml(text, anchors, links = []) {
   const full = String(text || '');
   const valid = (anchors || []).filter((a) => a.start >= 0 && a.end <= full.length && a.end > a.start);
@@ -3716,7 +3759,7 @@ function plainAnnotatedHtml(text, anchors, links = []) {
       html += seg;
     }
     for (const a of valid) {
-      if (a.end === e) {
+      if (a.end === e && a.sup !== false) {
         html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条评论">${a.count}</sup>`;
       }
     }
@@ -4023,12 +4066,14 @@ async function renderWork(workId, myEpoch) {
   const workAuthor = String(work.profile_author || '').trim();
   const workHasProfile = profs.some((p) => p.author === workAuthor || p.id === workAuthor);
   const workChronicle = CHRONICLE_SLUGS[workAuthor];
+  const paragraphs = Array.isArray(work.paragraphs) ? work.paragraphs : [];
+  const blockLen = new Map(paragraphs.map((p) => [p.block_key, String(p.text || '').length]));
   const anchorsByBlock = new Map();
-  for (const a of (work.note_anchors || [])) {
+  for (const a of expandAnchorSegments(
+    work.note_anchors || [], paragraphs.map((p) => p.block_key), (k) => blockLen.get(k) || 0)) {
     if (!anchorsByBlock.has(a.block_key)) anchorsByBlock.set(a.block_key, []);
     anchorsByBlock.get(a.block_key).push(a);
   }
-  const paragraphs = Array.isArray(work.paragraphs) ? work.paragraphs : [];
   const isPrivate = work.visibility === 'private';
   const metaBits = [
     `<span class="work-kind">${esc(workKindLabel(work.kind))}</span>`,
@@ -4222,9 +4267,22 @@ async function renderProfile(author, myEpoch) {
   const linkable = new Set(data.linkable_people || []);
   const counts = data.reading_counts || {};
   const noteTotal = (data.note_anchors || []).reduce((sum, a) => sum + (a.count || 0), 0);
-  // 共建批注锚点按段落 key 索引，供正文就地渲染极淡虚线与极小上标。
+  // 正文块顺序与展示纯文本长度：与后端 block_map 同口径，供跨段锚点按段展开。
+  const profileOrder = [];
+  const profileLens = new Map();
+  (data.intro || []).forEach((t, i) => { const k = `intro:${i}`; profileOrder.push(k); profileLens.set(k, prosePlain(t).length); });
+  (data.sections || []).forEach((sec) => (sec.blocks || []).forEach((b) => {
+    if (b.t !== 'p') return;
+    const k = b.block_key || '';
+    if (!k) return;
+    profileOrder.push(k);
+    profileLens.set(k, prosePlain(b.v).length);
+  }));
+  (data.outro || []).forEach((t, i) => { const k = `outro:${i}`; profileOrder.push(k); profileLens.set(k, prosePlain(t).length); });
+  // 共建批注锚点按段落 key 索引（跨段锚点拆成每段片段），供正文就地渲染极淡虚线与极小上标。
   const anchorsByBlock = new Map();
-  for (const a of (data.note_anchors || [])) {
+  for (const a of expandAnchorSegments(
+    data.note_anchors || [], profileOrder, (k) => profileLens.get(k) || 0)) {
     if (!anchorsByBlock.has(a.block_key)) anchorsByBlock.set(a.block_key, []);
     anchorsByBlock.get(a.block_key).push(a);
   }
@@ -4298,7 +4356,7 @@ async function renderProfile(author, myEpoch) {
         ? `<span class="pf-annot" data-ann-key="${esc(owner.anchor_key)}" title="点开看评论">${seg}</span>`
         : seg;
       for (const a of valid) {
-        if (a.end === e) {
+        if (a.end === e && a.sup !== false) {
           html += `<sup class="pf-annot-n" data-ann-key="${esc(a.anchor_key)}" title="${a.count} 条评论">${a.count}</sup>`;
         }
       }
@@ -4437,7 +4495,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.41`),
+      fetch(`./chronicle_sushi.html?v=0.100.42`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4527,7 +4585,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.41`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.42`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4942,9 +5000,9 @@ function openNovelTocSheet(current, onPick) {
   return { el, close };
 }
 
-// 划选批注：桌面端鼠标划选任意连续片段（2–500 字）浮出「写评论」按钮；
-// 手机端长按先按语义句锚定，选区两端各出一根竖条拖柄，拖动时逐字调整起止边界，
-// 绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
+// 划选批注：桌面端鼠标划选连续片段（2–500 字，可跨段）浮出「写评论」按钮；
+// 手机端长按先按语义句锚定，按住不放即可继续滑动逐字扩选（可跨段），
+// 松手后选区两端各一根竖条拖柄可再微调，绕开浏览器原生选词菜单。
 // 长文 / 年谱 / 小说 / 共建作品统一用 [data-pf-block] 锚定段落。
 // 全局单例：进出错页面不会重复绑 document 监听或残留浮钮。
 const MAX_SEL_CHARS = 500;
@@ -4960,12 +5018,12 @@ function bindTextSelection(myEpoch, onPick) {
     pop.textContent = '✎ 写评论';
     bar.append(pop);
     document.body.appendChild(bar);
-    // 手机端长按高亮用定位浮层逐行铺矩形，不往正文里插节点，反复增减也不会碰坏批注 / 诗句链接的渲染。
+    // 手机端高亮用定位浮层逐块按行铺矩形，不往正文里插节点，反复增减也不会碰坏批注 / 诗句链接的渲染。
     const hlBox = document.createElement('div');
     hlBox.className = 'pf-sel-hls';
     hlBox.hidden = true;
     document.body.appendChild(hlBox);
-    // 选区起止两端各一根可拖动竖条，左右拖动时逐字调整起止边界。
+    // 选区起止两端各一根可拖动竖条，左右拖动时逐字调整起止边界，可跨段。
     const handleBox = document.createElement('div');
     handleBox.className = 'pf-sel-handles';
     handleBox.hidden = true;
@@ -4983,38 +5041,133 @@ function bindTextSelection(myEpoch, onPick) {
     document.body.appendChild(handleBox);
     const state = {
       bar, pop, hlBox, handleBox, handleL, handleR, epoch: -1, draft: null, range: null, onPick: null,
-      hold: null, sel: null, drag: null, charRects: null, suppressClick: false, touchAt: 0,
+      hold: null, holding: null, sel: null, drag: null, blocks: null, blockRects: null,
+      charCache: new Map(), suppressClick: false, touchAt: 0,
     };
     const cancelHold = () => {
       if (state.hold) { clearTimeout(state.hold.timer); state.hold = null; }
     };
     const endDrag = () => {
       state.drag = null;
-      state.charRects = null;
       document.body.classList.remove('pf-sel-dragging');
+    };
+    const resetGeo = () => {
+      state.blockRects = null;
+      state.charCache = new Map();
     };
     const clearHighlight = () => {
       state.sel = null;
       hlBox.hidden = true;
       hlBox.textContent = '';
       handleBox.hidden = true;
+      state.holding = null;
       endDrag();
     };
+    const hide = () => {
+      cancelHold();
+      state.holding = null;
+      bar.hidden = true;
+      state.draft = null;
+      state.range = null;
+      state.blocks = null;
+      resetGeo();
+      clearHighlight();
+    };
+    state.hide = hide;
+    // 段落内可见文本节点（剔除渲染注入的上标数字），附带段内起始偏移。
+    const textNodes = (p) => {
+      const nodes = [];
+      let offset = 0;
+      const walk = (n) => {
+        if (n.nodeType === 3) {
+          nodes.push({ node: n, start: offset });
+          offset += n.nodeValue.length;
+          return;
+        }
+        if (n.nodeType === 1 && n.classList.contains('pf-annot-n')) return;
+        for (const c of n.childNodes) walk(c);
+      };
+      walk(p);
+      return nodes;
+    };
+    // 当前页全部可批注块（按 DOM 顺序，与后端 blocks 顺序同口径），选择开始时重建一次。
+    const buildBlocks = () => {
+      const list = [];
+      for (const p of viewEl.querySelectorAll('[data-pf-block]')) {
+        if (!viewEl.contains(p)) continue;
+        const nodes = textNodes(p);
+        const text = nodes.map((n) => n.node.nodeValue).join('');
+        list.push({ el: p, key: p.dataset.pfBlock, nodes, text });
+      }
+      state.blocks = list;
+      resetGeo();
+      return list;
+    };
+    // 段内偏移 -> DOM 文本节点与节点内偏移。
+    const pointOf = (block, off) => {
+      if (!block.nodes.length) return null;
+      let acc = 0;
+      for (const { node } of block.nodes) {
+        const len = node.nodeValue.length;
+        if (off <= acc + len) return { node, offset: Math.max(0, off - acc) };
+        acc += len;
+      }
+      const last = block.nodes[block.nodes.length - 1];
+      return { node: last.node, offset: last.node.nodeValue.length };
+    };
+    const rangeInBlock = (block, s, e) => {
+      const a = pointOf(block, s);
+      const b = pointOf(block, e);
+      if (!a || !b) return null;
+      const r = document.createRange();
+      try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch (_) { return null; }
+      return r;
+    };
+    const rangeAcross = (blocks, si, so, ei, eo) => {
+      if (si === ei) return rangeInBlock(blocks[si], so, eo);
+      const a = pointOf(blocks[si], so);
+      const b = pointOf(blocks[ei], eo);
+      if (!a || !b) return null;
+      const r = document.createRange();
+      try { r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); } catch (_) { return null; }
+      return r;
+    };
+    // 跨段选中原文：起段后缀 + 中间段整段 + 末段前缀，段间以换行连接（空片段不占行），与后端同口径。
+    const selQuote = (blocks, si, so, ei, eo) => {
+      if (si === ei) return blocks[si].text.slice(so, eo);
+      const parts = [blocks[si].text.slice(so)];
+      for (let i = si + 1; i < ei; i++) parts.push(blocks[i].text);
+      parts.push(blocks[ei].text.slice(0, eo));
+      return parts.filter((t) => t).join('\n');
+    };
+    const placeHandle = (el, x, r) => {
+      el.style.left = `${x}px`;
+      el.style.top = `${r.top - 12}px`;
+      el.style.height = `${Math.max(44, r.bottom - r.top + 24)}px`;
+    };
+    // 高亮用定位浮层逐块按行合并矩形，避免跨段时把段间标题/诗卡也涂上，也避免半透明叠加出条纹。
     const paintHighlight = () => {
-      if (!state.sel || !state.range) { hlBox.hidden = true; handleBox.hidden = true; return; }
-      // 选区跨过诗句链接等行内元素时 getClientRects 会给同一行返回多段甚至重叠矩形，
-      // 先按行合并再铺浮层，避免半透明叠加出深浅条纹。
-      const raw = Array.from(state.range.getClientRects())
-        .filter((r) => r.width > 0.5 && r.height > 0.5)
-        .sort((a, b) => a.top - b.top || a.left - b.left);
+      const sel = state.sel;
+      if (!sel || !state.range) { hlBox.hidden = true; handleBox.hidden = true; return; }
+      const blocks = sel.blocks;
       const rects = [];
-      for (const r of raw) {
-        const last = rects[rects.length - 1];
-        if (last && Math.abs(last.top - r.top) < 3 && r.left <= last.right + 1.5) {
-          last.right = Math.max(last.right, r.right);
-          last.bottom = Math.max(last.bottom, r.bottom);
-        } else {
-          rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      for (let i = sel.si; i <= sel.ei; i++) {
+        const s = i === sel.si ? sel.so : 0;
+        const e = i === sel.ei ? sel.eo : blocks[i].text.length;
+        if (e <= s) continue;
+        const r = rangeInBlock(blocks[i], s, e);
+        if (!r) continue;
+        const raw = Array.from(r.getClientRects())
+          .filter((rc) => rc.width > 0.5 && rc.height > 0.5)
+          .sort((a, b) => a.top - b.top || a.left - b.left);
+        for (const rc of raw) {
+          const last = rects[rects.length - 1];
+          if (last && Math.abs(last.top - rc.top) < 3 && rc.left <= last.right + 1.5) {
+            last.right = Math.max(last.right, rc.right);
+            last.bottom = Math.max(last.bottom, rc.bottom);
+          } else {
+            rects.push({ left: rc.left, top: rc.top, right: rc.right, bottom: rc.bottom });
+          }
         }
       }
       if (!rects.length) { hlBox.hidden = true; handleBox.hidden = true; return; }
@@ -5032,68 +5185,29 @@ function bindTextSelection(myEpoch, onPick) {
         d.style.height = `${r.bottom - r.top + 2}px`;
       });
       hlBox.hidden = false;
-      // 竖条手柄落在首行起点与末行终点，竖条跨整行高，底部带圆点便于手指按住。
-      const first = rects[0];
-      const last = rects[rects.length - 1];
-      const placeHandle = (el, x, r) => {
-        el.style.left = `${x}px`;
-        el.style.top = `${r.top - 4}px`;
-        el.style.height = `${Math.max(26, r.bottom - r.top + 8)}px`;
-      };
-      placeHandle(handleL, first.left, first);
-      placeHandle(handleR, last.right, last);
+      placeHandle(handleL, rects[0].left, rects[0]);
+      placeHandle(handleR, rects[rects.length - 1].right, rects[rects.length - 1]);
       handleBox.hidden = false;
     };
-    const hide = () => {
-      cancelHold();
-      bar.hidden = true;
-      state.draft = null;
-      state.range = null;
-      clearHighlight();
-    };
-    state.hide = hide;
     const place = () => {
       if (!state.range) return;
       paintHighlight();
-      const rect = state.range.getBoundingClientRect();
+      let rect = state.range.getBoundingClientRect();
+      const firstHl = state.sel ? hlBox.children[0] : null;
+      if (firstHl) {
+        const fr = firstHl.getBoundingClientRect();
+        if (fr.width || fr.height) rect = fr;
+      }
       const bw = bar.offsetWidth || 160;
       const bh = bar.offsetHeight || 34;
       let top = rect.top - bh - 10;
-      if (top < 4) top = Math.min(window.innerHeight - bh - 4, rect.bottom + 10);
+      if (top < 4) top = Math.min(window.innerHeight - bh - 4, rect.bottom + 14);
       const left = rect.left + rect.width / 2 - bw / 2;
       bar.style.top = `${Math.max(4, top)}px`;
       bar.style.left = `${Math.max(8, Math.min(window.innerWidth - bw - 8, left))}px`;
     };
-    // 段落内可见文本节点（剔除渲染注入的上标数字），附带段内起始偏移。
-    const textNodes = (p) => {
-      const nodes = [];
-      let offset = 0;
-      const walk = (n) => {
-        if (n.nodeType === 3) {
-          nodes.push({ node: n, start: offset });
-          offset += n.nodeValue.length;
-          return;
-        }
-        if (n.nodeType === 1 && n.classList.contains('pf-annot-n')) return;
-        for (const c of n.childNodes) walk(c);
-      };
-      walk(p);
-      return nodes;
-    };
-    const rangeFor = (nodes, s, e) => {
-      const r = document.createRange();
-      let started = false;
-      for (const { node, start } of nodes) {
-        const end = start + node.nodeValue.length;
-        if (end <= s || start >= e) continue;
-        const a = Math.max(0, s - start), b = Math.min(node.nodeValue.length, e - start);
-        if (!started) { r.setStart(node, a); started = true; }
-        r.setEnd(node, b);
-      }
-      return started ? r : null;
-    };
     // 触点落在段落的哪个字符位置；caretRangeFromPoint 不可用时按文本节点矩形就近回退。
-    const offsetAt = (p, x, y, nodes) => {
+    const offsetAt = (x, y, nodes) => {
       let node = null, off = 0;
       if (document.caretRangeFromPoint) {
         const cr = document.caretRangeFromPoint(x, y);
@@ -5156,46 +5270,83 @@ function bindTextSelection(myEpoch, onPick) {
     };
     const applySel = () => {
       const sel = state.sel;
-      if (!sel) return;
-      const s = sel.start;
-      const e = sel.end;
-      const quote = sel.text.slice(s, e);
-      if (!quote.trim()) return;
-      const r = rangeFor(sel.nodes, s, e);
-      if (!r) return;
-      state.range = r;
-      state.draft = { block_key: sel.blockKey, start: s, end: e, quote };
+      if (!sel) return false;
+      const blocks = sel.blocks;
+      const quote = selQuote(blocks, sel.si, sel.so, sel.ei, sel.eo);
+      if (!quote.trim()) return false;
+      const range = rangeAcross(blocks, sel.si, sel.so, sel.ei, sel.eo);
+      if (!range) return false;
+      state.range = range;
+      state.draft = {
+        block_key: blocks[sel.si].key,
+        start: sel.so,
+        end: sel.eo,
+        end_block_key: sel.ei > sel.si ? blocks[sel.ei].key : '',
+        quote,
+      };
       bar.hidden = false;
       place();
+      return true;
     };
-    // 拖柄移动时按「最近字符」定位，手指压住竖条也不影响找字；拖动开始前缓存每个字符的屏幕矩形。
-    const buildCharRects = (nodes) => {
+    // 定位手势：按块矩形缓存 + 命中块字符矩形缓存找最近字符，支持跨段并兼容滚动/缩放后重建。
+    const blockRects = () => {
+      if (!state.blockRects) {
+        state.blockRects = (state.sel ? state.sel.blocks : []).map((b) => {
+          const rc = b.el.getBoundingClientRect();
+          return { left: rc.left, top: rc.top, right: rc.right, bottom: rc.bottom };
+        });
+      }
+      return state.blockRects;
+    };
+    const charCacheFor = (bi) => {
+      if (state.charCache.has(bi)) return state.charCache.get(bi);
+      const block = state.sel && state.sel.blocks[bi];
       const chars = [];
-      for (const { node, start } of nodes) {
-        const text = node.nodeValue;
-        for (let i = 0; i < text.length; i++) {
-          const r = document.createRange();
-          r.setStart(node, i);
-          r.setEnd(node, i + 1);
-          const rect = r.getBoundingClientRect();
-          if (rect.width < 0.5 || rect.height < 0.5) continue;
-          chars.push({
-            idx: start + i, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
-          });
+      if (block) {
+        for (const { node, start: base } of block.nodes) {
+          const text = node.nodeValue;
+          for (let i = 0; i < text.length; i++) {
+            const r = document.createRange();
+            r.setStart(node, i);
+            r.setEnd(node, i + 1);
+            const rc = r.getBoundingClientRect();
+            if (rc.width < 0.5 || rc.height < 0.5) continue;
+            chars.push({ left: rc.left, right: rc.right, top: rc.top, bottom: rc.bottom, ci: base + i });
+          }
         }
       }
+      state.charCache.set(bi, chars);
       return chars;
     };
-    const nearestCharIdx = (x, y) => {
-      let best = -1, bestDist = Infinity;
-      for (const c of state.charRects || []) {
+    const locateChar = (x, y) => {
+      const sel = state.sel;
+      if (!sel) return null;
+      const rects = blockRects();
+      let bestBi = -1, bestDy = Infinity, bestDx = Infinity;
+      for (let i = 0; i < rects.length; i++) {
+        const r = rects[i];
+        if (r.right - r.left <= 0 && r.bottom - r.top <= 0) continue;
+        const dy = y < r.top ? r.top - y : (y > r.bottom ? y - r.bottom : 0);
+        const dx = x < r.left ? r.left - x : (x > r.right ? x - r.right : 0);
+        if (dy < bestDy - 0.5 || (Math.abs(dy - bestDy) <= 0.5 && dx < bestDx)) {
+          bestDy = dy;
+          bestDx = dx;
+          bestBi = i;
+        }
+      }
+      if (bestBi < 0) return null;
+      const chars = charCacheFor(bestBi);
+      if (!chars.length) return { bi: bestBi, ci: -1 };
+      let best = chars[0], bestD = Infinity;
+      for (const c of chars) {
         const dx = x < c.left ? c.left - x : (x > c.right ? x - c.right : 0);
         const dy = y < c.top ? c.top - y : (y > c.bottom ? y - c.bottom : 0);
         const d = dx + dy * 2.5;
-        if (d < bestDist) { bestDist = d; best = c.idx; }
+        if (d < bestD) { bestD = d; best = c; }
       }
-      return best;
+      return { bi: bestBi, ci: best.ci };
     };
+    const posLt = (ai, ao, bi, bo) => (ai !== bi ? ai < bi : ao < bo);
     const pickDragSide = (event, fallback) => {
       // 选区很短时两根竖条靠得近，按按下点离哪根竖条的中心更近来决定拖哪一端。
       const cl = handleL.getBoundingClientRect();
@@ -5205,71 +5356,149 @@ function bindTextSelection(myEpoch, onPick) {
       if (Math.abs(dl - dr) < 0.5) return fallback;
       return dl < dr ? 'left' : 'right';
     };
+    const beginDrag = (side, event) => {
+      if (!state.sel) return;
+      resetGeo();
+      state.drag = { side, warned: false };
+      document.body.classList.add('pf-sel-dragging');
+      try { (side === 'left' ? handleL : handleR).setPointerCapture(event.pointerId); } catch (_) {}
+      if (navigator.vibrate) navigator.vibrate(6);
+    };
     const startDrag = (side) => (event) => {
-      const sel = state.sel;
-      if (!sel) return;
+      if (!state.sel) return;
       event.preventDefault();
       event.stopPropagation();
-      const chosen = pickDragSide(event, side);
-      state.charRects = buildCharRects(sel.nodes);
-      state.drag = { side: chosen, warned: false };
-      document.body.classList.add('pf-sel-dragging');
-      try { (chosen === 'left' ? handleL : handleR).setPointerCapture(event.pointerId); } catch (_) {}
-      if (navigator.vibrate) navigator.vibrate(6);
+      beginDrag(pickDragSide(event, side), event);
     };
     const onDragMove = (event) => {
       const drag = state.drag;
       const sel = state.sel;
       if (!drag || !sel) return;
-      event.preventDefault();
-      const idx = nearestCharIdx(event.clientX, event.clientY);
-      if (idx < 0) return;
-      // 逐字调整：左柄落在所拖字的左边缘，右柄覆盖所拖字（结束于其后一字符）；两端不交叉。
-      let nextStart = drag.side === 'left' ? Math.min(idx, sel.end - 1) : sel.start;
-      let nextEnd = drag.side === 'right' ? Math.max(idx + 1, sel.start + 1) : sel.end;
-      if (nextEnd - nextStart > MAX_SEL_CHARS) {
-        if (drag.side === 'left') nextStart = nextEnd - MAX_SEL_CHARS;
-        else nextEnd = nextStart + MAX_SEL_CHARS;
-        if (!drag.warned) { toast(`一次最多选 ${MAX_SEL_CHARS} 字`); drag.warned = true; }
+      if (event.cancelable) event.preventDefault();
+      const hit = locateChar(event.clientX, event.clientY);
+      if (!hit || hit.ci < 0) return;
+      const blocks = sel.blocks;
+      let si = sel.si, so = sel.so, ei = sel.ei, eo = sel.eo;
+      if (drag.side === 'left') {
+        let ni = hit.bi, no = hit.ci;
+        if (!posLt(ni, no, ei, eo)) { ni = ei; no = Math.max(0, eo - 1); }
+        si = ni; so = no;
+      } else {
+        let ni = hit.bi, no = Math.min(hit.ci + 1, blocks[hit.bi].text.length);
+        if (!posLt(si, so, ni, no)) { ni = si; no = Math.min(blocks[si].text.length, so + 1); }
+        ei = ni; eo = no;
       }
-      if (nextStart === sel.start && nextEnd === sel.end) return;
-      sel.start = nextStart;
-      sel.end = nextEnd;
+      if (si === sel.si && so === sel.so && ei === sel.ei && eo === sel.eo) return;
+      const quote = selQuote(blocks, si, so, ei, eo);
+      if (quote.length > MAX_SEL_CHARS) {
+        if (!drag.warned) { toast(`一次最多选 ${MAX_SEL_CHARS} 字`); drag.warned = true; }
+        return;
+      }
+      sel.si = si; sel.so = so; sel.ei = ei; sel.eo = eo;
       applySel();
     };
     const onDragEnd = () => {
       if (state.drag) endDrag();
+    };
+    const nearHandle = (x, y) => {
+      if (handleBox.hidden || !state.sel) return false;
+      for (const h of [handleL, handleR]) {
+        const r = h.getBoundingClientRect();
+        if (r.width <= 0 && r.height <= 0) continue;
+        if (x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 10 && y <= r.bottom + 10) return true;
+      }
+      return false;
+    };
+    // 长按触发：按语义句初选，按住不放继续滑可立即进入逐字扩选（见 state.holding）。
+    const fireHold = (p, x, y) => {
+      if (epoch !== state.epoch) return;
+      const blocks = buildBlocks();
+      const bi = blocks.findIndex((b) => b.el === p);
+      if (bi < 0) return;
+      const block = blocks[bi];
+      const text = block.text;
+      if (text.length < 2) return;
+      const off = Math.min(Math.max(offsetAt(x, y, block.nodes), 0), text.length - 1);
+      const spans = sentenceSpans(text);
+      let anchorSpan = spans.findIndex(([s, e]) => off < e);
+      if (anchorSpan < 0) anchorSpan = Math.max(0, spans.length - 1);
+      const [s, e] = sentenceOf(text, off);
+      if (!text.slice(s, e).trim()) return;
+      clearHighlight();
+      state.sel = {
+        blocks, si: bi, so: s, ei: bi, eo: e,
+        anchorBi: bi, anchorCi: off, anchorSpan: [s, e],
+      };
+      applySel();
+      state.suppressClick = true;
+      if (navigator.vibrate) navigator.vibrate(10);
+    };
+    // 长按后不抬手直接滑动：固定句首/句末为另一端，手指滑到哪一句/哪个字就选到哪（可跨段）。
+    const updateHoldDrag = (x, y) => {
+      const hold = state.holding;
+      const sel = state.sel;
+      if (!hold || !sel) return;
+      const hit = locateChar(x, y);
+      if (!hit || hit.ci < 0) return;
+      const blocks = sel.blocks;
+      const cmp = hit.bi !== hold.anchorBi ? hit.bi - hold.anchorBi : hit.ci - hold.anchorCi;
+      if (!hold.dir) {
+        if (!cmp) return;
+        hold.dir = cmp > 0 ? 1 : -1;
+      }
+      let si, so, ei, eo;
+      if (hold.dir > 0) {
+        si = hold.anchorBi; so = hold.span[0];
+        ei = hit.bi; eo = hit.ci + 1;
+        if (ei < si || (ei === si && eo <= so)) {
+          ei = si; eo = Math.min(blocks[si].text.length, so + 1);
+        }
+      } else {
+        si = hit.bi; so = hit.ci;
+        ei = hold.anchorBi; eo = hold.span[1];
+        if (si > ei || (si === ei && so >= eo)) {
+          si = ei; so = Math.max(0, eo - 1);
+        }
+      }
+      if (si === sel.si && so === sel.so && ei === sel.ei && eo === sel.eo) return;
+      const quote = selQuote(blocks, si, so, ei, eo);
+      if (quote.length > MAX_SEL_CHARS) {
+        if (!hold.warned) { toast(`一次最多选 ${MAX_SEL_CHARS} 字`); hold.warned = true; }
+        return;
+      }
+      sel.si = si; sel.so = so; sel.ei = ei; sel.eo = eo;
+      applySel();
     };
     for (const [h, side] of [[handleL, 'left'], [handleR, 'right']]) {
       h.addEventListener('pointerdown', startDrag(side));
       h.addEventListener('pointermove', onDragMove);
       h.addEventListener('pointerup', onDragEnd);
       h.addEventListener('pointercancel', onDragEnd);
-      h.addEventListener('touchmove', (e) => { if (state.drag) e.preventDefault(); }, { passive: false });
+      h.addEventListener('touchmove', (e) => { if (state.drag && e.cancelable) e.preventDefault(); }, { passive: false });
     }
-    const fireHold = (p, x, y) => {
-      const nodes = textNodes(p);
-      const text = nodes.map((n) => n.node.nodeValue).join('');
-      if (text.length < 2) return;
-      const idx = Math.min(Math.max(offsetAt(p, x, y, nodes), 0), text.length - 1);
-      const [s, e] = sentenceOf(text, idx);
-      const quote = text.slice(s, e);
-      if (!quote.trim()) return;
-      clearHighlight();
-      const r = rangeFor(nodes, s, e);
-      if (!r) return;
-      state.range = r;
-      state.sel = { nodes, text, blockKey: p.dataset.pfBlock, start: s, end: e };
-      state.draft = { block_key: p.dataset.pfBlock, start: s, end: e, quote };
-      bar.hidden = false;
-      place();
-      state.suppressClick = true;
-      if (navigator.vibrate) navigator.vibrate(10);
-    };
-    // 滚动时按选区重新定位，不直接隐藏——移动端的惯性滚动才不会让按钮一闪就没。
-    document.addEventListener('scroll', place, true);
+    // 指针捕获丢失时的兜底：document 级仍能继续拖动与收尾。
+    document.addEventListener('pointermove', (e) => {
+      if (!state.drag) return;
+      if (handleBox.contains(e.target)) return;
+      onDragMove(e);
+    });
+    document.addEventListener('pointerup', () => { if (state.drag) endDrag(); });
+    document.addEventListener('pointercancel', () => { if (state.drag) endDrag(); });
+    // 滚动 / 缩放后屏幕坐标失效，清掉几何缓存再重绘。
+    document.addEventListener('scroll', () => {
+      resetGeo();
+      if (state.range) place();
+    }, true);
+    // 只有明确点在选区与拖柄之外才收起；拖柄附近有容差，避免擦边就清掉整段选区。
     document.addEventListener('pointerdown', (e) => {
-      if (!bar.contains(e.target) && !handleBox.contains(e.target)) hide();
+      if (state.drag || state.holding) return;
+      if (bar.contains(e.target) || handleBox.contains(e.target)) return;
+      if (state.sel && nearHandle(e.clientX, e.clientY)) {
+        e.preventDefault();
+        beginDrag(pickDragSide(e, 'left'), e);
+        return;
+      }
+      hide();
     }, true);
     document.addEventListener('click', (e) => {
       if (state.suppressClick && !bar.contains(e.target)) {
@@ -5278,14 +5507,16 @@ function bindTextSelection(myEpoch, onPick) {
         state.suppressClick = false;
       }
     }, true);
-    // 手机端长按只要落在长文正文里，就由自建手势接管，禁止系统原生选择菜单。
+    // 手机端长按只要落在正文里，就由自建手势接管，禁止系统原生选择菜单。
     document.addEventListener('contextmenu', (e) => {
       if (epoch === state.epoch && e.target.closest('[data-pf-block]')) e.preventDefault();
     });
     document.addEventListener('touchstart', (e) => {
       if (epoch !== state.epoch) return;
       state.touchAt = Date.now();
-      if (bar.contains(e.target) || handleBox.contains(e.target)) return;  // 点浮条按钮或拖竖条时别清掉待提交的 draft
+      if (bar.contains(e.target) || handleBox.contains(e.target)) return;
+      if (state.drag || state.holding) return;
+      if (e.touches.length === 1 && state.sel && nearHandle(e.touches[0].clientX, e.touches[0].clientY)) return;
       state.suppressClick = false;
       hide();
       if (e.touches.length !== 1) return;
@@ -5298,14 +5529,33 @@ function bindTextSelection(myEpoch, onPick) {
         if (state.hold !== hold) return;
         state.hold = null;
         fireHold(hold.p, hold.x, hold.y);
+        if (state.sel) {
+          state.holding = {
+            anchorBi: state.sel.anchorBi,
+            anchorCi: state.sel.anchorCi,
+            span: state.sel.anchorSpan,
+            dir: 0,
+            warned: false,
+          };
+        }
       }, 480);
     }, { passive: true });
     document.addEventListener('touchmove', (e) => {
+      if (state.holding) {
+        if (!e.touches.length || !state.sel) { state.holding = null; return; }
+        if (e.cancelable) e.preventDefault();
+        updateHoldDrag(e.touches[0].clientX, e.touches[0].clientY);
+        return;
+      }
       if (!state.hold || !e.touches.length) return;
       const t = e.touches[0];
       if (Math.hypot(t.clientX - state.hold.x, t.clientY - state.hold.y) > 10) cancelHold();
-    }, { passive: true });
-    const onTouchEnd = () => { state.touchAt = Date.now(); cancelHold(); };
+    }, { passive: false });
+    const onTouchEnd = () => {
+      state.touchAt = Date.now();
+      cancelHold();
+      state.holding = null;
+    };
     document.addEventListener('touchend', onTouchEnd, { passive: true });
     document.addEventListener('touchcancel', onTouchEnd, { passive: true });
     const onSelect = () => {
@@ -5313,27 +5563,42 @@ function bindTextSelection(myEpoch, onPick) {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || sel.rangeCount !== 1) { hide(); return; }
       const range = sel.getRangeAt(0);
-      // 上标数字（.pf-annot-n）是渲染注入的，不属于正文显示文本：
-      // 划选跨过它时要从 quote 与偏移里剔除，否则锚点会整体后移。
-      const visibleText = (frag) => {
-        frag.querySelectorAll('.pf-annot-n').forEach((n) => n.remove());
-        return frag.textContent;
-      };
-      const quote = visibleText(range.cloneContents());
-      if (quote.length < 2 || quote.length > MAX_SEL_CHARS) { hide(); return; }
       const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
       const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
       const pStart = startEl && startEl.closest('[data-pf-block]');
       const pEnd = endEl && endEl.closest('[data-pf-block]');
-      if (!pStart || pStart !== pEnd || !viewEl.contains(pStart)) { hide(); return; }
+      if (!pStart || !pEnd || !viewEl.contains(pStart) || !viewEl.contains(pEnd)) { hide(); return; }
       const host = range.commonAncestorContainer.parentElement;
       if (host && host.closest('[data-verse-id], [data-profile-person]')) { hide(); return; }
-      const pre = document.createRange();
-      pre.selectNodeContents(pStart);
-      pre.setEnd(range.startContainer, range.startOffset);
-      const start = visibleText(pre.cloneContents()).length;
+      const blocks = buildBlocks();
+      const si = blocks.findIndex((b) => b.el === pStart);
+      const ei = blocks.findIndex((b) => b.el === pEnd);
+      if (si < 0 || ei < 0 || si > ei) { hide(); return; }
+      // 上标数字（.pf-annot-n）是渲染注入的，不属于正文显示文本：划选跨过它时要剔除。
+      const visibleText = (frag) => {
+        frag.querySelectorAll('.pf-annot-n').forEach((n) => n.remove());
+        return frag.textContent;
+      };
+      const offsetIn = (blockEl, container, offset) => {
+        const pre = document.createRange();
+        pre.selectNodeContents(blockEl);
+        pre.setEnd(container, offset);
+        return visibleText(pre.cloneContents()).length;
+      };
+      const so = offsetIn(pStart, range.startContainer, range.startOffset);
+      const eo = offsetIn(pEnd, range.endContainer, range.endOffset);
+      if (si === ei && so >= eo) { hide(); return; }
+      const quote = selQuote(blocks, si, so, ei, eo);
+      if (!quote.trim() || quote.length < 2 || quote.length > MAX_SEL_CHARS) { hide(); return; }
       clearHighlight();
-      state.draft = { block_key: pStart.dataset.pfBlock, start, end: start + quote.length, quote };
+      state.blocks = blocks;
+      state.draft = {
+        block_key: blocks[si].key,
+        start: so,
+        end: eo,
+        end_block_key: si === ei ? '' : blocks[ei].key,
+        quote,
+      };
       state.range = range.cloneRange();
       bar.hidden = false;
       place();
@@ -5406,10 +5671,11 @@ function materialRangeFor(nodes, s, e) {
 // 返回下一个可用的块序号，供小说分批追加章节时继续编号。
 function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
   const byBlock = new Map();
-  (anchors || []).forEach((a) => {
-    if (!byBlock.has(a.block_key)) byBlock.set(a.block_key, []);
-    byBlock.get(a.block_key).push(a);
-  });
+  expandAnchorSegments(anchors || [], Object.keys(blocks), (k) => (blocks[k] || '').length)
+    .forEach((a) => {
+      if (!byBlock.has(a.block_key)) byBlock.set(a.block_key, []);
+      byBlock.get(a.block_key).push(a);
+    });
   let cursor = startIndex;
   for (const p of root.querySelectorAll('p')) {
     if (p.dataset.pfBlock) continue;
@@ -5436,6 +5702,7 @@ function annotateMaterialBlocks(root, blocks, anchors, startIndex = 0) {
         span.appendChild(frag);
         range.insertNode(span);
       }
+      if (a.sup === false) continue;
       const sup = document.createElement('sup');
       sup.className = 'pf-annot-n';
       sup.dataset.annKey = a.anchor_key;
@@ -5609,7 +5876,7 @@ async function openAnnotationSheet({
         ? `<div class="wan-meta">${totalCache} 条评论 · ${groupsCache.length} 处划线</div>`
           + groupsCache.map((g) => `<section class="wan-group">
             <div class="wan-quote" data-wan-jump="${esc(g.anchor_key)}" data-wan-block="${esc(g.block_key)}" role="button" tabindex="0">
-              <span class="wan-quote-txt">「${disp(g.quote)}」<button type="button" class="wan-jump" data-wan-jump="${esc(g.anchor_key)}" data-wan-block="${esc(g.block_key)}" title="跳到正文">定位正文 ›</button></span>
+              <span class="wan-quote-txt">「${disp(String(g.quote || '').replace(/\s*\n+\s*/g, ' '))}」<button type="button" class="wan-jump" data-wan-jump="${esc(g.anchor_key)}" data-wan-block="${esc(g.block_key)}" title="跳到正文">定位正文 ›</button></span>
             </div>
             ${renderItems(g.items)}
           </section>`).join('')
@@ -5670,6 +5937,7 @@ async function openAnnotationSheet({
             block_key: currentAnchor.block_key,
             start: currentAnchor.start,
             end: currentAnchor.end,
+            end_block_key: currentAnchor.end_block_key || '',
             quote: currentAnchor.quote,
             content,
             verse_links: links,

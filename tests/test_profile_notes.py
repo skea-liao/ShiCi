@@ -191,47 +191,94 @@ def test_web_profile_note_contract(client):
 
 
 def test_mobile_selection_drag_adjusts_by_character(client):
-    """手机端长按初选一句后，选区两端竖条拖柄按字逐个调整起止边界（不再按句整句吸附）。"""
+    """手机端划线：长按后按住直接逐字滑动扩选（可跨段），松手后两端竖条可再逐字微调。"""
     app = client.get("/app/app.js").text
     css = client.get("/app/styles.css").text
     body = app[app.index("function bindTextSelection"):app.index("function bindProfileSelection")]
-    # 拖柄容器、两根竖条、缓存字符矩形、逐字拖动回调与写评论主按钮
+    # 拖柄容器、两根竖条、跨段选区模型、逐字拖动与长按直滑
     for token in (
         "pf-sel-popbar", "pf-sel-handles", "pf-sel-handle", "handleL", "handleR", "mkHandle",
-        "sentenceSpans", "buildCharRects", "nearestCharIdx", "pickDragSide", "startDrag", "onDragMove",
+        "sentenceSpans", "buildBlocks", "selQuote", "rangeAcross", "rangeInBlock",
+        "locateChar", "pickDragSide", "startDrag", "onDragMove", "beginDrag",
         "applySel", "MAX_SEL_CHARS = 500", "setPointerCapture",
+        "updateHoldDrag", "nearHandle", "state.holding",
     ):
         assert token in app, token
-    # 旧的「＋/− 前句后句」按钮方案与按句吸附拖动均已移除
+    # 旧的「＋/− 前句后句」按钮、按句吸附拖动与单段限制均已移除
     for gone in (
         "pf-sel-ext", "syncExt", "stepSel", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'",
-        "sel.spans.findIndex", "sel.from", "sel.to",
+        "buildCharRects", "nearestCharIdx", "sel.spans.findIndex", "sel.from", "sel.to",
+        "pStart !== pEnd",
     ):
         assert gone not in body, gone
-    # 选区由字符起止下标维护：左柄落在所拖字左边缘，右柄覆盖所拖字，端点不交叉
-    assert "const s = sel.start;" in body and "const e = sel.end;" in body
-    assert "let nextStart = drag.side === 'left' ? Math.min(idx, sel.end - 1) : sel.start;" in body
-    assert "let nextEnd = drag.side === 'right' ? Math.max(idx + 1, sel.start + 1) : sel.end;" in body
-    assert "if (nextEnd - nextStart > MAX_SEL_CHARS)" in body
-    assert "state.sel = { nodes, text, blockKey: p.dataset.pfBlock, start: s, end: e };" in body
-    # 拖动过程不再按句子段映射
-    assert "const si = sel.spans.findIndex" not in body
-    # 拖柄触摸不能被全局隐藏逻辑 / 新长按手势清掉选区
-    assert "if (!bar.contains(e.target) && !handleBox.contains(e.target)) hide();" in body
-    assert "if (bar.contains(e.target) || handleBox.contains(e.target)) return;" in body
-    # 长按高亮改为浮层，不再往正文里插 span；高亮与浮钮随拖柄重绘
-    assert "pf-sel-hls" in body and "paintHighlight" in body
-    assert "state.range.getClientRects()" in body
+    # 选区由起止块与段内偏移维护，可跨段（end_block_key 仅在跨段时有值）
+    assert "blocks, si: bi, so: s, ei: bi, eo: e," in body
+    assert "anchorBi: bi, anchorCi: off, anchorSpan: [s, e]," in body
+    assert "end_block_key: sel.ei > sel.si ? blocks[sel.ei].key : ''," in body
+    assert "end_block_key: si === ei ? '' : blocks[ei].key," in body
+    assert "let ni = hit.bi, no = hit.ci;" in body
+    assert "let ni = hit.bi, no = Math.min(hit.ci + 1, blocks[hit.bi].text.length);" in body
+    assert "if (quote.length > MAX_SEL_CHARS)" in body
+    # 长按后不抬手直接滑动扩选：touchmove 为非 passive 监听，阻止滚动并交给 updateHoldDrag
+    assert "if (state.holding) {" in body
+    assert "if (e.cancelable) e.preventDefault();" in body
+    assert "updateHoldDrag(e.touches[0].clientX, e.touches[0].clientY);" in body
+    assert "}, { passive: false });" in body
+    # 防掉：拖柄附近容差内不清选区而是直接开始拖动；拖动/拖选进行中不清选区
+    assert "if (state.drag || state.holding) return;" in body
+    assert "if (state.sel && nearHandle(e.clientX, e.clientY)) {" in body
+    assert "beginDrag(pickDragSide(e, 'left'), e);" in body
+    assert "if (e.touches.length === 1 && state.sel && nearHandle(e.touches[0].clientX, e.touches[0].clientY)) return;" in body
+    # 指针捕获丢失时 document 级 pointermove 兜底；滚动/缩放后清几何缓存
+    assert "document.addEventListener('pointermove', (e) => {" in body
+    assert "document.addEventListener('pointerup', () => { if (state.drag) endDrag(); });" in body
+    assert "resetGeo();" in body
+    # 跨段高亮逐块铺矩形，不把段间标题/诗卡涂上；浮条跟随选区首行
+    assert "for (let i = sel.si; i <= sel.ei; i++) {" in body
+    assert "const firstHl = state.sel ? hlBox.children[0] : null;" in body
+    # 桌面划选允许跨段：起止块都合法即可
+    assert "const si = blocks.findIndex((b) => b.el === pStart);" in body
+    assert "const ei = blocks.findIndex((b) => b.el === pEnd);" in body
+    assert "if (!pStart || !pEnd || !viewEl.contains(pStart) || !viewEl.contains(pEnd)) { hide(); return; }" in body
+    # 字数上限 500（跨段 quote 含段间换行），与后端 quote 上限对齐
+    assert "quote.length < 2 || quote.length > MAX_SEL_CHARS" in body
     assert "range.surroundContents(span)" not in body
-    # 字数上限放宽到 500，与后端 quote 上限对齐，支持一次选多句
-    assert "quote.length < 2 || quote.length > MAX_SEL_CHARS" in app
-    # 样式：浮条、定位高亮层、两端竖条与拖动态
-    for token in (
-        ".pf-sel-popbar{", ".pf-sel-pop{", ".pf-sel-hls{", ".pf-sel-handles{",
-        ".pf-sel-handle{", ".pf-sel-handle::before", ".pf-sel-handle::after",
-        "body.pf-sel-dragging",
-    ):
+    # 样式：竖条加宽到 36px 并上下各多 12px 命中区，细线与圆点仍贴行
+    assert "width:36px;margin-left:-18px;" in css
+    assert "top:12px;bottom:12px" in css
+    for token in (".pf-sel-popbar{", ".pf-sel-pop{", ".pf-sel-hls{", ".pf-sel-handles{",
+                  ".pf-sel-handle{", ".pf-sel-handle::before", ".pf-sel-handle::after", "body.pf-sel-dragging"):
         assert token in css, token
+
+
+def test_cross_block_anchor_contract(client):
+    """跨段划线：end_block_key 前后端透传、跨段锚点按段展开、上标只挂起始段、非法跨段拒绝。"""
+    app = client.get("/app/app.js").text
+    # 前端：跨段展开、三处渲染接入、提交 body 透传、上标只在起始段
+    for token in (
+        "function expandAnchorSegments(", "function prosePlain(",
+        "const ek = a.end_block_key || '';", "sup: i === i0",
+        "data.note_anchors || [], profileOrder", "work.note_anchors || [], paragraphs.map((p) => p.block_key)",
+        "expandAnchorSegments(anchors || [], Object.keys(blocks)",
+        "end_block_key: currentAnchor.end_block_key || '',",
+        "if (a.end === e && a.sup !== false) {", "if (a.sup === false) continue;",
+    ):
+        assert token in app, token
+    assert app.count("if (a.end === e && a.sup !== false) {") == 2
+    # 后端：表结构、字段模型、校验与查询
+    root = Path(__file__).resolve().parent.parent
+    db_src = (root / "server" / "db.py").read_text(encoding="utf-8")
+    notes_src = (root / "server" / "profile_notes.py").read_text(encoding="utf-8")
+    main_src = (root / "server" / "main.py").read_text(encoding="utf-8")
+    assert "end_block_key TEXT NOT NULL DEFAULT ''" in db_src
+    assert '"end_block_key"' in db_src
+    assert "def _resolve_span(" in notes_src and "def _resolve_span(" in notes_src
+    assert "end_block_key: str = Field(default=\"\", max_length=40)" in main_src
+    # 同段算法保持旧口径（不把 end_block_key 纳入哈希）
+    assert "if end_block_key:" in notes_src
+    assert "end_block_key=row[\"end_block_key\"]" not in notes_src
+    # 跨段 quote 是各段选中文本以换行连接
+    assert 'q0 = "\\n".join(p for p in parts if p)' in notes_src
 
 
 @pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")

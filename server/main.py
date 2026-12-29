@@ -310,6 +310,7 @@ class ProfileNoteBody(BaseModel):
     block_key: str = Field(min_length=1, max_length=40)
     start: int = Field(ge=0)
     end: int = Field(ge=1)
+    end_block_key: str = Field(default="", max_length=40)
     quote: str = Field(min_length=1, max_length=500)
     content: str = Field(min_length=1, max_length=1000)
     verse_links: list[dict] | None = None
@@ -1240,6 +1241,7 @@ def create_profile_note(
         body.quote,
         body.content,
         verse_links=links,
+        end_block_key=body.end_block_key,
     )
 
 
@@ -1492,6 +1494,7 @@ def create_work_note(
         verse_links=links,
         work_id=work_id,
         blocks=blocks,
+        end_block_key=body.end_block_key,
     )
 
 
@@ -1638,6 +1641,7 @@ def create_material_note(
         verse_links=links,
         work_id=mat["work_id"],
         blocks=mat["blocks"],
+        end_block_key=body.end_block_key,
     )
 
 

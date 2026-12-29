@@ -233,3 +233,76 @@ def test_unified_verse_links_and_clues_on_notes(client):
     assert any(it.get("verse_links") and "clues" in it for it in readings["items"])
     highlights = client.get("/api/v1/discover/feed").json().get("highlights", [])
     assert all("clues" in it and "created_at" in it for it in highlights)
+
+
+def test_cross_block_material_notes(client):
+    """跨段落划选：可从一段中间划到下一段开头，前后端锚点、汇总、回复与旧同段数据兼容。"""
+    _, h1 = login(client, "阿岚")
+    _, h2 = login(client, "老廖")
+    key = "chronicle:sushi"
+    catalog = client.get(f"/api/v1/materials/{key}").json()
+    blocks = {b["block_key"]: b["text"] for b in catalog["blocks"]}
+    keys = list(blocks)
+    k0, k1 = keys[0], keys[1]
+    s = max(0, len(blocks[k0]) - 6)
+    e = min(len(blocks[k1]), 8)
+    quote = "\n".join(p for p in [blocks[k0][s:], blocks[k1][:e]] if p)
+    assert len(quote) <= 500
+
+    body = {
+        "block_key": k0, "start": s, "end": e, "end_block_key": k1,
+        "quote": quote, "content": "这两段接着读，语气是连着的。",
+    }
+    created = client.post(f"/api/v1/materials/{key}/notes", json=body, headers=h1)
+    assert created.status_code == 201, created.text
+    note = created.json()
+    akey = note["anchor_key"]
+    assert note["block_key"] == k0 and note["end_block_key"] == k1
+    assert note["start"] == s and note["end"] == e and note["quote"] == quote
+
+    # 同一跨段再写一条聚合到同一锚点；锚点汇总带 end_block_key
+    again = client.post(f"/api/v1/materials/{key}/notes", json={**body, "content": "同感。"}, headers=h2)
+    assert again.status_code == 201 and again.json()["anchor_key"] == akey
+    anchors = client.get(f"/api/v1/materials/{key}/notes").json()
+    hit = [a for a in anchors["anchors"] if a["anchor_key"] == akey]
+    assert len(hit) == 1 and hit[0]["count"] == 2 and hit[0]["end_block_key"] == k1
+    assert hit[0]["quote"] == quote
+
+    # 详情与全文汇总都保留跨段信息
+    detail = client.get(f"/api/v1/materials/{key}/notes/{akey}").json()
+    assert detail["anchor"]["end_block_key"] == k1
+    groups = client.get(f"/api/v1/materials/{key}/notes/all").json()["groups"]
+    g = [x for x in groups if x["anchor_key"] == akey][0]
+    assert g["block_key"] == k0 and g["end_block_key"] == k1 and g["quote"] == quote
+
+    # 回复继承跨段锚点
+    reply = client.post(
+        f"/api/v1/materials/{key}/notes/{note['id']}/replies",
+        json={"content": "跨段一起读确实顺。"},
+        headers=h2,
+    )
+    assert reply.status_code == 201, reply.text
+    assert reply.json()["anchor_key"] == akey
+    assert reply.json()["block_key"] == k0 and reply.json()["end_block_key"] == k1
+
+    # 同段评论照旧：不返回 end_block_key，且与跨段锚点互不混淆
+    same = client.post(
+        f"/api/v1/materials/{key}/notes",
+        json={"block_key": k0, "start": s, "end": s + 4, "quote": blocks[k0][s:s + 4], "content": "同段"},
+        headers=h1,
+    )
+    assert same.status_code == 201, same.text
+    assert same.json()["end_block_key"] == ""
+    assert same.json()["anchor_key"] != akey
+
+    # 非法跨段一律拒绝：反向、不存在段、越界、quote 不等于拼接文本
+    bad_bodies = [
+        {"block_key": k1, "start": 0, "end": 2, "end_block_key": k0, "quote": "x", "content": "反向"},
+        {"block_key": k0, "start": 0, "end": 2, "end_block_key": "b99999", "quote": "x", "content": "不存在"},
+        {"block_key": k0, "start": 0, "end": len(blocks[k1]) + 1, "end_block_key": k1, "quote": "x", "content": "越界"},
+        {"block_key": k0, "start": len(blocks[k0]), "end": 2, "end_block_key": k1, "quote": "x", "content": "起点越界"},
+        {"block_key": k0, "start": 0, "end": 2, "end_block_key": k1, "quote": blocks[k0][:4], "content": "只给起段"},
+    ]
+    for bad in bad_bodies:
+        r = client.post(f"/api/v1/materials/{key}/notes", json=bad, headers=h1)
+        assert r.status_code == 400, (bad, r.text)

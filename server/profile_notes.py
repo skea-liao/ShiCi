@@ -4,7 +4,10 @@
 - work_id 为空时是策展长文（profiles_data），非空时是用户上传的共建作品；
 - block_key 由正文结构顺序生成（intro:0 / s{si}:b{bi} / outro:0；作品为 p0/p1…）；
 - start/end 是该段「显示文本」中的字符偏移，quote 是选中原文；
-- 正文微调导致偏移漂移时，以 quote 在显示文本中重新定位兜底；
+- 支持跨段划选：end_block_key 为空表示同段（历史数据全部如此）；非空时
+  block_key/start 是起始段与起点偏移，end_block_key/end 是结束段与终点偏移，
+  quote 是各段选中文本（段间以换行连接）的拼接，anchor_key 把结束段纳入哈希；
+- 正文微调导致偏移漂移时，同段以 quote 在显示文本中重新定位兜底；
 - 写入前校验 block_key 合法、quote 确属该段，杜绝伪造锚点。
 
 批注支持作者编辑、删除自己的评论，以及在任意一条评论下相互回复。
@@ -81,10 +84,20 @@ def block_map(profile_id: str) -> dict[str, str]:
 
 
 def anchor_key(
-    profile_id: str, block_key: str, start: int, end: int, quote: str, work_id: str = ""
+    profile_id: str,
+    block_key: str,
+    start: int,
+    end: int,
+    quote: str,
+    work_id: str = "",
+    end_block_key: str = "",
 ) -> str:
-    """锚点稳定键；策展长文保持旧算法兼容已落库 key，作品把 work_id 纳入哈希域。"""
-    if work_id:
+    """锚点稳定键；同段保持旧算法兼容已落库 key，跨段把结束段纳入哈希域。"""
+    if end_block_key:
+        raw = (
+            f"{profile_id}|{work_id}|{block_key}|{start}|{end_block_key}|{end}|{quote}"
+        ).encode("utf-8")
+    elif work_id:
         raw = f"{profile_id}|{work_id}|{block_key}|{start}|{end}|{quote}".encode("utf-8")
     else:
         raw = f"{profile_id}|{block_key}|{start}|{end}|{quote}".encode("utf-8")
@@ -135,6 +148,47 @@ def _resolve_anchor(display: str, start: int, end: int, quote: str) -> tuple[int
     return s, e, display[s:e]
 
 
+def _resolve_span(
+    blocks: dict[str, str],
+    block_key: str,
+    start: int,
+    end: int,
+    end_block_key: str,
+    quote: str,
+) -> tuple[int, str, int, str]:
+    """校验并规范化锚点（支持跨段），返回 (start, end_block_key, end, quote)。
+
+    同段（end_block_key 为空或等于 block_key）走旧 _resolve_anchor，与历史完全一致；
+    跨段要求起止段按正文块顺序递增，quote 必须等于各段选中文本以换行连接的拼接。
+    """
+    ek = (end_block_key or "").strip()
+    if not ek or ek == block_key:
+        display = blocks[block_key]
+        if start < 0 or end <= start or end > len(display):
+            raise ApiError("VALIDATION_ERROR", 400, "批注位置超出段落")
+        s, e, q = _resolve_anchor(display, start, end, quote)
+        return s, "", e, q
+    if ek not in blocks:
+        raise ApiError("VALIDATION_ERROR", 400, "批注段落不合法")
+    keys = list(blocks.keys())
+    i0, i1 = keys.index(block_key), keys.index(ek)
+    if i1 <= i0:
+        raise ApiError("VALIDATION_ERROR", 400, "批注跨度不合法")
+    first, last = blocks[block_key], blocks[ek]
+    if not isinstance(start, int) or not isinstance(end, int):
+        raise ApiError("VALIDATION_ERROR", 400, "批注位置不合法")
+    if start < 0 or start >= len(first) or end <= 0 or end > len(last):
+        raise ApiError("VALIDATION_ERROR", 400, "批注位置超出段落")
+    parts = [first[start:]] + [blocks[k] for k in keys[i0 + 1:i1]] + [last[:end]]
+    q0 = "\n".join(p for p in parts if p)
+    q = (quote or "").strip()
+    if not q:
+        raise ApiError("VALIDATION_ERROR", 400, "quote 不能为空")
+    if q != q0 and q != q0.strip() and re.sub(r"\s+", "", q) != re.sub(r"\s+", "", q0):
+        raise ApiError("VALIDATION_ERROR", 400, "选中的原文不在所选段落内")
+    return start, ek, end, q0
+
+
 def _work_filter(work_id: str) -> tuple[str, tuple]:
     if work_id:
         return "work_id = ?", (work_id,)
@@ -142,7 +196,7 @@ def _work_filter(work_id: str) -> tuple[str, tuple]:
 
 
 _NOTE_WITH_WORK_SQL = """
-    SELECT pn.id, pn.profile_id, pn.work_id, pn.block_key, pn.anchor_key, pn.quote,
+    SELECT pn.id, pn.profile_id, pn.work_id, pn.block_key, pn.end_block_key, pn.anchor_key, pn.quote,
            pn.author_id, pn.content, pn.verse_links, pn.created_at,
            pn.updated_at, pn.parent_id,
            w.title AS work_title, w.kind AS work_kind,
@@ -233,7 +287,8 @@ def list_anchors(
     rows = conn.execute(
         f"""
         SELECT anchor_key, MIN(block_key) AS block_key, MIN(start) AS start,
-               MIN(end) AS end, MIN(quote) AS quote, COUNT(*) AS cnt,
+               MIN(end) AS end, MIN(end_block_key) AS end_block_key,
+               MIN(quote) AS quote, COUNT(*) AS cnt,
                MIN(created_at) AS first_at
         FROM profile_note
         WHERE profile_id = ? AND {wsql} AND anchor_key != ''
@@ -248,6 +303,7 @@ def list_anchors(
             "block_key": r["block_key"],
             "start": r["start"],
             "end": r["end"],
+            "end_block_key": r["end_block_key"] or "",
             "quote": r["quote"],
             "count": r["cnt"],
         }
@@ -319,8 +375,8 @@ def _fetch_anchor_rows(
     wsql, wargs = _work_filter(work_id)
     rows = conn.execute(
         f"""
-        SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
-               content, verse_links, created_at, updated_at, anchor_key, parent_id
+        SELECT id, profile_id, work_id, block_key, start, end, end_block_key, quote,
+               author_id, content, verse_links, created_at, updated_at, anchor_key, parent_id
         FROM profile_note
         WHERE profile_id = ? AND {wsql} AND anchor_key = ?
         ORDER BY created_at, id
@@ -331,8 +387,8 @@ def _fetch_anchor_rows(
         # 兼容未回填的旧行：只在这时全表按四元组现算，命中即顺手回填锚点键。
         legacy = conn.execute(
             """
-            SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
-                   content, verse_links, created_at, updated_at, anchor_key, parent_id
+            SELECT id, profile_id, work_id, block_key, start, end, end_block_key, quote,
+                   author_id, content, verse_links, created_at, updated_at, anchor_key, parent_id
             FROM profile_note
             WHERE profile_id = ? AND work_id = '' AND anchor_key = ''
             ORDER BY created_at, id
@@ -374,6 +430,7 @@ def list_notes(
             "block_key": first["block_key"],
             "start": first["start"],
             "end": first["end"],
+            "end_block_key": first["end_block_key"] or "",
             "quote": first["quote"],
             "count": len(items),
         },
@@ -391,8 +448,8 @@ def list_note_groups(
     wsql, wargs = _work_filter(work_id)
     rows = conn.execute(
         f"""
-        SELECT id, profile_id, work_id, block_key, start, end, quote, author_id,
-               content, verse_links, created_at, updated_at, anchor_key, parent_id
+        SELECT id, profile_id, work_id, block_key, start, end, end_block_key, quote,
+               author_id, content, verse_links, created_at, updated_at, anchor_key, parent_id
         FROM profile_note
         WHERE profile_id = ? AND {wsql}
         ORDER BY created_at, id
@@ -405,7 +462,8 @@ def list_note_groups(
     by_key: dict[str, dict] = {}
     for r in rows:
         key = r["anchor_key"] or anchor_key(
-            profile_id, r["block_key"], r["start"], r["end"], r["quote"], work_id
+            profile_id, r["block_key"], r["start"], r["end"], r["quote"], work_id,
+            end_block_key=r["end_block_key"] or "",
         )
         if key not in by_key:
             by_key[key] = {
@@ -413,6 +471,7 @@ def list_note_groups(
                 "block_key": r["block_key"],
                 "start": r["start"],
                 "end": r["end"],
+                "end_block_key": r["end_block_key"] or "",
                 "quote": r["quote"],
                 "items": [],
             }
@@ -464,8 +523,9 @@ def add_note(
     work_id: str = "",
     blocks: dict[str, str] | None = None,
     parent_id: str = "",
+    end_block_key: str = "",
 ) -> dict:
-    """追加一条批注；校验锚点合法，识别诗句挂链。"""
+    """追加一条批注；校验锚点合法（支持跨段），识别诗句挂链。"""
     if not work_id and get_profile(profile_id) is None:
         raise ApiError("NOT_FOUND", 404, "还没有这位名人的长文")
     if blocks is None:
@@ -473,24 +533,21 @@ def add_note(
     if block_key not in blocks:
         raise ApiError("VALIDATION_ERROR", 400, "批注段落不合法")
     text = _validate_content(content)
-    if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start:
+    if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= 0:
         raise ApiError("VALIDATION_ERROR", 400, "批注位置不合法")
-    display = blocks[block_key]
-    if end > len(display):
-        raise ApiError("VALIDATION_ERROR", 400, "批注位置超出段落")
-    s, e, q = _resolve_anchor(display, start, end, quote)
+    s, ek, e, q = _resolve_span(blocks, block_key, start, end, end_block_key, quote)
     note_id = new_id("pnt_")
     created_at = now_iso()
-    key = anchor_key(profile_id, block_key, s, e, q, work_id=work_id)
+    key = anchor_key(profile_id, block_key, s, e, q, work_id=work_id, end_block_key=ek)
     conn.execute(
         """
         INSERT INTO profile_note
-            (id, profile_id, work_id, block_key, start, end, quote, author_id, content,
-             verse_links, created_at, updated_at, anchor_key, parent_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, profile_id, work_id, block_key, start, end, end_block_key, quote,
+             author_id, content, verse_links, created_at, updated_at, anchor_key, parent_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
-            note_id, profile_id, work_id, block_key, s, e, q, user_id, text,
+            note_id, profile_id, work_id, block_key, s, e, ek, q, user_id, text,
             json.dumps(verse_links or [], ensure_ascii=False), created_at,
             created_at, key, parent_id,
         ),
@@ -504,6 +561,7 @@ def add_note(
         "block_key": block_key,
         "start": s,
         "end": e,
+        "end_block_key": ek,
         "quote": q,
         "parent_id": parent_id,
         "reply_to": None,
@@ -551,13 +609,14 @@ def add_reply(
     conn.execute(
         """
         INSERT INTO profile_note
-            (id, profile_id, work_id, block_key, start, end, quote, author_id, content,
-             verse_links, created_at, updated_at, anchor_key, parent_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, profile_id, work_id, block_key, start, end, end_block_key, quote,
+             author_id, content, verse_links, created_at, updated_at, anchor_key, parent_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             note_id, parent["profile_id"], parent["work_id"] or "", parent["block_key"],
-            parent["start"], parent["end"], parent["quote"], user_id, text,
+            parent["start"], parent["end"], parent["end_block_key"] or "",
+            parent["quote"], user_id, text,
             json.dumps(verse_links or [], ensure_ascii=False), created_at,
             created_at, parent["anchor_key"], parent_note_id,
         ),
@@ -572,6 +631,7 @@ def add_reply(
         "block_key": parent["block_key"],
         "start": parent["start"],
         "end": parent["end"],
+        "end_block_key": parent["end_block_key"] or "",
         "quote": parent["quote"],
         "parent_id": parent_note_id,
         "reply_to": {

@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS profile_note (
     block_key     TEXT NOT NULL,
     start         INTEGER NOT NULL,
     end           INTEGER NOT NULL,
+    end_block_key TEXT NOT NULL DEFAULT '',
     quote         TEXT NOT NULL,
     author_id     TEXT NOT NULL,
     content       TEXT NOT NULL,
@@ -231,7 +232,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
                     ),
                 )
     # v0.96.0 人物志共建：批注扩展到用户作品，并支持编辑 / 回复。
-    for column in ("work_id", "parent_id", "updated_at"):
+    for column in ("work_id", "parent_id", "updated_at", "end_block_key"):
         if column not in note_columns:
             conn.execute(f"ALTER TABLE profile_note ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
     conn.execute(
