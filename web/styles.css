@@ -2318,3 +2318,71 @@ html[data-theme="dark"] .co-tag{color:#13201e}
 }
 .share-acts button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .share-acts button[hidden]{display:none}
+
+/* ── 首页三块：查诗词 / 写想法 / 读人物 ── */
+body.on-home .search-zone{display:none}
+body.on-home .app-header{padding:11px 14px 9px}
+.home-page{padding:11px 12px 14px}
+.hb{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:11px 12px;box-shadow:var(--shadow)}
+.hb + .hb{margin-top:10px}
+.hb-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.hb-head h2{font-size:calc(15.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;color:var(--ink);display:flex;align-items:center;gap:7px;white-space:nowrap}
+.hb-head h2::before{content:"";width:3px;height:15px;border-radius:2px;background:var(--accent);flex:none}
+.hb-tip{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap}
+.hb .search{margin:0}
+.hb .hot-searches{margin-top:9px;gap:6px;align-items:center}
+.hb .hot-searches .hot-lead{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-right:1px}
+.hb .hot-searches button{background:var(--paper);padding:5px 11px;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale))}
+.write-input{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));line-height:1.6;color:var(--ink);resize:none;outline:none;display:block;min-height:58px;font-family:inherit}
+.write-input:focus{border-color:var(--accent)}
+.write-input::placeholder{color:var(--ink-3)}
+.write-match{display:flex;align-items:center;gap:6px;margin-top:8px;padding:6px 10px;border-radius:10px;background:var(--accent-soft);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);line-height:1.45;min-width:0}
+.wm-tag{flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:700;color:#fff;background:var(--accent);border-radius:5px;padding:2px 6px;letter-spacing:.5px}
+.write-match b{font-weight:600;color:var(--ink);flex:none}
+.write-match .wm-line{color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.write-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+.write-hint{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.write-go{flex:none;background:var(--accent);color:#fff;border-radius:20px;padding:8px 20px;font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1px;box-shadow:0 2px 8px rgba(168,80,58,.25)}
+.write-go:active{background:#8f422e}
+.hb-acts{display:flex;align-items:center;gap:6px}
+.p-act{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);border-radius:999px;padding:6px 10px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));line-height:1.2;white-space:nowrap}
+.p-act svg{width:10px;height:10px;fill:currentColor}
+.p-act.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;box-shadow:0 2px 8px rgba(168,80,58,.22)}
+.p-act.is-empty{opacity:.62}
+.p-act:active{transform:scale(.97)}
+.resume-line{display:flex;align-items:center;gap:6px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin:-2px 0 8px;line-height:1.4;min-width:0}
+.resume-tag{flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--accent);background:var(--accent-soft);border-radius:5px;padding:1px 5px;font-weight:600}
+.resume-line b{font-weight:600;color:var(--ink-2);flex:none}
+.resume-line .r-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.people-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;min-height:54px}
+.people-grid .loading{grid-column:1/-1;padding:16px 0}
+.pcard{display:flex;flex-direction:column;gap:5px;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 9px 7px;min-width:0;cursor:pointer;transition:transform .12s ease}
+.pcard:active{transform:scale(.97)}
+.pcard-top{display:flex;align-items:baseline;gap:4px;min-width:0}
+.pcard-top b{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;color:var(--ink);white-space:nowrap}
+.pcard-top em{font-style:normal;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pcard-num{display:flex;align-items:baseline;gap:3px;line-height:1}
+.pcard-num b{font-size:calc(15px * var(--font-scale) * var(--viewport-scale));font-weight:700;color:var(--accent);letter-spacing:.3px;font-variant-numeric:tabular-nums}
+.pcard-num span{font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.people-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}
+.sort-note{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.people-all{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);font-weight:600}
+
+/* ── 我的 · 我的诗路 / 设置 ── */
+.me-tabs{margin:0 0 8px}
+.me-tabs .seg{display:block;text-align:center;padding:7px 0;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));letter-spacing:.5px;cursor:pointer;font-weight:400}
+.me-tabs .seg.on{font-weight:600}
+.me-page .me-profile{margin-bottom:9px;padding:10px 12px}
+.me-page .me-avatar{width:44px;height:44px;font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
+.me-page .me-profile-main b{font-size:calc(15px * var(--font-scale) * var(--viewport-scale))}
+.me-page .mp-hero{margin:8px 0 0;padding:8px 6px}
+.me-page .mp-stat b{font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
+.me-page .mp-sec{margin-top:11px}
+.me-page .mp-sec .sec-title{margin-bottom:6px}
+.me-page .mp-recent{padding:8px 11px;margin-bottom:6px}
+.me-page .mp-recent-text{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.55}
+.me-page .mp-recent-meta{margin-top:4px}
+.me-page .node{padding:8px 11px;margin-bottom:6px}
+.me-page .node .seed{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));padding-bottom:5px;margin-bottom:5px}
+.me-page .node .prev{font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.me-page .mp-expand{padding:5px 0;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}

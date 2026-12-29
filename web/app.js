@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.43';
-import { normalizeText } from './variants.js?v=0.100.43';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.43';
-import { openShareCard } from './share-card.js?v=0.100.43';
+import { T2S } from './t2s.js?v=0.101.0';
+import { normalizeText } from './variants.js?v=0.101.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.0';
+import { openShareCard } from './share-card.js?v=0.101.0';
 
 const API = '/api/v1';
 
@@ -343,6 +343,7 @@ function stashPendingWrite(options = {}) {
       verse: pickPendingVerse(options.verse),
       anchorVerse: pickPendingVerse(options.anchorVerse),
       fallbackVerse: pickPendingVerse(fallback),
+      presetVerse: pickPendingVerse(options.presetVerse),
       presetText: options.presetText || '',
       treeId: tree && tree.id ? tree.id : '',
       parentId: options.parent && options.parent.id ? options.parent.id : '',
@@ -398,6 +399,7 @@ function resumePendingWrite(pending) {
     parent,
     verse: pending.verse || pending.fallbackVerse || null,
     anchorVerse: pending.anchorVerse || null,
+    presetVerse: pending.presetVerse || null,
     presetText: pending.presetText || '',
   });
 }
@@ -428,7 +430,10 @@ const OB_STEPS = [
     quote: '众里寻他千百度',
     title: '诗句、作者、词牌，都能直接搜',
     icon: OB_ICONS.search,
-    targets: [{ sel: '.search', pad: 5, radius: 24, label: '顶部搜索栏', place: 'bottom', align: 'start' }],
+    targets: [
+      { sel: '.hb .search', pad: 5, radius: 24, label: '查诗词', place: 'bottom', align: 'start' },
+      { sel: '.search-zone .search', pad: 5, radius: 24, label: '顶部搜索栏', place: 'bottom', align: 'start' },
+    ],
   },
   {
     seal: '贰',
@@ -488,14 +493,14 @@ function onboardingCardHtml(step) {
       <div class="ob-tags" aria-hidden="true">
         <span>长文 · 读一生</span><span>年谱 · 看行踪</span><span>小说 · 入其境</span><span>共建 · 共批注</span>
       </div>
-      <p class="ob-fine">首页顶部那张人物卡片，也能左右滑着读。</p>`;
+      <p class="ob-fine">首页「读人物」点姓名，就能读长文、年谱与小说。</p>`;
   } else {
     const tip = logged
       ? '你已登录，点任意写作入口就能直接发布。'
       : '写评论需要登录。点写作入口会先去「我的」用手机号登录或注册，登录成功后自动回到写作弹层继续写。';
     body = `<div class="ob-ways ob-ways-3">
         <div class="ob-way"><span class="ob-way-n">1</span><p><b>为某句诗而写</b>　点诗句 → 全诗弹层底部「写评论」，可先选句再落笔。</p></div>
-        <div class="ob-way"><span class="ob-way-n">2</span><p><b>随手写感想</b>　评论页上方「写一句评论 ›」，或首页「我也来评 ›」。</p></div>
+        <div class="ob-way"><span class="ob-way-n">2</span><p><b>随手写感想</b>　首页「写想法」直接写，诗句会自动匹配；或评论页「写一句评论 ›」。</p></div>
         <div class="ob-way"><span class="ob-way-n">3</span><p><b>接着聊 / 划线批注</b>　诗树页点「＋ 接着写」；人物志文章里选中文字就能划线批注。</p></div>
       </div>
       <div class="ob-login-tip"><span>登录说明</span><p>${tip}</p></div>`;
@@ -1536,6 +1541,167 @@ let novelFillAll = null;
 let novelFillTo = null;
 let novelEnsureAnchor = null;
 let novelRefreshNotes = null;
+let docReadCleanup = null;
+
+// ---------- 阅读记录（「接着读」） ----------
+// 每篇资料独立存「段落 key + 段内偏移」，另存一条全局「上次读到」指针；
+// 首页「读人物 · 接着读」据此直接回到上次停下的位置（长文 / 年谱 / 小说 / 共建作品）。
+const LAST_READ_KEY = 'shici.lastread';
+const READ_DOC_PREFIX = 'shici.read.';
+const READ_LINE = 140;
+
+function readLastRead() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_READ_KEY) || 'null');
+    if (!raw || typeof raw !== 'object' || !raw.kind || !raw.id) return null;
+    return raw;
+  } catch (_) { return null; }
+}
+
+function writeLastRead(info) {
+  if (!info || !info.kind || !info.id) return;
+  try { localStorage.setItem(LAST_READ_KEY, JSON.stringify({ ...info, at: Date.now() })); }
+  catch (_) {}
+}
+
+function clearLastReadIf(kind, id) {
+  const cur = readLastRead();
+  if (cur && cur.kind === kind && cur.id === id) {
+    try { localStorage.removeItem(LAST_READ_KEY); } catch (_) {}
+  }
+}
+
+function readDocProgress(kind, id) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(`${READ_DOC_PREFIX}${kind}.${id}`) || 'null');
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch (_) { return null; }
+}
+
+function writeDocProgress(kind, id, pos) {
+  try { localStorage.setItem(`${READ_DOC_PREFIX}${kind}.${id}`, JSON.stringify({ ...pos, at: Date.now() })); }
+  catch (_) {}
+}
+
+function resumeRequested() {
+  const { query } = parseHash();
+  return query.get('resume') === '1';
+}
+
+function clearResumeParam() {
+  const { path, query } = parseHash();
+  if (!query.has('resume')) return;
+  query.delete('resume');
+  const rest = query.toString();
+  history.replaceState(null, '', `#${path}${rest ? `?${rest}` : ''}`);
+}
+
+// 正文阅读页接进度：只有用户真的滚动后才记录，进入页面归零 / 动画滚动不覆盖旧进度。
+function bindDocReadProgress({ kind, id, title, detailOf, resume = false }) {
+  if (docReadCleanup) { docReadCleanup(); docReadCleanup = null; }
+  const blocks = () => viewEl.querySelectorAll('[data-pf-block]');
+  const current = () => {
+    const els = blocks();
+    if (!els.length) return null;
+    let lo = 0, hi = els.length - 1, pick = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (els[mid].getBoundingClientRect().bottom > READ_LINE) { pick = mid; hi = mid - 1; }
+      else lo = mid + 1;
+    }
+    if (pick < 0) pick = els.length - 1;
+    const el = els[pick];
+    const r = el.getBoundingClientRect();
+    const block = el.dataset.pfBlock || '';
+    const off = Math.round(READ_LINE - r.top);
+    const detail = detailOf ? detailOf(el) : '';
+    return { block, off, detail, title };
+  };
+  const persist = (pos) => {
+    if (!pos || !pos.block) return;
+    writeDocProgress(kind, id, pos);
+    writeLastRead({ kind, id, title: pos.title || title || '', detail: pos.detail || '' });
+  };
+  const restore = (saved) => {
+    if (!saved || !saved.block) return false;
+    const el = viewEl.querySelector(`[data-pf-block="${CSS.escape(saved.block)}"]`);
+    if (!el) return false;
+    const y = el.getBoundingClientRect().top + window.scrollY - READ_LINE + (Number(saved.off) || 0);
+    window.scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+    return true;
+  };
+
+  let armed = false;
+  let userActed = false;
+  let restoring = false;
+  let dirty = false;
+  let saveTimer = 0;
+  let armTimer = 0;
+  const arm = () => { if (armed) return; armed = true; if (armTimer) { clearTimeout(armTimer); armTimer = 0; } };
+  const onIntent = () => { userActed = true; arm(); };
+  armTimer = setTimeout(arm, 350);
+  const onScroll = () => {
+    if (!armed || !userActed || restoring) return;
+    dirty = true;
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = 0;
+      if (!dirty || restoring) return;
+      const pos = current();
+      if (pos) { persist(pos); dirty = false; }
+    }, 500);
+  };
+  const flush = () => {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    if (!dirty || restoring) return;
+    const pos = current();
+    if (pos) persist(pos);
+    dirty = false;
+  };
+  const onVis = () => { if (document.visibilityState === 'hidden') flush(); };
+  window.addEventListener('wheel', onIntent, { passive: true });
+  window.addEventListener('touchstart', onIntent, { passive: true });
+  window.addEventListener('pointerdown', onIntent, { passive: true });
+  window.addEventListener('keydown', onIntent);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', onVis);
+
+  const saved = readDocProgress(kind, id);
+  if (resume) {
+    restoring = true;
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const ok = restore(saved);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      restoring = false;
+      clearResumeParam();
+      if (ok) toast('已回到上次读到的位置');
+    }));
+  }
+
+  const cleanup = () => {
+    if (armTimer) clearTimeout(armTimer);
+    if (saveTimer) clearTimeout(saveTimer);
+    window.removeEventListener('wheel', onIntent);
+    window.removeEventListener('touchstart', onIntent);
+    window.removeEventListener('pointerdown', onIntent);
+    window.removeEventListener('keydown', onIntent);
+    window.removeEventListener('scroll', onScroll);
+    window.removeEventListener('pagehide', flush);
+    document.removeEventListener('visibilitychange', onVis);
+  };
+  docReadCleanup = cleanup;
+  return cleanup;
+}
+
+// 「读到哪」摘要：优先取所在小节标题，没有标题时摘当前段开头几个字。
+function readDetailSnippet(el) {
+  const sec = el && el.closest('.pf-sec');
+  const h = sec && sec.querySelector('.pf-h');
+  if (h) return h.textContent.replace(/\s+/g, ' ').trim();
+  const text = String((el && el.textContent) || '').replace(/\s+/g, '').trim();
+  return text ? `读到「${text.slice(0, 12)}${text.length > 12 ? '…' : ''}」` : '';
+}
 
 async function route(options = {}) {
   const myEpoch = ++epoch;
@@ -1550,11 +1716,13 @@ async function route(options = {}) {
   novelRefreshNotes = null;
   if (novelObserver) { novelObserver.disconnect(); novelObserver = null; }
   if (novelCleanup) { novelCleanup(); novelCleanup = null; }
+  if (docReadCleanup) { docReadCleanup(); docReadCleanup = null; }
   if (!options.keepScroll) window.scrollTo(0, 0);
   activeTree = null;
   librarySearch = null;
   libraryResults = [];
   viewEl.onclick = null;
+  document.body.classList.toggle('on-home', path === '/' || path === '');
   setActiveTab(path);
   syncHeader();
   refreshNotifBadge();
@@ -1566,8 +1734,8 @@ async function route(options = {}) {
     } else if (path === '/discover') {
       await renderDiscoverPage(myEpoch);
     } else if (path === '/journal') {
-      // 兼容旧链接：手账已并入灵感页「我写过的」
-      await renderHome(myEpoch, 'written');
+      // 兼容旧链接：「我写过的」已移入「我的 · 我的诗路」
+      await renderMe(myEpoch, 'written');
     } else if (path.startsWith('/theme/')) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
@@ -1629,19 +1797,179 @@ async function refreshCurrent() {
 
 /* ---------- 灵感 · 我的诗路 ---------- */
 
-async function renderHome(myEpoch, focus) {
-  // v0.57.0 合一：取消「我的诗路 / 我的手账」两个割裂的分段，
-  // 登录态一屏给出「我写了多少句」与「关联了多少首」两条清晰内容流。
-  const segment = session.token ? 'path' : 'discover';
-  viewEl.innerHTML = `<section class="page">${peopleFeatureCard()}<div id="home-body"></div></section>`;
-  mountPeopleFeatureCarousel(myEpoch);
-  await renderHomeBody(segment, myEpoch, focus);
+const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江'];
+const HOME_PEOPLE_BATCH = 9;
+
+function homeResumePath(last) {
+  if (!last || !last.kind || !last.id) return '';
+  if (last.kind === 'novel') return `/novel/${encodeURIComponent(last.id)}?resume=1`;
+  if (last.kind === 'profile') return `/profile/${encodeURIComponent(last.id)}?resume=1`;
+  if (last.kind === 'work') return `/work/${encodeURIComponent(last.id)}?resume=1`;
+  if (last.kind === 'chronicle') return `/chronicle/${encodeURIComponent(last.id)}?resume=1`;
+  return '';
 }
 
-async function renderHomeBody(segment, myEpoch, focus) {
-  if (epoch !== myEpoch) return;
-  if (segment === 'path') await renderMyPath(myEpoch, focus);
-  else await renderDiscover(myEpoch);
+// 首页三块：查诗词 / 写想法 / 读人物。原来的提醒、热评流仍在「评论」tab，
+// 我写过的 / 我遇到的诗 / 我的意象移入「我的 · 我的诗路」。
+async function renderHome(myEpoch) {
+  viewEl.onclick = null;
+  viewEl.innerHTML = `<section class="page home-page">
+    <section class="hb" id="home-search-box" aria-label="查诗词">
+      <div class="hb-head"><h2>查诗词</h2><span class="hb-tip">93 万首，随便查</span></div>
+      <div class="search" role="search">
+        <button class="search-ico" type="button" id="home-search-ico" aria-label="搜索诗词"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg></button>
+        <input id="home-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="输入诗句、作者或词牌…">
+        <button class="search-go" type="button" id="home-search-go">查诗词</button>
+      </div>
+      <div class="hot-searches">
+        <span class="hot-lead">试试</span>
+        ${HOME_HOT_WORDS.map((w) => `<button type="button" data-home-hot="${esc(w)}">${esc(w)}</button>`).join('')}
+      </div>
+    </section>
+
+    <section class="hb" id="home-write-box" aria-label="写想法">
+      <div class="hb-head"><h2>写想法</h2><span class="hb-tip">有想法就写，诗句自动匹配</span></div>
+      <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
+      <div class="write-match" id="home-write-match" hidden></div>
+      <div class="write-foot">
+        <span class="write-hint">停笔即匹配，认不出也会帮你找一首</span>
+        <button class="write-go" id="home-write-go" type="button">写下来</button>
+      </div>
+    </section>
+
+    <section class="hb" id="home-people-box" aria-label="读人物">
+      <div class="hb-head">
+        <h2>读人物</h2>
+        <span class="hb-acts">
+          <button class="p-act primary" id="home-people-resume" type="button" data-people-resume><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8V4z"></path></svg>接着读</button>
+          <button class="p-act" id="home-people-shuffle" type="button" data-people-shuffle>换一批 ⟳</button>
+        </span>
+      </div>
+      <div class="resume-line" id="home-resume-line"></div>
+      <div class="people-grid" id="home-people-grid" data-people-grid>${loading('整理人物…')}</div>
+      <div class="people-foot">
+        <span class="sort-note">按知名度与评论数综合排序</span>
+        <a class="people-all" href="#/people">全部人物志 ›</a>
+      </div>
+    </section>
+  </section>`;
+
+  const qEl = $('#home-q', viewEl);
+  const goSearch = () => {
+    const q = qEl.value.trim();
+    if (!q) { qEl.focus(); toast('输入诗句、作者或词牌，93 万首诗词随便查'); return; }
+    globalQ.value = q;
+    navigate(`/library?q=${encodeURIComponent(q)}`);
+  };
+  const searchBtn = $('#home-search-go', viewEl);
+  if (searchBtn) searchBtn.onclick = goSearch;
+  const searchIco = $('#home-search-ico', viewEl);
+  if (searchIco) searchIco.onclick = () => qEl.focus();
+  if (qEl) qEl.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); goSearch(); }
+  });
+  $$('[data-home-hot]', viewEl).forEach((btn) => {
+    btn.onclick = () => { qEl.value = btn.dataset.homeHot || ''; goSearch(); };
+  });
+
+  const writeEl = $('#home-write-input', viewEl);
+  const matchEl = $('#home-write-match', viewEl);
+  let homeMatch = { text: '', item: null };
+  let homeMatchSeq = 0;
+  let homeMatchTimer = 0;
+  const renderHomeMatch = () => {
+    if (!matchEl) return;
+    if (!homeMatch.item) { matchEl.hidden = true; matchEl.innerHTML = ''; return; }
+    const it = homeMatch.item;
+    matchEl.hidden = false;
+    matchEl.innerHTML = `<span class="wm-tag">自动匹配</span><b>《${disp(it.title || '')}》</b><span class="wm-line">「${disp(fullLine(it))}」</span>`;
+  };
+  const fetchHomeMatch = async (text) => {
+    const seq = ++homeMatchSeq;
+    try {
+      const res = await api('/verses/associate', { method: 'POST', body: { text, limit: 2 } });
+      if (seq !== homeMatchSeq || !viewEl.isConnected) return null;
+      const item = (res.items || [])[0] || null;
+      homeMatch = { text, item };
+      renderHomeMatch();
+      return item;
+    } catch (_) {
+      if (seq === homeMatchSeq) { homeMatch = { text, item: null }; renderHomeMatch(); }
+      return null;
+    }
+  };
+  if (writeEl) writeEl.addEventListener('input', () => {
+    clearTimeout(homeMatchTimer);
+    const text = writeEl.value.trim();
+    if (!text) {
+      homeMatchSeq++;
+      homeMatch = { text: '', item: null };
+      renderHomeMatch();
+      return;
+    }
+    homeMatchTimer = setTimeout(() => fetchHomeMatch(text), 420);
+  });
+  const writeGo = $('#home-write-go', viewEl);
+  if (writeGo) writeGo.onclick = async () => {
+    clearTimeout(homeMatchTimer);
+    const text = writeEl ? writeEl.value.trim() : '';
+    if (!text) { toast('先写点想法吧'); if (writeEl) writeEl.focus(); return; }
+    let item = homeMatch.text === text ? homeMatch.item : null;
+    if (!item && homeMatch.text !== text) item = await fetchHomeMatch(text);
+    openWriteSheet({ mode: 'free', presetText: text, presetVerse: item });
+  };
+
+  const resumeLine = $('#home-resume-line', viewEl);
+  const last = readLastRead();
+  if (resumeLine) {
+    resumeLine.innerHTML = last
+      ? `<span class="resume-tag">上次读到</span><b>${disp(last.title || last.id || '')}</b><span class="r-txt">${last.detail ? `· ${disp(last.detail)}` : ''}</span>`
+      : `<span class="resume-tag">接着读</span><span class="r-txt">读完一篇，下次从这里继续</span>`;
+  }
+  const resumeBtn = $('[data-people-resume]', viewEl);
+  if (resumeBtn) {
+    resumeBtn.classList.toggle('is-empty', !last);
+    resumeBtn.onclick = () => {
+      const cur = readLastRead();
+      if (!cur) { toast('还没有阅读记录，点下面人物开始读'); return; }
+      const target = homeResumePath(cur);
+      if (target) navigate(target);
+    };
+  }
+
+  const gridEl = $('#home-people-grid', viewEl);
+  let homePeople = [];
+  let homeBatch = 0;
+  const totalBatches = () => Math.max(1, Math.ceil(homePeople.length / HOME_PEOPLE_BATCH));
+  const drawPeople = () => {
+    if (!gridEl) return;
+    if (!homePeople.length) {
+      gridEl.innerHTML = '<div class="empty" style="grid-column:1/-1">暂时没有可读的人物</div>';
+      return;
+    }
+    const start = (homeBatch % totalBatches()) * HOME_PEOPLE_BATCH;
+    gridEl.innerHTML = homePeople.slice(start, start + HOME_PEOPLE_BATCH).map((p) => `<a class="pcard" href="#/author/${encodeURIComponent(p.author)}" title="${esc(p.author)} · 共 ${Number(p.comment_count || 0)} 条评论">
+      <span class="pcard-top"><b>${disp(p.author)}</b><em>${disp(p.dynasty || '')}</em></span>
+      <span class="pcard-num"><b>${fmtNumber(p.comment_count || 0)}</b><span>评论</span></span>
+    </a>`).join('');
+  };
+  const shuffleBtn = $('[data-people-shuffle]', viewEl);
+  if (shuffleBtn) shuffleBtn.onclick = () => {
+    if (!homePeople.length) return;
+    if (totalBatches() <= 1) { toast('已经全部看过了'); return; }
+    homeBatch = (homeBatch + 1) % totalBatches();
+    drawPeople();
+  };
+  try {
+    const data = await api('/people/board', { token: '' });
+    if (epoch !== myEpoch) return;
+    homePeople = Array.isArray(data.items) ? data.items : [];
+    drawPeople();
+  } catch (error) {
+    if (epoch === myEpoch && gridEl) {
+      gridEl.innerHTML = '<div class="empty" style="grid-column:1/-1">人物载入失败，稍后再试</div>';
+    }
+  }
 }
 
 /* ---------- 我的诗路 · 灵感主屏 ---------- */
@@ -1649,8 +1977,8 @@ async function renderHomeBody(segment, myEpoch, focus) {
 // 一屏只回答两个问题：我写了多少句、关联了多少首。
 // 写引导在上，下面并列「我写过的」（具体评论）与「我遇到的诗」（诗句），
 // 两个数字严格等于两个列表的长度，点数字直达对应内容流。
-async function renderMyPath(myEpoch, focus) {
-  const body = $('#home-body');
+async function renderMyPath(myEpoch, focus, container = null) {
+  const body = container || $('#me-path-body');
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `<div class="mypath">${loading('整理你的诗路…')}</div>`;
@@ -4159,6 +4487,13 @@ async function renderWork(workId, myEpoch) {
     }
   };
   bindWorkSelection(workId, myEpoch);
+  bindDocReadProgress({
+    kind: 'work',
+    id: workId,
+    title: workAuthor ? `${workAuthor}《${work.title || '共建作品'}》` : (work.title || '共建作品'),
+    detailOf: readDetailSnippet,
+    resume: resumeRequested(),
+  });
   const deep = consumeNoteDeepLink();
   if (deep) {
     focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
@@ -4451,6 +4786,14 @@ async function renderProfile(author, myEpoch) {
 
   // 划选任意一句浮出「写想法」按钮；锚点取「段落 key + 段内显示偏移 + 选中原文」。
   bindProfileSelection(author, myEpoch);
+  const profileSub = String(data.subtitle || '').split(' · ')[0] || data.title || '';
+  bindDocReadProgress({
+    kind: 'profile',
+    id: author,
+    title: `${data.author}《${profileSub}》`,
+    detailOf: readDetailSnippet,
+    resume: resumeRequested(),
+  });
   const deep = consumeNoteDeepLink();
   if (deep) {
     focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
@@ -4489,7 +4832,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.43`),
+      fetch(`./chronicle_sushi.html?v=0.101.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4527,6 +4870,13 @@ async function renderChronicle(slug, myEpoch) {
       draft,
       onDone: () => renderChronicle(slug, myEpoch),
     }));
+    bindDocReadProgress({
+      kind: 'chronicle',
+      id: slug,
+      title: `${author}《一生年谱》`,
+      detailOf: readDetailSnippet,
+      resume: resumeRequested(),
+    });
     const deep = consumeNoteDeepLink();
     if (deep) {
       focusNoteAnchor(deep.anchorKey, '', { instant: true, hold: 3600 });
@@ -4576,7 +4926,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.43`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4677,6 +5027,17 @@ function initNovelPaging(myEpoch, slug, material = null) {
   // 阅读进度存本机：章号 + 阅读线所在的段落与偏移，回来/刷新都能落回上次停下的位置。
   const KEY = `shici.novel.${slug || 'xinqiji'}`;
   const READ_LINE = 140;
+  const novelAuthor = Object.keys(NOVEL_SLUGS).find((k) => NOVEL_SLUGS[k] === slug) || '';
+  const novelBook = String((NOVEL_META[slug] && NOVEL_META[slug].title) || '').split(' · ')[0] || '';
+  const novelTitle = novelAuthor && novelBook ? `${novelAuthor}《${novelBook}》` : (novelBook || slug || '');
+  const chapterName = (n) => {
+    const h = document.getElementById(`ch${n}`);
+    if (!h) return `第 ${n} 章`;
+    const no = h.querySelector('.ch-no');
+    const rest = h.textContent.replace(no ? no.textContent : '', '').trim();
+    return no ? `${no.textContent.trim()}${rest ? ` ${rest}` : ''}` : h.textContent.trim();
+  };
+  const resumeReq = resumeRequested();
   const readSaved = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -4695,9 +5056,15 @@ function initNovelPaging(myEpoch, slug, material = null) {
   const saveProgress = (pos) => {
     try { localStorage.setItem(KEY, JSON.stringify({ ...pos, at: Date.now() })); }
     catch (_) {}
+    writeDocProgress('novel', slug || 'xinqiji', pos);
+    writeLastRead({
+      kind: 'novel', id: slug || 'xinqiji', title: novelTitle, detail: chapterName(pos.ch),
+    });
   };
   const clearProgress = () => {
     try { localStorage.removeItem(KEY); } catch (_) {}
+    try { localStorage.removeItem(`${READ_DOC_PREFIX}novel.${slug || 'xinqiji'}`); } catch (_) {}
+    clearLastReadIf('novel', slug || 'xinqiji');
   };
   const markToc = (ch) => {
     $$('.novel-doc .toc a[data-goto], .ntoc-item[data-goto]').forEach((x) => {
@@ -4924,6 +5291,14 @@ function initNovelPaging(myEpoch, slug, material = null) {
     const n = Number(String(a.dataset.goto).replace(/^ch/, ''));
     if (n >= 1 && n <= TOTAL) jumpToChapter(n);
   };
+
+  if (resumeReq) {
+    if (saved) {
+      jumpToProgress(saved).then(clearResumeParam, clearResumeParam);
+    } else {
+      clearResumeParam();
+    }
+  }
 
   // 阅读中常驻目录按钮：任意位置一键开目录跳章，不必滚回卷首
   const fab = $('[data-novel-toc]');
@@ -6408,7 +6783,7 @@ function meToolsRow() {
   </div>`;
 }
 
-async function renderMe(myEpoch) {
+async function renderMe(myEpoch, focus = '') {
   if (!session.user) {
     viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
@@ -6448,6 +6823,7 @@ async function renderMe(myEpoch) {
   // 微信式「我」页面：顶部头像行 + 简洁分组列表，弱化说明文字与按钮堆叠。
   // v0.92.0：去掉三行导航入口（手账、起树、发现），只保留设置类条目。
 
+  const activeTab = parseHash().query.get('tab') === 'settings' ? 'settings' : 'path';
   viewEl.innerHTML = `<section class="page me-page">
     <a class="me-profile" href="#" id="me-profile">
       <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
@@ -6458,6 +6834,16 @@ async function renderMe(myEpoch) {
       <span class="me-arrow">›</span>
     </a>
 
+    <div class="segbar me-tabs" role="tablist" aria-label="我的内容">
+      <button class="seg${activeTab === 'path' ? ' on' : ''}" type="button" data-metab="path" role="tab">我的诗路</button>
+      <button class="seg${activeTab === 'settings' ? ' on' : ''}" type="button" data-metab="settings" role="tab">设置</button>
+    </div>
+
+    <div class="me-pane" data-mepane="path"${activeTab === 'path' ? '' : ' hidden'}>
+      <div id="me-path-body"><div class="mypath">${loading('整理你的诗路…')}</div></div>
+    </div>
+
+    <div class="me-pane" data-mepane="settings"${activeTab === 'settings' ? '' : ' hidden'}>
     ${meToolsRow()}
 
     <div class="me-group">${fontScaleRow()}</div>
@@ -6490,7 +6876,21 @@ async function renderMe(myEpoch) {
     </div>
 
     <button class="me-logout" id="logout">退出登录</button>
+    </div>
   </section>`;
+
+  const meTabs = $$('.me-tabs .seg', viewEl);
+  const mePanes = $$('[data-mepane]', viewEl);
+  const switchMeTab = (tab) => {
+    meTabs.forEach((b) => b.classList.toggle('on', b.dataset.metab === tab));
+    mePanes.forEach((pane) => { pane.hidden = pane.dataset.mepane !== tab; });
+    const { path, query } = parseHash();
+    if (tab === 'settings') query.set('tab', 'settings');
+    else query.delete('tab');
+    const rest = query.toString();
+    history.replaceState(null, '', `#${path}${rest ? `?${rest}` : ''}`);
+  };
+  meTabs.forEach((b) => { b.onclick = () => switchMeTab(b.dataset.metab || 'path'); });
 
   const profile = $('#me-profile');
   if (profile) profile.onclick = (event) => {
@@ -6515,6 +6915,7 @@ async function renderMe(myEpoch) {
   checkForUpdate(myEpoch);
   fillHealth(myEpoch);
   bindInstallCard();
+  renderMyPath(myEpoch, activeTab === 'path' ? focus : '', $('#me-path-body'));
 }
 
 // 已绑定账号详情：查看手机号 / 退出，风格与浮层一致。
@@ -7321,9 +7722,9 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 // 统一写作内核：五种入口（从零写 / 续自己 / 评别人 / 因诗写 / 选句分枝）都走这里。
 // mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）
 //       | 'branch' 以选中句新起一棵树，同时作为分支挂回当前树。
-function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, onDone, editNode = null, presetText = '' } = {}) {
+function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, onDone, editNode = null, presetText = '' } = {}) {
   if (!session.token) {
-    stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetText });
+    stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetVerse, presetText });
     toast('登录后才能写');
     navigate('/me?from=write');
     return;
@@ -7365,12 +7766,20 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     : '诗根';
 
   const title = editNode ? '编辑接力' : mode === 'branch' ? '以此句写' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写一句' : '接一句';
+  const presetAnchor = presetVerse ? {
+    verse_id: presetVerse.verse_id || '',
+    content: presetVerse.content || '',
+    author: presetVerse.author || '',
+    title: presetVerse.title || '',
+    dynasty: presetVerse.dynasty || '',
+  } : null;
   const st = {
     mode, tree, verse,
     parentId: parent ? parent.id : null,
     anchor: editNode ? (editNode.anchor || rootAnchor) : (parent ? parent.anchor : rootAnchor),
-    // 因诗写、或从全诗弹层选中的句子，直接作为主诗；其余模式由识别/推荐/自动匹配决定。
-    explicit: pickedAnchor || (mode === 'verse' && verseAnchor ? verseAnchor : null),
+    // 因诗写、从全诗弹层选中的句子、首页写想法预匹配的诗句，直接作为主诗；
+    // 其余模式由识别/推荐/自动匹配决定。
+    explicit: pickedAnchor || (mode === 'verse' && verseAnchor ? verseAnchor : null) || presetAnchor,
     token: makeToken(),
     busy: false,
     links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
@@ -7402,7 +7811,10 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       ? completeVerse(anchor.content, anchor.paragraphs || []) || anchor.content
       : '';
     const quote = shown ? `「${esc(shown)}」` : esc(anchor.title || '');
-    const label = st.explicit ? '所选句' : '承接';
+    const fromPreset = !!(presetAnchor && st.explicit
+      && ((presetAnchor.verse_id && st.explicit.verse_id === presetAnchor.verse_id)
+        || (!presetAnchor.verse_id && st.explicit.content === presetAnchor.content)));
+    const label = st.explicit ? (fromPreset ? '自动匹配' : '所选句') : '承接';
     anchorNoteEl.innerHTML = `${label} <b>${quote}</b>${st.explicit && mode !== 'branch' ? '<button data-reset>取消</button>' : ''}`;
   }
 

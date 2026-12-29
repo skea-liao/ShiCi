@@ -3,7 +3,7 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md（含末尾「云端部署」章节）、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.100.43，主分支 main，测试 351 例通过、10 例需真实全量诗词库跳过，自带临时数据夹具，跑测试不需要重建诗词库。云端已部署到腾讯云轻量服务器 101.34.205.36（详见 HANDOFF 末尾云端部署章节）；域名 laoliao.net.cn 已注册并解析，ICP 备案审核中，域名入口暂为 503 提示页，临时入口 http://101.34.205.36:8100/app/。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md（含末尾「云端部署」章节）、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.101.0，主分支 main，测试 359 例通过、10 例需真实全量诗词库跳过，自带临时数据夹具，跑测试不需要重建诗词库。云端已部署到腾讯云轻量服务器 101.34.205.36（详见 HANDOFF 末尾云端部署章节）；域名 laoliao.net.cn 已注册并解析，ICP 备案审核中，域名入口暂为 503 提示页，临时入口 http://101.34.205.36:8100/app/。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
@@ -25,9 +25,15 @@
 
 ## 当前阶段
 
-**当前版本：`0.100.43`**（2026-12-29，线上已同步；测试 351 passed / 10 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
+**当前版本：`0.101.0`**（2026-12-29，线上已同步；测试 351 passed / 10 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
 
-### 近期进展（v0.88.0 – v0.100.43）
+### 近期进展（v0.88.0 – v0.101.0）
+
+- **v0.101.0** 首页改版（查诗词 / 写想法 / 读人物）与「接着读」：
+  - 首页三块卡片：① 查诗词（`#home-q` 直达 `#/library?q=`，热词：明月/相思/苏轼/如梦令/长江）；② 写想法（停笔 420ms 调 `POST /verses/associate` 显示自动匹配诗句，「写下来」经 `openWriteSheet({ mode:'free', presetText, presetVerse })` 预填文本并把匹配诗句作主诗；游客意图存 `shici.pendingWrite` 登录后续写）；③ 读人物（`GET /api/v1/people/board`，固定 27 人池按知名度+评论数综合排序，卡片只有人名/朝代/评论数，9 人一屏，「换一批」轮换、「接着读」回上次位置，点卡进 `#/author/姓名`）。首页隐藏顶栏搜索（`body.on-home .search-zone{display:none}`），底栏中间入口改名「首页」，人物志 tab 不变。
+  - 「我的」页拆成「我的诗路 / 设置」两个 tab（`?tab=settings`），原「我写过的 / 我遇到的诗 / 我的意象」迁入我的诗路（`renderMyPath(..., $('#me-path-body'))`），旧 `#/journal` 兼容跳转。首页顶部人物志轮播**前端暂不显示**，`mountPeopleFeatureCarousel` / `.pfeat*` 样式与 `/api/v1/people/featured` 后端全部保留。
+  - 阅读进度：四类资料页（人物长文 / 共建作品 / 年谱 / 小说）把「段落 key + 段内偏移 + 小节摘要」写入 `shici.read.<kind>.<id>`，全局上次阅读指针写 `shici.lastread`；仅用户真实操作后的滚动才落盘，路由切换解绑清理；「接着读」带 `?resume=1` 渲染后即时回位并清掉地址参数（小说 `jumpToProgress(saved).then(clearResumeParam)`）。
+  - 后端新增 `server/attribution.py`（从 `main._comment_attribution` 抽出的共享归属函数）与 `server/people_board.py`（人物板 + 评论表签名缓存自动失效）；`tests/test_people_board.py`、`tests/test_home_redesign.py` 新增，`tests/test_web.py` / `test_onboarding.py` / `test_people_featured.py` 契约同步更新。
 
 - **数据修复（2026-12-29）《如梦令》评论树归位与合并重复记录清理**：用户评论分享图上出现李清照两首《如梦令》（常记溪亭日暮 / 昨夜雨疏风骤）拼成「一首词」——根因是全量库导入时部分同题作品被合并成一条 `kind=shi` 的重复 poem（`6e0b569b9d925e19`），且该条挂有 1 棵评论树。已将树 `tre_01MARBGWV82Z5Y1VCJZZ3N0YEF` 与节点 `nod_01MARBGWYQT0VWC9J7BBZVB7F6` 迁移到独立的《如梦令·昨夜雨疏风骤》（`9b1beda083396941`，根句「知否」→ verse `bde16a54b7119c90`，`poem_key` 重算为 `李清照|昨夜雨疏风骤浓睡不消残酒试问`），修正评论 verse_links（兴尽晚回舟/误入藕花深处 → 第一首《如梦令》`d84c586374f4cd52`；绿肥红瘦 → 第二首《如梦令》），并删除该合并 poem 的 11 句 verse、poem 行与 `poem_fts` 索引、同步刷新 `poetry.db.counts.json`。线上备份在 `/root/shici-dreamlike-backup.json`。全库扫描同类「同作者同题且被一条 poem 包含」的疑似合并重复记录 1639 条，其中挂有树/评论的仅此 1 条，其余暂未动。
 

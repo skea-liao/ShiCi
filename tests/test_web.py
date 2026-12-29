@@ -433,7 +433,10 @@ def test_web_my_path_home(client):
     assert "function renderMyPath(" in app
     assert "['path', '我的诗路']" not in app
     assert "renderJournal" not in app
-    assert "const segment = session.token ? 'path' : 'discover'" in app
+    # v0.101 首页改版：「我的」拆成「我的诗路 / 设置」两个 tab，我的诗路装入独立容器
+    assert "renderMyPath(myEpoch, activeTab === 'path' ? focus : '', $('#me-path-body'))" in app
+    assert 'data-metab="path"' in app and 'data-metab="settings"' in app
+    assert 'data-mepane="path"' in app and 'data-mepane="settings"' in app
     assert "api('/me/overview?recent_limit=500&poems_limit=500')" in app
     # 写引导已从灵感页移除，写功能仍由底栏正中凸起承担
     assert "此刻，你想说什么？" not in app and "data-write-prompt" not in app
@@ -934,7 +937,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.100.43" in chronicle
+    assert "./chronicle_sushi.html?v=0.101.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -954,15 +957,16 @@ def test_web_sushi_chronicle_embedded_v0790(client):
 
 
 def test_web_inspire_people_feature_v0810(client):
-    """v0.81.0：灵感页顶部常驻人物志展示框（苏轼长文原文节选 + 全部人物志跳转），保留心事/诗词数。"""
+    """v0.81.0 人物志展示框：首页改版后暂不展示，组件、文案与后端展示数据保留备用。"""
     import re
     from server.profiles_data import PROFILES, profile_prose
 
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 展示框挂在 renderHome 共同顶部：登录/未登录新用户都可见
-    home = app[app.index("async function renderHome(myEpoch, focus)"):app.index("async function renderHomeBody(")]
-    assert "peopleFeatureCard()" in home
+    # 首页三块（查诗词 / 写想法 / 读人物）替代旧轮播展示框；组件与文案保留
+    home = app[app.index("async function renderHome(myEpoch)"):app.index("async function renderMyPath(")]
+    assert 'id="home-search-box"' in home and 'id="home-write-box"' in home and 'id="home-people-box"' in home
+    assert "peopleFeatureCard()" not in home
     assert "function peopleFeatureCard()" in app
     assert 'class="pfeat"' in app and 'pfeat-badge' not in app
     assert "既读诗，也读人" in app
@@ -973,7 +977,7 @@ def test_web_inspire_people_feature_v0810(client):
     prose = re.sub(r"\[\[(?:v:[^|\]]+\|)?([^\]]+)\]\]", r"\1", "\n".join(profile_prose(PROFILES[0])))
     excerpt = app.split("const PEOPLE_FEATURE_EXCERPT = '")[1].split("';")[0]
     assert excerpt in prose
-    # 心事与诗词数保留，写引导删除
+    # 心事与诗词数保留（现位于「我的 · 我的诗路」），写引导删除
     assert "pathHero(written, poemsCount)" in app
     assert "function pathHero(" in app and "<span>句心事</span>" in app and "<span>首诗词</span>" in app
     assert "write-prompt" not in app and "此刻，你想说什么？" not in app
@@ -1059,7 +1063,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.100.43" in app
+    assert "./novel_xinqiji/index.html?v=0.101.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1118,7 +1122,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.100.43" in app
+    assert "./novel_xinqiji/index.html?v=0.101.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1175,7 +1179,7 @@ def test_web_one_poem_one_tree_v0870(client):
     # 选句写评论留在原树，文案不再提新树
     assert "已接到树上" in app and "新树已挂到原树" not in app
     assert "以此句入树" in app and "以此起树" not in app
-    assert "const label = st.explicit ? '所选句' : '承接';" in app
+    assert "const label = st.explicit ? (fromPreset ? '自动匹配' : '所选句') : '承接';" in app
     assert "mode === 'branch' ? '写下并挂回原树'" not in app
     # 树卡：默认高亮最近一条接力的锚点句，点某条接力时切到该句
     assert "// 一诗一树：默认高亮最近一次接力所锚的诗句" in app

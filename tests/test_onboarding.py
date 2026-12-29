@@ -134,7 +134,7 @@ def test_onboarding_login_resume_write_contract(client):
     assert "stashPendingWrite({ type: 'annotation', scope, targetId });" in annot
     assert "navigate('/me?from=write');" in annot
     write = app[write_at:write_at + 6000]
-    assert "stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetText });" in write
+    assert "stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetVerse, presetText });" in write
     assert "navigate('/me?from=write');" in write
     assert "bindLoginForm(() => finishLoginAndResume());" in app
     # 登录未完成就离开「我的」时清掉过期意图；路由结束后按 hash 执行一次续写回调

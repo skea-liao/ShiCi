@@ -1,17 +1,20 @@
 """评论分享为图片：全站统一入口、诗句全文（过长后略）与导出交互的契约。"""
 
+from pathlib import Path
+
 
 def test_comment_share_card_assets_and_behavior(client):
     html = client.get("/app/index.html").text
     app = client.get("/app/app.js").text
     card = client.get("/app/share-card.js").text
     styles = client.get("/app/styles.css").text
+    version = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
 
     # 独立模块与版本戳同步预加载
     assert "./share-card.js?v=" in html
     assert "./share-card.js?v=" in app
     assert "import { openShareCard } from './share-card.js?v=" in app
-    assert html.count("?v=0.100.") >= 5
+    assert html.count(f"?v={version}") >= 5
 
     # 全站统一入口：只有 commentCard 一处生成分享按钮，所有评论卡都带分享键
     assert app.count('<button class="cmt-share" type="button" data-act="share"') == 1
