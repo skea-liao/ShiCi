@@ -190,6 +190,38 @@ def test_web_profile_note_contract(client):
     assert ".pf-hold-hl{" in css
 
 
+def test_mobile_selection_can_extend_and_shrink_sentences(client):
+    """手机端长按初选一句后，可用浮条「＋前句 / −前句」「＋后句 / −后句」自由增减整句。"""
+    app = client.get("/app/app.js").text
+    css = client.get("/app/styles.css").text
+    # 浮条包含前后增减按钮与写评论主按钮
+    for token in (
+        "pf-sel-popbar", "pf-sel-ext", "'＋ 前句'", "'− 前句'", "'＋ 后句'", "'− 后句'",
+        "sentenceSpans", "syncExt", "stepSel", "applySel", "MAX_SEL_CHARS = 500",
+        "prevBtn.onclick", "nextBtn.onclick",
+    ):
+        assert token in app, token
+    # 初选锚定句后，前后扩展与收缩都在同一段的可选句范围内
+    assert "sel.from < sel.anchorIdx ? '− 前句' : '＋ 前句'" in app
+    assert "sel.to > sel.anchorIdx ? '− 后句' : '＋ 后句'" in app
+    assert "if (from < sel.anchorIdx) from += 1;" in app
+    assert "else if (from > 0) from -= 1;" in app
+    assert "if (to > sel.anchorIdx) to -= 1;" in app
+    assert "else if (to < sel.spans.length - 1) to += 1;" in app
+    # 点浮条按钮不能先被全局隐藏逻辑清掉选区
+    assert "bar.contains(e.target)" in app
+    assert "if (bar.contains(e.target)) return;" in app
+    # 长按高亮改为浮层，不再往正文里插 span；高亮与浮钮随增减重绘
+    assert "pf-sel-hls" in app and "paintHighlight" in app
+    assert "state.range.getClientRects()" in app
+    assert "range.surroundContents(span)" not in app[app.index("function bindTextSelection"):app.index("function bindProfileSelection")]
+    # 字数上限放宽到 500，与后端 quote 上限对齐，支持一次选多句
+    assert "quote.length < 2 || quote.length > MAX_SEL_CHARS" in app
+    # 样式：浮条、增减按钮与定位高亮层
+    for token in (".pf-sel-popbar{", ".pf-sel-pop,.pf-sel-ext{", ".pf-sel-ext{", ".pf-sel-hls{", ".pf-sel-ext[hidden]"):
+        assert token in css, token
+
+
 @pytest.mark.skipif(not REAL_DB.exists(), reason="真实诗词库不在本地")
 def test_punct_tolerant_anchor_maps_to_real_range():
     """引号/标点差异走去标点兜底时，仍落在原句真实区间，不退化成整段。"""

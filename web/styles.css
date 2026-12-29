@@ -342,17 +342,26 @@ input,textarea{font:inherit;color:inherit}
   color:var(--ink-3);margin-left:1px;cursor:pointer;vertical-align:super;line-height:0;
 }
 .pf-annot-n:active{color:var(--accent)}
-.pf-sel-pop{
-  position:fixed;z-index:60;border:1px solid var(--line);background:var(--card);color:var(--accent);
-  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));border-radius:999px;
-  padding:5px 11px;box-shadow:var(--shadow);cursor:pointer;
+.pf-sel-popbar{
+  position:fixed;z-index:60;display:flex;align-items:center;gap:6px;
 }
-.pf-sel-pop[hidden]{display:none}
+.pf-sel-popbar[hidden]{display:none}
+.pf-sel-pop,.pf-sel-ext{
+  border:1px solid var(--line);background:var(--card);color:var(--accent);
+  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));border-radius:999px;
+  padding:5px 11px;box-shadow:var(--shadow);cursor:pointer;white-space:nowrap;
+}
+.pf-sel-ext{color:var(--ink-2);padding:5px 9px}
+.pf-sel-pop[hidden],.pf-sel-ext[hidden]{display:none}
 /* 手机端长按四类资料正文走自建按句锚定，关掉系统原生选词与 callout，避免本地菜单盖住「写评论」 */
 @media (hover: none) and (pointer: coarse){
   [data-pf-block]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 }
-.pf-hold-hl{background:rgba(168,80,58,.12);border-bottom:1px dotted rgba(168,80,58,.55);border-radius:2px}
+.pf-sel-hls{position:fixed;inset:0;z-index:58;pointer-events:none}
+.pf-hold-hl{
+  position:absolute;background:rgba(168,80,58,.13);border-bottom:1.5px solid rgba(168,80,58,.6);
+  border-radius:2px;pointer-events:none;
+}
 /* 划线评论弹层：顶部只留关闭钮，正文与输入框更满幅，输入识别与站外同一套 */
 .pn-top{display:flex;justify-content:flex-end;padding:4px 8px 0}
 .pn-body{padding:4px 10px 8px;max-height:55vh;overflow:auto}

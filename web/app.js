@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.100.37';
-import { normalizeText } from './variants.js?v=0.100.37';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.37';
-import { openShareCard } from './share-card.js?v=0.100.37';
+import { T2S } from './t2s.js?v=0.100.38';
+import { normalizeText } from './variants.js?v=0.100.38';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.100.38';
+import { openShareCard } from './share-card.js?v=0.100.38';
 
 const API = '/api/v1';
 
@@ -4435,7 +4435,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.100.37`),
+      fetch(`./chronicle_sushi.html?v=0.100.38`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4524,7 +4524,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.100.37`),
+      fetch(`./novel_xinqiji/index.html?v=0.100.38`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4798,48 +4798,103 @@ function openNovelTocSheet(current, onPick) {
   return { el, close };
 }
 
-// 划选批注：桌面端鼠标划选任意连续片段（2–80 字）浮出「写评论」按钮；
-// 手机端长按按语义句锚定，绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
+// 划选批注：桌面端鼠标划选任意连续片段（2–500 字）浮出「写评论」按钮；
+// 手机端长按先按语义句锚定，再用浮条上的「＋前句 / −前句」「＋后句 / −后句」自由增减整句，
+// 绕开浏览器原生选词菜单（系统菜单会盖住浮钮并抢走写字交互）。
 // 长文 / 年谱 / 小说 / 共建作品统一用 [data-pf-block] 锚定段落。
 // 全局单例：进出错页面不会重复绑 document 监听或残留浮钮。
+const MAX_SEL_CHARS = 500;
 let pfSelState = null;
 function bindTextSelection(myEpoch, onPick) {
   if (!pfSelState) {
+    const bar = document.createElement('div');
+    bar.className = 'pf-sel-popbar';
+    bar.hidden = true;
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'pf-sel-ext';
+    prevBtn.textContent = '＋ 前句';
+    prevBtn.hidden = true;
     const pop = document.createElement('button');
     pop.className = 'pf-sel-pop';
     pop.type = 'button';
     pop.textContent = '✎ 写评论';
-    pop.hidden = true;
-    document.body.appendChild(pop);
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'pf-sel-ext';
+    nextBtn.textContent = '＋ 后句';
+    nextBtn.hidden = true;
+    bar.append(prevBtn, pop, nextBtn);
+    document.body.appendChild(bar);
+    // 手机端长按高亮用定位浮层逐行铺矩形，不往正文里插节点，反复增减也不会碰坏批注 / 诗句链接的渲染。
+    const hlBox = document.createElement('div');
+    hlBox.className = 'pf-sel-hls';
+    hlBox.hidden = true;
+    document.body.appendChild(hlBox);
     const state = {
-      pop, epoch: -1, draft: null, range: null, onPick: null,
-      hold: null, holdSpan: null, suppressClick: false,
+      bar, pop, prevBtn, nextBtn, hlBox, epoch: -1, draft: null, range: null, onPick: null,
+      hold: null, sel: null, suppressClick: false, touchAt: 0,
     };
     const cancelHold = () => {
       if (state.hold) { clearTimeout(state.hold.timer); state.hold = null; }
     };
-    // 长按高亮只是临时包一层 span，取消时把子节点原样放回，DOM 与锚点偏移都不留痕。
-    const clearHold = () => {
-      const span = state.holdSpan;
-      state.holdSpan = null;
-      if (!span || !span.parentNode) return;
-      const parent = span.parentNode;
-      while (span.firstChild) parent.insertBefore(span.firstChild, span);
-      span.remove();
+    const clearHighlight = () => {
+      state.sel = null;
+      hlBox.hidden = true;
+      hlBox.textContent = '';
+    };
+    const paintHighlight = () => {
+      if (!state.sel || !state.range) { hlBox.hidden = true; return; }
+      // 选区跨过诗句链接等行内元素时 getClientRects 会给同一行返回多段甚至重叠矩形，
+      // 先按行合并再铺浮层，避免半透明叠加出深浅条纹。
+      const raw = Array.from(state.range.getClientRects())
+        .filter((r) => r.width > 0.5 && r.height > 0.5)
+        .sort((a, b) => a.top - b.top || a.left - b.left);
+      const rects = [];
+      for (const r of raw) {
+        const last = rects[rects.length - 1];
+        if (last && Math.abs(last.top - r.top) < 3 && r.left <= last.right + 1.5) {
+          last.right = Math.max(last.right, r.right);
+          last.bottom = Math.max(last.bottom, r.bottom);
+        } else {
+          rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+        }
+      }
+      if (!rects.length) { hlBox.hidden = true; return; }
+      while (hlBox.children.length > rects.length) hlBox.lastChild.remove();
+      rects.forEach((r, i) => {
+        let d = hlBox.children[i];
+        if (!d) {
+          d = document.createElement('div');
+          d.className = 'pf-hold-hl';
+          hlBox.appendChild(d);
+        }
+        d.style.left = `${r.left}px`;
+        d.style.top = `${r.top - 1}px`;
+        d.style.width = `${r.right - r.left}px`;
+        d.style.height = `${r.bottom - r.top + 2}px`;
+      });
+      hlBox.hidden = false;
     };
     const hide = () => {
       cancelHold();
-      pop.hidden = true;
+      bar.hidden = true;
       state.draft = null;
       state.range = null;
-      clearHold();
+      clearHighlight();
     };
     state.hide = hide;
     const place = () => {
       if (!state.range) return;
+      paintHighlight();
       const rect = state.range.getBoundingClientRect();
-      pop.style.top = `${Math.max(4, Math.min(window.innerHeight - 44, rect.top - 34))}px`;
-      pop.style.left = `${Math.min(window.innerWidth - 96, Math.max(8, rect.left))}px`;
+      const bw = bar.offsetWidth || 160;
+      const bh = bar.offsetHeight || 34;
+      let top = rect.top - bh - 10;
+      if (top < 4) top = Math.min(window.innerHeight - bh - 4, rect.bottom + 10);
+      const left = rect.left + rect.width / 2 - bw / 2;
+      bar.style.top = `${Math.max(4, top)}px`;
+      bar.style.left = `${Math.max(8, Math.min(window.innerWidth - bw - 8, left))}px`;
     };
     // 段落内可见文本节点（剔除渲染注入的上标数字），附带段内起始偏移。
     const textNodes = (p) => {
@@ -4893,9 +4948,26 @@ function bindTextSelection(myEpoch, onPick) {
       }
       return best ? best.start : 0;
     };
-    // 从触点所在句末标点（。！？；）切出完整语义句；无标点长段退回逗号分句并控在 80 字内。
+    // 按句末标点（。！？；）切出完整语义句，返回段内 [start, end] 列表。
+    const sentenceSpans = (text) => {
+      const ends = /[。！？；!?;]/;
+      const closer = /[」』”’"'）)]/;
+      const spans = [];
+      let s = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (!ends.test(text[i])) continue;
+        let e = i + 1;
+        while (e < text.length && closer.test(text[e])) e++;
+        spans.push([s, e]);
+        s = e;
+        i = e - 1;
+      }
+      if (s < text.length) spans.push([s, text.length]);
+      return spans;
+    };
+    // 超长句（无标点长段）退回逗号分句并控在 MAX_SEL_CHARS 内，避免一次选中整屏。
     const trimToClause = (text, s, e, idx) => {
-      if (e - s <= 80) return [s, e];
+      if (e - s <= MAX_SEL_CHARS) return [s, e];
       let cs = s;
       for (let i = s + 1; i < e; i++) {
         if (!/[，,、]/.test(text[i])) continue;
@@ -4904,57 +4976,97 @@ function bindTextSelection(myEpoch, onPick) {
         cs = ce;
       }
       const c = Math.max(cs, Math.min(e - 1, idx - 40));
-      return [c, Math.min(e, c + 80)];
+      return [c, Math.min(e, c + MAX_SEL_CHARS)];
     };
     const sentenceOf = (text, idx) => {
-      const ends = /[。！？；!?;]/;
-      const closer = /[」』”’"'）)]/;
-      let s = 0;
-      for (let i = 0; i < text.length; i++) {
-        if (!ends.test(text[i])) continue;
-        let e = i + 1;
-        while (e < text.length && closer.test(text[e])) e++;
+      const spans = sentenceSpans(text);
+      for (const [s, e] of spans) {
         if (idx < e) return trimToClause(text, s, e, idx);
-        s = e;
       }
-      return trimToClause(text, s, text.length, idx);
+      const last = spans[spans.length - 1] || [0, text.length];
+      return trimToClause(text, last[0], last[1], idx);
     };
+    // 手机端浮条：有相邻句可并入时显示「＋前句 / ＋后句」，已并入的再点一次即去掉。
+    const syncExt = () => {
+      const sel = state.sel;
+      if (!sel) {
+        prevBtn.hidden = true;
+        nextBtn.hidden = true;
+        return;
+      }
+      const canPrev = sel.from < sel.anchorIdx || sel.from > 0;
+      const canNext = sel.to > sel.anchorIdx || sel.to < sel.spans.length - 1;
+      prevBtn.hidden = !canPrev;
+      nextBtn.hidden = !canNext;
+      if (canPrev) prevBtn.textContent = sel.from < sel.anchorIdx ? '− 前句' : '＋ 前句';
+      if (canNext) nextBtn.textContent = sel.to > sel.anchorIdx ? '− 后句' : '＋ 后句';
+    };
+    const applySel = () => {
+      const sel = state.sel;
+      if (!sel) return;
+      const s = sel.spans[sel.from][0];
+      const e = sel.spans[sel.to][1];
+      const quote = sel.text.slice(s, e);
+      if (quote.trim().length < 2) return;
+      const r = rangeFor(sel.nodes, s, e);
+      if (!r) return;
+      state.range = r;
+      state.draft = { block_key: sel.blockKey, start: s, end: e, quote };
+      syncExt();
+      bar.hidden = false;
+      place();
+    };
+    const stepSel = (dir) => {
+      const sel = state.sel;
+      if (!sel) return;
+      let from = sel.from, to = sel.to;
+      if (dir < 0) {
+        if (from < sel.anchorIdx) from += 1;
+        else if (from > 0) from -= 1;
+      } else {
+        if (to > sel.anchorIdx) to -= 1;
+        else if (to < sel.spans.length - 1) to += 1;
+      }
+      if (from === sel.from && to === sel.to) return;
+      const s = sel.spans[from][0], e = sel.spans[to][1];
+      if (e - s > MAX_SEL_CHARS) { toast(`一次最多选 ${MAX_SEL_CHARS} 字`); return; }
+      sel.from = from;
+      sel.to = to;
+      applySel();
+    };
+    prevBtn.onclick = (event) => { event.preventDefault(); event.stopPropagation(); state.suppressClick = false; stepSel(-1); };
+    nextBtn.onclick = (event) => { event.preventDefault(); event.stopPropagation(); state.suppressClick = false; stepSel(1); };
     const fireHold = (p, x, y) => {
       const nodes = textNodes(p);
       const text = nodes.map((n) => n.node.nodeValue).join('');
       if (text.length < 2) return;
       const idx = Math.min(Math.max(offsetAt(p, x, y, nodes), 0), text.length - 1);
+      const spans = sentenceSpans(text);
+      let anchorIdx = spans.findIndex(([s, e]) => idx < e);
+      if (anchorIdx < 0) anchorIdx = Math.max(0, spans.length - 1);
       const [s, e] = sentenceOf(text, idx);
       const quote = text.slice(s, e);
       if (quote.trim().length < 2) return;
-      clearHold();
-      const span = document.createElement('span');
-      span.className = 'pf-hold-hl';
+      clearHighlight();
       const r = rangeFor(nodes, s, e);
       if (!r) return;
-      try {
-        r.surroundContents(span);
-      } catch (_) {
-        const frag = r.extractContents();
-        span.appendChild(frag);
-        r.insertNode(span);
-      }
-      state.holdSpan = span;
-      const hr = document.createRange();
-      hr.selectNodeContents(span);
-      state.range = hr;
+      state.range = r;
+      state.sel = {
+        nodes, text, spans, anchorIdx,
+        from: anchorIdx, to: anchorIdx, blockKey: p.dataset.pfBlock,
+      };
       state.draft = { block_key: p.dataset.pfBlock, start: s, end: e, quote };
+      syncExt();
+      bar.hidden = false;
       place();
-      pop.hidden = false;
       state.suppressClick = true;
-      setTimeout(() => { state.suppressClick = false; }, 700);
       if (navigator.vibrate) navigator.vibrate(10);
     };
     // 滚动时按选区重新定位，不直接隐藏——移动端的惯性滚动才不会让按钮一闪就没。
     document.addEventListener('scroll', place, true);
-    document.addEventListener('pointerdown', (e) => { if (e.target !== pop) hide(); }, true);
+    document.addEventListener('pointerdown', (e) => { if (!bar.contains(e.target)) hide(); }, true);
     document.addEventListener('click', (e) => {
-      if (state.suppressClick && e.target !== pop) {
+      if (state.suppressClick && !bar.contains(e.target)) {
         e.preventDefault();
         e.stopPropagation();
         state.suppressClick = false;
@@ -4966,7 +5078,9 @@ function bindTextSelection(myEpoch, onPick) {
     });
     document.addEventListener('touchstart', (e) => {
       if (epoch !== state.epoch) return;
-      if (e.target === pop) return;  // 点浮钮时别清掉待提交的 draft
+      state.touchAt = Date.now();
+      if (bar.contains(e.target)) return;  // 点浮条按钮时别清掉待提交的 draft
+      state.suppressClick = false;
       hide();
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
@@ -4985,8 +5099,9 @@ function bindTextSelection(myEpoch, onPick) {
       const t = e.touches[0];
       if (Math.hypot(t.clientX - state.hold.x, t.clientY - state.hold.y) > 10) cancelHold();
     }, { passive: true });
-    document.addEventListener('touchend', cancelHold, { passive: true });
-    document.addEventListener('touchcancel', cancelHold, { passive: true });
+    const onTouchEnd = () => { state.touchAt = Date.now(); cancelHold(); };
+    document.addEventListener('touchend', onTouchEnd, { passive: true });
+    document.addEventListener('touchcancel', onTouchEnd, { passive: true });
     const onSelect = () => {
       if (epoch !== state.epoch) { hide(); return; }
       const sel = window.getSelection();
@@ -4999,7 +5114,7 @@ function bindTextSelection(myEpoch, onPick) {
         return frag.textContent;
       };
       const quote = visibleText(range.cloneContents());
-      if (quote.length < 2 || quote.length > 80) { hide(); return; }
+      if (quote.length < 2 || quote.length > MAX_SEL_CHARS) { hide(); return; }
       const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
       const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
       const pStart = startEl && startEl.closest('[data-pf-block]');
@@ -5011,14 +5126,22 @@ function bindTextSelection(myEpoch, onPick) {
       pre.selectNodeContents(pStart);
       pre.setEnd(range.startContainer, range.startOffset);
       const start = visibleText(pre.cloneContents()).length;
+      clearHighlight();
       state.draft = { block_key: pStart.dataset.pfBlock, start, end: start + quote.length, quote };
       state.range = range.cloneRange();
+      syncExt();
+      bar.hidden = false;
       place();
-      pop.hidden = false;
     };
-    document.addEventListener('mouseup', (e) => { if (e.target !== pop) onSelect(); });
+    // 触摸抬起后浏览器会补发模拟 mouseup / click，不能把刚长按出来的选区当成桌面划选给清掉。
+    document.addEventListener('mouseup', (e) => {
+      if (bar.contains(e.target)) return;
+      if (Date.now() - state.touchAt < 800) return;
+      onSelect();
+    });
     pop.onclick = () => {
       const d = state.draft;
+      state.suppressClick = false;
       hide();
       window.getSelection().removeAllRanges();
       if (d && state.onPick) state.onPick(d);
