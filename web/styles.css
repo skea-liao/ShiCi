@@ -2593,8 +2593,8 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-head{display:flex;align-items:center;gap:7px;min-width:0}
 .p-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p-head time{margin-left:auto;flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap}
-.p-ava{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:600;line-height:1}
-.p-ava.co{background:var(--co-soft);color:var(--co)}
+.p-ava{flex:none;width:28px;height:28px;border-radius:50%;background:var(--paper);color:var(--ink-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:600;line-height:1}
+.p-ava.co{background:var(--paper);color:var(--ink-2);border:1px solid var(--line)}
 .p-ava.sm{width:22px;height:22px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
 .p-tag{flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1;padding:3px 6px;border-radius:5px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
 .p-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
@@ -2602,7 +2602,7 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-title{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.55;color:var(--ink);margin:9px 0 0}
 .p-text{margin-top:8px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}
 .p-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.p-rep{color:var(--accent);font-weight:600}
+.p-rep{color:var(--ink-3);font-weight:500}
 
 /* 帖子详情 */
 .page.post-page{padding-bottom:96px}
@@ -2672,7 +2672,7 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .post-full .pf-title{margin:0 0 2px}
 
 /* v0.104.6：帖子卡片挂诗行——退为正文下方的一行轻标注 */
-.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));line-height:1.5;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
-.p-anchor .pa-line{color:var(--ink-2)}
+.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--paper);border:1px solid var(--line);color:var(--ink-3);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
+.p-anchor .pa-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
 .p-anchor .pa-src{margin-left:6px}
