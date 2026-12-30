@@ -278,7 +278,7 @@
 | 5a1 | GET | `/api/v1/poems/{poem_id}/comments?offset&limit` | 某首诗的公开评论（与卡片「N 条评论」同口径：挂靠根诗/锚定句/正文引用都算，去重，匿名可用） |
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（按全网公认名篇榜单排序，其余按规整度兜底、分页、带总数） |
 | 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（按内容归属：提到/引用其诗也算；直接给评论正文、评论者、提到的诗篇与挂靠树，匿名可用） |
-| 5a3 | GET | `/api/v1/people/board` | 首页「读人物」人物板：固定 27 位名家（仅诗库有作者页者），返回总评论数与知名度并按综合分排序（匿名可用，v0.101.0） |
+| 5a3 | GET | `/api/v1/people/board` | 首页「读人物」人物板：池 = 28 位固定名家（含毛泽东）+ 教材/选本诗人 + 订阅过的 + 公开评论提到过的诗人，仅诗库有作者页者；返回总评论数与知名度并按综合分排序（匿名可用，v0.101.0；v0.101.2 扩池） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
@@ -514,7 +514,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 静态素材接口（`material_key` 取 `chronicle:sushi`、`novel:xinqiji`）：
 - `GET /api/v1/materials/{material_key}` 返回 `{key, title, kind, profile_author, blocks: [{block_key, text}], anchors, total}`，供前端给静态段落赋稳定 `data-pf-block` 并就地渲染批注虚线与上标数字。
 - `GET /api/v1/people/featured` 首页人物志轮播精选（匿名可读）：自动从长文、年谱、小说、公开未删共建作品挑选吸引力段落，按 长文→年谱→小说→共建 四类穿插返回 `{date, total, items: [{id, kind, kind_label, author, heading, sub, text, excerpt, block_key, chapter, slug, work_id, href}]}`；`href` 自带 `?b=<block_key>`（小说附 `&ch=`），前端可直达对应段落定位高亮；前端每 2 分钟自动轮播一次，支持圆点点击与卡片左右滑动（触摸/鼠标拖动，手动切换后重新计时 2 分钟）。首页改版后前端暂不展示轮播，接口与组件保留备用。
-- `GET /api/v1/people/board` 首页「读人物」人物板（匿名可读）：从固定 27 位名家池中取诗库确有作者页的人，返回 `{total, items: [{author, dynasty, comment_count, fame}]}`。`fame` 为该作者在公开名篇种子表中的篇数；`comment_count` 与 `/authors/{author}/comments` 同口径（公开树节点 + 公开人物志划线评论，按正文提到的作者 / 引用诗句作者 / 锚点诗作者归属，同人同正文去重；私密树、隐藏节点、私密作品/回收站不计）。排序综合分 `0.5*(fame/max_fame) + 0.5*(comment_count/max_comments)` 降序，同分依次按评论数、知名度、固定人序。结果按「库路径 + 评论表签名」缓存，评论或作品可见性变化自动失效。
+- `GET /api/v1/people/board` 首页「读人物」人物板（匿名可读）：人物池按来源叠加（仅保留诗库确有作品、且排除无名氏 / 诗经等非个人署名的人）：① 28 位固定名家（含毛泽东）；② 教材与通行选本诗人（小学 / 中学 / 高中必背 + 唐诗三百首 / 宋词三百首 / 元曲三百首与作者专题）；③ 所有用户订阅过的诗人（`subscription.kind='poet'`）；④ 公开评论正文里明确提到的诗人（与评论归属同一套作者词表，私密树 / 隐藏评论 / 私密划线不参与）。返回 `{total, items: [{author, dynasty, comment_count, fame}]}`。`fame`（知名度）= 公开名篇种子表条数 + 教材必背入选篇数，毛泽东另按 10 篇计；`comment_count` 与 `/authors/{author}/comments` 同口径（公开树节点 + 公开人物志划线评论，按正文提到的作者 / 引用诗句作者 / 锚点诗作者归属，同人同正文去重；私密树、隐藏节点、私密作品/回收站不计）。排序综合分 `0.5*(fame/max_fame) + 0.5*(comment_count/max_comments)` 降序，同分依次按评论数、知名度、固定人序。结果按「库路径 + 签名」缓存，评论 / 正文 / 订阅 / 作品可见性变化自动失效。
 - `GET /api/v1/materials/{material_key}/notes` 锚点汇总；`GET /api/v1/materials/{material_key}/notes/{anchor_key}` 某句下全部评论与回复（匿名可读）；`GET /api/v1/materials/{material_key}/notes/all` 全文划线评论分组汇总（`{total, groups: [{anchor_key, block_key, start, end, end_block_key, quote, count, items}]}`，按正文段落顺序，含回复，匿名可读）。长文与共建作品同口径：`GET /api/v1/profiles/{author}/notes/all`、`GET /api/v1/works/{work_id}/notes/all`。三类 `/notes/all` 均由前端统一评论弹层复用，支持在总览中直接回复、编辑、删除并跳回对应划线处。
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；支持跨段落划选：可选字段 `end_block_key` 为空串表示同段（历史行为不变），非空时 `block_key`/`start` 是起始段与起点偏移、`end_block_key`/`end` 是结束段与终点偏移（结束段须在正文块顺序上位于起始段之后），`quote` 为起段后缀到末段前缀按正文块顺序以换行 `\n` 连接（空片段不占行）；跨段时 `anchor_key` 将结束段信息纳入哈希。锚点汇总、详情与 `/notes/all` 分组均回传 `end_block_key`（同段为空串），历史同段数据零迁移。`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点（含 `end_block_key`）。
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
@@ -1128,6 +1128,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.101.2`：GET /api/v1/people/board 人物池按来源动态扩展（教材/选本/订阅/公开评论提及），fame 口径扩展为名篇数 + 教材入选篇数，缓存签名加入正文长度与订阅变化；前端换一批随机+记忆。
 - `0.101.1`：GET/POST /api/v1/verses/search 返回结构不变：词牌/同题检索新增名篇标题补召回，按名篇顺位优先展示（如搜「如梦令」前两条为李清照两首）。
 - `0.101.0`：新增 GET /api/v1/people/board 首页人物板（27 人池、知名度+评论数综合排序、评论口径与作者页一致、缓存按评论签名失效）；首页改版与「接着读」为前端交互调整。
 - `0.100.43`：评论卡深链改为直达原文划线处：四类资料页均调 focusNoteAnchor(instant)，小说新增 novelEnsureAnchor 按需补章，不再自动弹评论层拦截原文

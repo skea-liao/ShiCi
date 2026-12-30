@@ -1,4 +1,4 @@
-"""首页「读人物」人物板：固定人物池、知名度+评论数排序、评论口径与缓存。"""
+"""首页「读人物」人物板：多来源人物池、知名度+评论数排序、评论口径与缓存。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,18 @@ import sqlite3
 
 from server import people_board
 from server import profile_notes as profile_notes_mod
+from server.collections import COLLECTION_DEFS
 from tests.helpers import create_tree, login, post_node
+
+
+def _textbook_picks(name: str) -> int:
+    return sum(
+        1
+        for col in COLLECTION_DEFS
+        if col["id"] in people_board.TEXTBOOK_COLLECTION_IDS
+        for author, _first in col["picks"]
+        if author == name
+    )
 
 
 def _add_poem(
@@ -87,23 +98,80 @@ def test_people_board_shape_pool_and_ranking(client, db_file):
     authors = [it["author"] for it in items]
     assert body["total"] == len(items)
 
-    # 池外作者不进人物板
-    assert "王之涣" not in authors
-    # 夹具里已有李白《静夜思》，加上新插的三人
-    assert set(authors) == {"苏轼", "李白", "杜甫", "李清照"}
+    # 教材 / 选本诗人有诗就进池；池外（不在名篇、教材选本、订阅、提及里）作者不进
+    assert "王之涣" in authors
+    assert "测试作者1" not in authors
+    # 夹具里已有李白《静夜思》，加上新插的四人
+    assert set(authors) == {"苏轼", "李白", "杜甫", "李清照", "王之涣"}
     for it in items:
         assert set(it) == {"author", "dynasty", "comment_count", "fame"}
         assert isinstance(it["comment_count"], int) and it["comment_count"] == 0
-        assert it["fame"] == len(VerseIndex._FAMOUS_BY_AUTHOR.get(it["author"], []))
     su = next(it for it in items if it["author"] == "苏轼")
     assert su["dynasty"] == "宋"
-    assert su["fame"] == len(VerseIndex._FAMOUS_BY_AUTHOR["苏轼"])
+    # 知名度 = 名篇表条数 + 教材必背入选篇数
+    assert su["fame"] == len(VerseIndex._FAMOUS_BY_AUTHOR["苏轼"]) + _textbook_picks("苏轼")
+    assert su["fame"] > len(VerseIndex._FAMOUS_BY_AUTHOR["苏轼"])
 
-    # 无评论时综合分只由知名度决定：苏轼 > 李白 > 杜甫 > 李清照
-    assert [it["fame"] for it in items] == sorted((it["fame"] for it in items), reverse=True)
-    assert authors.index("苏轼") < authors.index("李白")
-    assert authors.index("李白") < authors.index("杜甫")
+    # 无评论时综合分只由知名度决定：李白 / 苏轼（名篇+教材最多）> 杜甫 > 李清照
+    fames = [it["fame"] for it in items]
+    assert fames == sorted(fames, reverse=True)
+    assert set(authors[:2]) == {"李白", "苏轼"}
+    assert authors.index("苏轼") < authors.index("杜甫")
     assert authors.index("杜甫") < authors.index("李清照")
+
+
+def test_people_board_pool_sources_textbook_and_mao(client, db_file):
+    """池子除 89 位名篇作者外，还收教材/选本诗人与毛泽东；无名氏等非个人署名不收。"""
+    _add_poem(db_file, "p_mao_1", "毛泽东", "沁园春·雪", "北国风光，千里冰封，万里雪飘。", dynasty="近现代")
+    _add_poem(db_file, "p_zj_1", "曾几", "三衢道中", "梅子黄时日日晴，小溪泛尽却山行。")
+    _add_poem(db_file, "p_qw_1", "丘为", "寻西山隐者不遇", "绝顶一茅茨，直上三十里。", dynasty="唐")
+    _add_poem(db_file, "p_wm_1", "无名氏", "佚名诗", "无名氏写的一句诗。")
+
+    items = client.get("/api/v1/people/board").json()["items"]
+    authors = [it["author"] for it in items]
+    assert "毛泽东" in authors
+    assert "曾几" in authors  # 小学必背《三衢道中》，不在 89 人名篇表里
+    assert "丘为" in authors  # 唐诗三百首选本作者
+    assert "无名氏" not in authors
+    by_name = {it["author"]: it for it in items}
+    # 毛泽东按 10 篇知名度计，进入综合排序前列
+    assert by_name["毛泽东"]["fame"] == 10
+    assert by_name["毛泽东"]["dynasty"] == "近现代"
+    assert by_name["曾几"]["fame"] >= 1  # 教材入选贡献知名度
+    assert authors.index("毛泽东") < authors.index("曾几")
+
+
+def test_people_board_includes_subscribed_and_mentioned_authors(client, db_file):
+    """订阅过的诗人、公开评论里提到过的诗人进入池子；私密内容提到的诗词不进池。"""
+    v_li = _add_poem(db_file, "p_li_1", "李白", "静夜思", "床前明月光，疑是地上霜。", dynasty="唐")
+    _add_poem(db_file, "p_cy_1", "陈毅", "梅岭三章", "断头今日意如何？创业艰难百战多。", dynasty="近现代")
+    _add_poem(db_file, "p_gq_1", "高启", "梅花", "雪满山中高士卧，月明林下美人来。", dynasty="明")
+
+    names = lambda: [it["author"] for it in client.get("/api/v1/people/board").json()["items"]]
+    assert "陈毅" not in names() and "高启" not in names()
+
+    _, h = login(client, "阿岚")
+    resp = client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "陈毅"}, headers=h)
+    assert resp.status_code == 201, resp.text
+    assert "陈毅" in names()
+    # 取消订阅后回到池外
+    resp = client.request("DELETE", "/api/v1/subscriptions", json={"kind": "poet", "value": "陈毅"}, headers=h)
+    assert resp.status_code in (200, 204), resp.text
+    assert "陈毅" not in names()
+
+    # 公开评论正文提到陈毅 → 进池，且这条评论计入陈毅
+    tree = create_tree(client, h, verse=v_li)
+    resp = post_node(client, h, tree["id"], type="note", content="陈毅的诗很有气势，再读一遍。")
+    assert resp.status_code == 201, resp.text
+    board = {it["author"]: it for it in client.get("/api/v1/people/board").json()["items"]}
+    assert "陈毅" in board and board["陈毅"]["comment_count"] == 1
+
+    # 私密树里提到高启：不参与公开提及，也不进池
+    priv = create_tree(client, h, verse=v_li, visibility="private")
+    resp = post_node(client, h, priv["id"], type="note", content="高启的梅花写得清冷。")
+    assert resp.status_code == 201, resp.text
+    assert "高启" not in names()
+
 
 
 def test_people_board_counts_match_author_comments(client, db_file):
@@ -235,3 +303,9 @@ def test_people_board_cache_and_invalidation(client, db_file, monkeypatch):
     _sushi_note(client, h, "人物志划线也计入。")
     note_after = client.get("/api/v1/people/board").json()
     assert calls["n"] == 5
+
+    # 新增订阅 → 签名变化，缓存失效重算
+    r = client.post("/api/v1/subscriptions", json={"kind": "poet", "value": "杜甫"}, headers=h)
+    assert r.status_code == 201, r.text
+    client.get("/api/v1/people/board")
+    assert calls["n"] == 6
