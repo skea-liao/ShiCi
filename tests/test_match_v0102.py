@@ -98,7 +98,7 @@ def test_short_fragment_matches_famous_poem(client, db_file):
 
 
 def test_four_char_idiom_not_matched_to_cold_poem(client, db_file):
-    """四字成语不能命中冷门诗句（detect 需名篇门槛）。"""
+    """四字成语不能命中冷门诗句（5 字以下不做整句识别）。"""
     _add_poem(db_file, "p_yuji", "虞集", "苏武慢", [
         "帐暖金丝，", "云淡风轻。",
     ])
@@ -111,6 +111,26 @@ def test_four_char_idiom_not_matched_to_cold_poem(client, db_file):
         assert all(it["match"] == "recommend" for it in body["items"]), body["items"]
         assert all(it["author"] not in ("虞集", "黄庭坚") for it in body["items"])
         assert all(it["reason_kind"] == "recommend" for it in body["items"])
+
+
+def test_five_char_line_from_unfamous_poem_recognized_v01024(client, db_file):
+    """v0.102.4：整句引用不再要求命中诗出自名篇表——5 字以上精确命中即可识别。
+
+    「人生不满百，常怀千岁忧」在库内见于多种非名篇（苏轼、两汉乐府、无名氏等），
+    旧逻辑因名篇过滤全部丢弃，首页只能给推荐。
+    """
+    _add_poem(db_file, "p_rensheng", "无名氏", "古诗十九首 其十五", [
+        "人生不满百，", "常怀千岁忧。", "昼短苦夜长，", "何不秉烛游。",
+    ])
+    body = client.post(
+        "/api/v1/verses/associate",
+        json={"text": "人生不满百，常怀千岁忧。", "limit": 3},
+    ).json()
+    assert body["items"], body
+    first = body["items"][0]
+    assert first["match"] == "detect" and first["reason_kind"] == "detect"
+    assert first["title"] == "古诗十九首 其十五"
+    assert first["author"] == "无名氏"
 
 
 def test_lexicon_wording_no_single_char_false_hits(client):

@@ -564,9 +564,9 @@ def _poem_info(index: VerseIndex, poem_id: str, cache: dict) -> tuple[list, dict
 def _is_famous_poem(index: VerseIndex, poem_id: str, author: str, cache: dict) -> bool:
     """命中诗句是否出自公认知名度名篇（首句在 _FAMOUS_BY_AUTHOR 榜内）。
 
-    detect 对 4–14 字做全等查库，四字成语/常见短语会命中冷门诗词
-    （如「云淡风轻」→ 虞集《苏武慢》、「海阔天空」→ 黄钧宰《浪淘沙》）。
-    自动匹配要把「识别到诗句」当作可信结果，必须只取名篇，冷门句宁可走推荐。
+    用于 3–6 字短片段（snippet）筛选：片段越短，命中冷门诗句的概率越高
+    （如「云淡风轻」→ 虞集《苏武慢》、「海阔天空」→ 黄钧宰《浪淘沙》），
+    所以短片段只知名篇；5 字以上的整句精确命中不再受此限制（v0.102.4）。
     """
     if not poem_id:
         return False
@@ -600,7 +600,13 @@ def _row_item(row, match: str, reason: str, score: int) -> dict:
 def _detected_candidates(
     index: VerseIndex, text: str, limit: int, poem_cache: dict
 ) -> list[dict]:
-    """输入里引用了整句/半句诗（≥5 字、名篇）→ 精确识别为「识别到诗句」。"""
+    """输入里引用了整句/半句诗（≥5 字）→ 精确识别为「识别到诗句」。
+
+    v0.102.4：不再要求命中诗必须出自《_FAMOUS_BY_AUTHOR》名篇表。真实引用常出自
+    非名篇或异文（如「人生不满百，常怀千岁忧」在库内见于苏轼、两汉乐府等），
+    5 字以上的整句精确匹配已足够可靠；4 字及以下仍交由短片段 / 意象 / 推荐
+    （成语与冷门诗句同形的误命中集中在 4 字，如「云淡风轻」）。
+    """
     out: list[dict] = []
     seen_poems: set[str] = set()
     for hit in index.detect(text, limit=30):
@@ -609,8 +615,6 @@ def _detected_candidates(
             continue
         pid = hit.get("poem_id") or ""
         if not pid or pid in seen_poems:
-            continue
-        if not _is_famous_poem(index, pid, hit.get("author") or "", poem_cache):
             continue
         row = index.conn.execute(
             "SELECT id, poem_id, dynasty, author, title, line_no, content, "
@@ -704,7 +708,7 @@ def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
     """一段输入 → 匹配/推荐的诗句。
 
     意图分流（v0.102.0）：
-    1. 引用整句/半句诗（≥5 字、名篇）→ 精确识别，`match=detect`；
+    1. 引用整句/半句诗（≥5 字）→ 精确识别，`match=detect`；
     2. 3–6 字诗句片段（如「寒江雪」）→ 名句池热门名篇匹配，`match=snippet`；
     3. 白话里的意象/处境词 → 经典锚点 + 意象泛匹配，`match=imagery`；
     4. 都不命中 → 按文本摘要轮换推荐（`match=recommend`），不再固定李白。
