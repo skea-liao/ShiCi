@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.21';
-import { normalizeText } from './variants.js?v=0.104.21';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.21';
-import { openShareCard } from './share-card.js?v=0.104.21';
+import { T2S } from './t2s.js?v=0.104.22';
+import { normalizeText } from './variants.js?v=0.104.22';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.22';
+import { openShareCard } from './share-card.js?v=0.104.22';
 
 const API = '/api/v1';
 
@@ -5449,7 +5449,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.21`),
+      fetch(`./chronicle_sushi.html?v=0.104.22`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5543,7 +5543,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.21`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.22`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7352,6 +7352,7 @@ const ME_ICONS = {
   script: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M8 8h8M12 8v8M9 16h6"></path></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2 2-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21h-2.8v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06-2-2 .06-.06A1.7 1.7 0 0 0 7 15a1.7 1.7 0 0 0-1.56-1H5v-2.8h.09A1.7 1.7 0 0 0 6.65 10a1.7 1.7 0 0 0-.34-1.87l-.06-.06 2-2 .06.06A1.7 1.7 0 0 0 10.18 6a1.7 1.7 0 0 0 1-1.56V4h2.8v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06 2 2-.06.06A1.7 1.7 0 0 0 19 10v.09a1.7 1.7 0 0 0 1.56 1H21v2.8h-.09a1.7 1.7 0 0 0-1.51 1.11z"></path></svg>',
   moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"></path></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"></path><path d="M10 11v6M14 11v6"></path></svg>',
   guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 3 14 3-7h5"></path></svg>',
   feedback: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5z"></path><path d="M8 8h8M8 11h5"></path></svg>',
@@ -7459,6 +7460,8 @@ async function renderMe(myEpoch) {
   try {
     account = await api('/me/account');
   } catch { /* 匿名/旧 token 时忽略，按未绑定处理 */ }
+  // 失效 token 会在 api() 里触发 clearSession()，此时回落未登录态，避免继续读 session.user 报错
+  if (!session.user) { renderMe(myEpoch); return; }
 
   const bound = !!(account && account.bound);
   const phoneShown = account && account.phone

@@ -1229,6 +1229,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.104.22`：我的页修消息图标乱码、压进一屏并统一底色
 - `0.104.21`：未登录态设置页隐藏隐私入口
 - `0.104.20`：我的页收敛为一屏并新增设置二级页
 - `0.104.19`：新增 POST /feedback、POST /me/ping、POST /admin/login、GET /admin/overview|users|feedback、POST /admin/feedback/{id}/status；新增 feedback / user_activity 表与 user.last_seen_at 列；管理口令来自环境变量 SHICI_ADMIN_PASSWORD

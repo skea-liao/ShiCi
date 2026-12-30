@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.22",
+        "date": "2026-12-30",
+        "title": '我的页面改版',
+        "changes": [
+            '补消息铃铛图标消除 undefined',
+            '我的主页面压进一屏',
+            '顶栏二级条页面底栏统一纸色纹理',
+            'token 失效回落未登录态',
+        ],
+    },
+    {
         "version": "0.104.21",
         "date": "2026-12-30",
         "title": '我的页面改版',

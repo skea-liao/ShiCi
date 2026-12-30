@@ -1,6 +1,8 @@
 :root{
   --ink:#2b2622; --ink-2:#6b625a; --ink-3:#9a8f85;
   --paper:#f7f3ec; --card:#fffdf8; --line:#e6ded2;
+  /* 纸色底统一纹理：顶栏、二级返回条、页面与底栏共用，避免底色断层 */
+  --paper-tex:radial-gradient(rgba(168,80,58,.03) 1px,transparent 1px);
   --accent:#a8503a; --accent-soft:#f0e0d8;
   --gold:#b08d4f;
   /* 用户共建作品专用色：青绿系，与站内自带的长文/年谱/诗作区分 */
@@ -24,9 +26,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,textarea{font:inherit;color:inherit}
 .app{
   width:100%;max-width:480px;margin:0 auto;min-height:100vh;
-  padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));position:relative;background:var(--paper);
-  background-image:radial-gradient(rgba(168,80,58,.03) 1px,transparent 1px);
-  background-size:14px 14px;
+  padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));position:relative;
+  background:var(--paper) var(--paper-tex);background-size:14px 14px;
 }
 @media(min-width:520px){
   body{background:#efe9df}
@@ -36,7 +37,7 @@ input,textarea{font:inherit;color:inherit}
 /* ── 顶栏 ── */
 .app-header{
   position:sticky;top:0;z-index:50;
-  background:rgba(247,243,236,.94);backdrop-filter:blur(10px);
+  background:var(--paper) var(--paper-tex);background-size:14px 14px;
   border-bottom:1px solid var(--line);
   padding:9px 14px 7px;
 }
@@ -1024,7 +1025,7 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
 .stat-line span:last-child{color:var(--ink-3)}
 
 /* ── 我的（微信式简洁列表） ── */
-.me-page{padding:12px 12px 24px}
+.me-page{padding:8px 12px 10px}
 .me-profile{
   display:flex;align-items:center;gap:14px;padding:16px;
   background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -1065,10 +1066,11 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
 .me-item-link:active{background:var(--accent-soft)}
 .me-btn-row{width:100%;text-align:left;font:inherit;color:inherit;background:transparent}
 a.me-item:active{background:var(--accent-soft)}
-.me-sep{height:1px;background:var(--line);margin:14px 2px 12px}
+.me-sep{height:1px;background:var(--line);margin:9px 2px 8px}
 .me-subhead{
   display:flex;align-items:center;gap:10px;padding:10px 12px;
-  background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;
+  background:var(--paper) var(--paper-tex);background-size:14px 14px;
+  border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;
 }
 .me-subhead .back{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--accent);padding:4px 2px}
 .me-subhead b{font-size:calc(15px * var(--font-scale) * var(--viewport-scale));font-weight:600;margin-left:2px}
@@ -1199,8 +1201,8 @@ a.me-item:active{background:var(--accent-soft)}
 /* ── 底栏 ── */
 .tabbar{
   position:fixed;bottom:0;left:50%;transform:translateX(-50%);
-  width:100%;max-width:480px;background:rgba(255,253,248,.96);
-  backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  width:100%;max-width:480px;background:var(--paper) var(--paper-tex);background-size:14px 14px;
+  border-top:1px solid var(--line);
   display:flex;z-index:60;padding:5px 0 max(16px,env(safe-area-inset-bottom,0px));
 }
 .tab{
@@ -1704,11 +1706,12 @@ html[data-theme="dark"]{
   --gold:#c2a06a;
   --co:#8ecbc3; --co-soft:#1d2d2a; --co-line:#33514c;
   --shadow:0 2px 14px rgba(0,0,0,.4);
+  --paper-tex:radial-gradient(rgba(212,131,106,.05) 1px,transparent 1px);
 }
 .theme-chip.dark{color:var(--accent);border-color:var(--accent)}
 html[data-theme="dark"] body{background:#0d0b09}
-html[data-theme="dark"] .app{background-image:radial-gradient(rgba(212,131,106,.05) 1px,transparent 1px)}
-html[data-theme="dark"] .app-header{background:rgba(22,19,15,.94)}
+html[data-theme="dark"] .app{background-image:var(--paper-tex)}
+html[data-theme="dark"] .app-header{background:var(--paper) var(--paper-tex);background-size:14px 14px}
 html[data-theme="dark"] .search{
   background:linear-gradient(100deg,#231e19 0%,#2d211a 100%);
   border-color:rgba(212,131,106,.5);box-shadow:0 2px 10px rgba(0,0,0,.32);
@@ -1724,7 +1727,7 @@ html[data-theme="dark"] .pfeat-kind[data-kind="chronicle"]{background:rgba(120,1
 html[data-theme="dark"] .pfeat-kind[data-kind="novel"]{background:rgba(110,175,135,.16);color:#93cba4}
 html[data-theme="dark"] .pfeat-kind[data-kind="work"]{background:rgba(205,165,85,.16);color:#d8b46c}
 html[data-theme="dark"] .pfeat-dot{background:rgba(220,210,195,.24)}
-html[data-theme="dark"] .tabbar{background:rgba(22,19,15,.96)}
+html[data-theme="dark"] .tabbar{background:var(--paper) var(--paper-tex);background-size:14px 14px}
 html[data-theme="dark"] .notif-bell{background:#2d251e;border-color:#453a2f}
 html[data-theme="dark"] .chronicle-entry{
   border-color:rgba(192,160,122,.45);
@@ -2395,8 +2398,15 @@ body.on-home .app-header{padding:11px 14px 9px}
 .me-tabs{margin:0 0 8px}
 .me-tabs .seg{display:block;text-align:center;padding:7px 0;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));letter-spacing:.5px;cursor:pointer;font-weight:400}
 .me-tabs .seg.on{font-weight:600}
-.me-page .me-profile{margin-bottom:9px;padding:10px 12px}
-.me-page .me-avatar{width:44px;height:44px;font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
+/* 我的主页面压进一屏：只收紧行高与间距，字号与配色沿用全站变量 */
+.me-page .me-item{
+  min-height:calc(46px * var(--font-scale) * var(--viewport-scale));
+  padding:7px 13px;margin-bottom:6px;
+}
+.me-page .me-profile{margin-bottom:8px;padding:8px 12px}
+.me-page .me-avatar{width:42px;height:42px;font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
+.me-page .me-sep{margin:8px 2px 7px}
+.me-page .me-logout{padding:9px;margin-top:0}
 .me-page .me-profile-main b{font-size:calc(15px * var(--font-scale) * var(--viewport-scale))}
 .me-page .mp-hero{margin:8px 0 0;padding:8px 6px}
 .me-page .mp-stat b{font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
