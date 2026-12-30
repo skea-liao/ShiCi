@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 input,textarea{font:inherit;color:inherit}
 .app{
   width:100%;max-width:480px;margin:0 auto;min-height:100vh;
-  padding-bottom:74px;position:relative;background:var(--paper);
+  padding-bottom:calc(78px + env(safe-area-inset-bottom,0px));position:relative;background:var(--paper);
   background-image:radial-gradient(rgba(168,80,58,.03) 1px,transparent 1px);
   background-size:14px 14px;
 }
@@ -1175,7 +1175,7 @@ a.me-item:active{background:var(--accent-soft)}
   position:fixed;bottom:0;left:50%;transform:translateX(-50%);
   width:100%;max-width:480px;background:rgba(255,253,248,.96);
   backdrop-filter:blur(10px);border-top:1px solid var(--line);
-  display:flex;z-index:60;padding:5px 0 max(5px,env(safe-area-inset-bottom));
+  display:flex;z-index:60;padding:5px 0 max(16px,env(safe-area-inset-bottom,0px));
 }
 .tab{
   flex:1;text-align:center;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);
@@ -2583,7 +2583,7 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-tag.self{color:var(--gold);background:rgba(176,141,79,.13);border:1px solid rgba(176,141,79,.4)}
 
 /* 帖子详情 */
-.page.post-page{padding-bottom:96px}
+.page.post-page{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 body.post-open .tabbar{display:none}
 .post-page .back-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
 .post-full{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px 12px;box-shadow:var(--shadow)}
@@ -2611,7 +2611,7 @@ body.post-open .tabbar{display:none}
 .sub-text{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));line-height:1.62;color:var(--ink);word-break:break-word}
 .sub-text b{color:var(--ink-2);font-weight:600}
 .sub-text .to{color:var(--accent)}
-.post-reply-bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:flex;gap:8px;align-items:center;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:rgba(255,253,248,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:70}
+.post-reply-bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:flex;gap:8px;align-items:center;padding:8px 12px max(16px,env(safe-area-inset-bottom,0px));background:rgba(255,253,248,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:70}
 .post-reply-bar input{flex:1;min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:9px 13px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));outline:none}
 .post-reply-bar input:focus{border-color:var(--accent)}
 .post-reply-bar button{flex:none;background:var(--accent);color:#fff;border-radius:20px;padding:9px 16px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px}
