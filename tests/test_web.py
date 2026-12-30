@@ -670,7 +670,7 @@ def test_web_page_architecture_v041(client):
 
     # 讨论页：v0.104.0 起为讨论广场帖子流
     assert "function renderDiscoverPage(" in app
-    assert "function plazaPostCard(" in app and "讨论广场" in app and "我参与的" in app
+    assert "function plazaItemHtml(" in app and "讨论广场" in app and "我参与的" in app
 
 
 def test_web_notifications_and_visibility_v042(client):
@@ -787,7 +787,7 @@ def test_web_public_trees_all_v0450(client):
     """v0.45.0 发现页直接列出全部公共树；v0.48.0 起合并进 /discover/feed 聚合。"""
     app = client.get("/app/app.js").text
     assert "api('/discover/feed')" in app
-    assert "plazaListHtml" in app and "plazaPostCard" in app
+    assert "plazaItemsHtml" in app and "plazaItemHtml" in app
     assert "rankItems.slice(0, 3)" not in app
     assert "trees.slice(0, 6)" not in app
     assert "renderDemoPublicTrees" not in app
@@ -808,8 +808,8 @@ def test_web_discover_complete_verse_v0470(client):
     """v0.47.0 发现页诗句按整诗段落补全半句，与手账页一致。"""
     app = client.get("/app/app.js").text
     assert "const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';" in app
-    # v0.104.6 起讨论卡片诗句退为一行轻标注，正文为主；整句补全仍用于树页/主题页/全诗弹层
-    assert "pa-line" in app and "completeVerse(rootFirst || root.title || '', root.paragraphs)" in app
+    # v0.104.6 起讨论条目诗句退为一行引用，正文为主；整句补全仍用于树页/主题页/全诗弹层
+    assert "pp-line" in app and "completeVerse(rootFirst || root.title || '', root.paragraphs)" in app
     assert "completeVerse(" in app
     assert 'data-verse-id="${esc(root.verse_id || \'\')}"' in app
 
@@ -970,7 +970,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.13" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.14" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1098,7 +1098,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.13" in app
+    assert "./novel_xinqiji/index.html?v=0.104.14" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1157,7 +1157,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.13" in app
+    assert "./novel_xinqiji/index.html?v=0.104.14" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1325,7 +1325,7 @@ def test_web_comment_tab_and_page_v0889(client):
     assert "data-compose" in page and "/discover/mine" in page
     assert "热门评论" not in page and "动人评价" not in page and "大家在评论什么" not in page
     assert "discover-invite" not in page and ".discover-invite" not in styles and ".invite-go" not in styles
-    assert ".post-card{" in styles and ".plaza-title{" in styles
+    assert ".pitem{" in styles and ".plaza-box{" in styles
     assert "event.target.closest('[data-compose]')" in app
 
 
@@ -1429,7 +1429,7 @@ def test_web_all_verse_cards_show_next_lines_v0954(client):
         body = app[app.index(fn_name):app.index(end_marker)]
         assert "nextLinesPreview(" in body, fn_name
         assert 'class="prev"' in body, fn_name
-    feed = app[app.index("function plazaPostCard("):app.index("async function renderDiscoverPage(")]
+    feed = app[app.index("function plazaItemHtml("):app.index("async function renderDiscoverPage(")]
     assert "nextLinesPreview(" not in feed
     col = app[app.index("function openCollectionSheet("):app.index("function libraryCard(")]
     assert "nextLinesPreview(it, 2)" in col and "col-item-prev" in col
@@ -1525,9 +1525,9 @@ def test_comment_page_comment_only_and_valid_summary_cards_v01015(client):
     app = client.get("/app/app.js").text
 
     # 讨论广场帖子卡：诗句引文/标题/正文摘要，不再带诗句后续句预览
-    feed = app[app.index("function plazaPostCard("):app.index("async function renderDiscoverPage(")]
+    feed = app[app.index("function plazaItemHtml("):app.index("async function renderDiscoverPage(")]
     assert "nextLinesPreview(" not in feed and 'class="prev"' not in feed
-    assert "p-anchor" in feed and "p-foot" in feed
+    assert "pitem-poem" in feed and "pitem-foot" in feed
 
     # 摘要卡整卡可点改走 data-card-href，卡内线索 chip 的 <a> 不再与整卡 <a> 嵌套
     assert "tag: 'a'" not in app
@@ -1566,7 +1566,7 @@ def test_comment_page_latest_and_home_my_entry_v01030(client):
     page = app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
     assert 'data-plaza-sort="new"' in page and 'data-plaza-sort="hot"' in page
     assert 'href="#/discover/mine"' in page and "我参与的 ›" in page
-    card = app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
+    card = app[app.index("function plazaItemHtml("):app.index("function plazaItemsHtml(")]
     assert "data-card-href" in card and "/post/${encodeURIComponent(post.tree_id)}" in card
     assert "reply_count" in card and "last_active_at" in card
     mine = app[app.index("function drawDiscussionsMine("):app.index("async function renderDiscoverMine(")]
@@ -1593,7 +1593,7 @@ def test_discussions_plaza_v01040(client):
 
     # v0.104.2：讨论页顶部收敛——去掉副标题；诗句引文用站内正文无衬线字体
     assert "plaza-sub" not in app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
-    assert ".p-text{" in styles and ".p-anchor{" in styles
+    assert ".pitem{" in styles and ".pitem-poem{" in styles
     assert ".vquote" not in styles
 
     # 帖子详情：主帖 + 楼层 + 楼中楼 + 直接回帖
@@ -1614,23 +1614,21 @@ def test_discussions_plaza_v01040(client):
     assert post.index("post-poem-card") < post.index('class="pf-text"') < post.index('class="p-head post-byline"')
     assert "</article>\n    ${verse}" not in post
     assert ".post-full .post-byline{" in styles
-    # v0.104.6：帖子正文为主体，挂诗退为次要（列表一行轻标注，详情整首诗卡在正文之后）
-    plaza_card = app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
-    assert "p-anchor" in plaza_card and "${title}${body}${verse}" in plaza_card
-    assert ".p-anchor .pa-lab{" in styles
-    # v0.104.10：排序灰底不再拉长；挂诗行书名作者完整换行显示；无回复不重复文案
-    assert ".plaza-bar .seg{display:inline-flex;flex:none;" in styles
-    anchor_css = styles[styles.index(".p-anchor{"):styles.index(".p-anchor .pa-lab{")]
-    assert "text-overflow:ellipsis" not in anchor_css and "white-space:nowrap" not in anchor_css
-    assert "display:inline-block;margin-left:6px" in styles[styles.index(".p-anchor .pa-src{"):styles.index(".p-anchor .pa-src{") + 80]
-    assert "还没有回复" not in plaza_card
-    # v0.104.8：红色留给诗句——挂诗行诗句标红加重，头像/「挂」标签/「来抢沙发」改中性色
-    assert "color:var(--accent);font-weight:600;letter-spacing:.3px" in styles[styles.index(".p-anchor .pa-line{"):styles.index(".p-anchor .pa-src{")]
-    assert ".p-rep{color:var(--ink-3);font-weight:500}" in styles
-    ava = styles[styles.index(".p-ava{"):styles.index(".p-ava.sm{")]
+    # v0.104.6：帖子正文为主体，挂诗退为次要（列表一条朱砂细线引用，详情整首诗卡在正文上面）
+    plaza_card = app[app.index("function plazaItemHtml("):app.index("function plazaItemsHtml(")]
+    assert "pitem-poem" in plaza_card and "${title}${body}${poem}${foot}" in plaza_card
+    assert "pa-lab" not in plaza_card
+    # v0.105.0：挂诗引用完整换行显示；无回复只写「暂无回复」，不重复文案
+    assert ".pitem{" in styles and ".ptab.on::after{" in styles
+    poem_css = styles[styles.index(".pitem-poem{"):styles.index(".pitem-poem .pp-line{")]
+    assert "text-overflow:ellipsis" not in poem_css and "white-space:nowrap" not in poem_css
+    src_css = styles[styles.index(".pitem-poem .pp-src{"):styles.index(".pitem-poem .pp-src{") + 120]
+    assert "margin-left:5px" in src_css and "color:var(--ink-3)" in src_css
+    assert "还没有回复" not in plaza_card and "来抢沙发" not in plaza_card and "暂无回复" in plaza_card
+    # v0.104.8：红色留给诗句——挂诗行诗句标红加重，头像改中性色
+    assert "color:var(--accent);font-weight:600;letter-spacing:.3px" in styles[styles.index(".pitem-poem .pp-line{"):styles.index(".pitem-poem .pp-src{")]
+    ava = styles[styles.index(".pitem-ava{"):styles.index(".pitem-name{")]
     assert "accent" not in ava and "var(--co)" not in ava
-    lab = styles[styles.index(".p-anchor .pa-lab{"):styles.index(".p-anchor .pa-line{")]
-    assert "accent" not in lab
     # 公开纯文字帖从 /tree 进入也走帖子详情
     tree_fn = app[app.index("async function renderTree("):app.index("function drawTree(")]
     assert "tree.visibility === 'public' && !(tree.root && tree.root.verse_id)" in tree_fn and "drawPost(tree);" in tree_fn
@@ -1682,13 +1680,36 @@ def test_discussions_plaza_layout_v01050(client):
     assert ".pitem-poem::after{display:none}" in styles
     assert ".plaza-box .empty-box{border:none;background:none" in styles
 
-    # 详情页与「我参与的」保持原样：详情页仍用 post-poem-card / pf-text / post-byline / post-reply-bar
+    # 详情页保持原样：仍用 post-poem-card / pf-text / post-byline / post-reply-bar
     post = app[app.index("function drawPost("):app.index("async function renderPost(")]
     assert "post-poem-card" in post and 'class="pf-text"' in post and 'class="p-head post-byline"' in post
     assert 'id="post-reply-input"' in post
-    assert "plazaPostCard" in app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
+
+
+def test_discussions_mine_layout_v010414(client):
+    """v0.104.14：「我参与的」与广场主页面统一为区块白卡 + 扁平条目，删掉副标题废话。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
     mine = app[app.index("function drawDiscussionsMine("):app.index("async function renderDiscoverMine(")]
-    assert "plazaPostCard" in mine and "plazaReplyItem" in mine
+    assert '<section class="hb plaza-box">' in mine
+    assert '<h2>我参与的</h2>' in mine and 'class="plaza-write" type="button" data-compose' in mine
+    assert '<div class="plaza-tabs">' in mine and 'class="ptab' in mine
+    assert 'href="#/discover"' in mine and "‹ 讨论广场" in mine
+    assert 'class="plaza-list"' in mine and "plazaItemHtml" in mine and "plazaReplyItem" in mine
+    # 副标题与旧页面头/独立卡片容器均已移除
+    assert "plaza-sub" not in app and "你发的帖子，和你回过的帖" not in app
+    assert "plaza-head" not in app and "plaza-bar" not in app and "mine-reply" not in app
+    assert "plazaPostCard" not in app and "plazaListHtml" not in app
+
+    # 我的回复条目走同一套扁平条目结构
+    reply = app[app.index("function plazaReplyItem("):app.index("function drawDiscussionsMine(")]
+    assert 'class="pitem"' in reply and 'data-card-href="/post/' in reply
+    assert 'class="pitem-head"' in reply and 'class="pitem-body"' in reply and 'class="pitem-src"' in reply
+
+    assert ".pitem-src{" in styles and ".pitem-src b{" in styles
+    assert ".plaza-head{" not in styles and ".post-card{" not in styles and ".mine-reply{" not in styles
+    assert ".p-anchor{" not in styles and ".p-rep{" not in styles and ".p-foot{" not in styles
 
 
 def test_post_detail_body_font_v010413(client):

@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.13';
-import { normalizeText } from './variants.js?v=0.104.13';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.13';
-import { openShareCard } from './share-card.js?v=0.104.13';
+import { T2S } from './t2s.js?v=0.104.14';
+import { normalizeText } from './variants.js?v=0.104.14';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.14';
+import { openShareCard } from './share-card.js?v=0.104.14';
 
 const API = '/api/v1';
 
@@ -2315,59 +2315,7 @@ function pathClueChip(clue) {
 // 评论独立页（底栏「评论」tab）：公共广场，鼓励每个人写下自己的解读。
 /* ---------- 讨论广场（v0.104.0：树 = 帖、节点 = 楼） ---------- */
 
-// 帖子卡片：主帖头像/作者/时间 + 诗句引文（或标题）+ 正文摘要 + 回复数/最后回复。
-function plazaPostCard(post) {
-  const root = post.root || {};
-  const main = post.main || {};
-  const author = main.author || {};
-  const nickname = author.nickname || '匿名';
-  const isText = post.kind === 'text';
-  const priv = post.visibility === 'private';
-  const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
-  const shown = completeVerse(rootFirst || root.title || '', root.paragraphs) || rootFirst || root.title || '';
-  const src = `${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}`;
-  // v0.104.6：以用户帖子内容为主体，诗句退为正文下方一行轻量挂靠信息（点开可看全诗）
-  const verse = isText ? '' : `<div class="p-anchor poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">
-      <span class="pa-lab">挂</span><span class="pa-line">${disp(shown || '未题')}</span>${src ? `<span class="pa-src">${src}</span>` : ''}
-    </div>`;
-  const titleText = priv && isText ? '我的想法' : (post.title || '');
-  const title = titleText ? `<div class="p-title">${disp(titleText)}</div>` : '';
-  const body = post.body ? `<div class="p-text">${disp(post.body)}</div>` : '';
-  const tags = [];
-  if (isText && !priv) tags.push('<span class="p-tag text">纯文字</span>');
-  if (priv) tags.push('<span class="p-tag self">仅自己可见</span>');
-  const count = Number(post.reply_count || 0);
-  const href = priv
-    ? `/tree/${encodeURIComponent(post.tree_id)}?view=owner`
-    : `/post/${encodeURIComponent(post.tree_id)}`;
-  return `<article class="post-card${isText ? ' is-text' : ''}" data-card-href="${href}" role="link" tabindex="0">
-    <div class="p-head">
-      <span class="p-ava${isText && !priv ? ' co' : ''}">${esc(initials(nickname))}</span>
-      <b>${esc(nickname)}</b>${tags.join('')}
-      <time>${fmtTime(main.created_at || post.created_at)}</time>
-    </div>
-    ${title}${body}${verse}
-    <div class="p-foot">
-      <span class="p-rep">${count ? `${count} 条回复` : '来抢沙发'}</span>
-      ${count ? `<span class="p-more">最后回复 · ${fmtTime(post.last_active_at)}</span>` : ''}
-    </div>
-  </article>`;
-}
-
-function plazaListHtml(posts) {
-  const list = (posts || []).slice();
-  if (plazaSort === 'hot') {
-    list.sort((a, b) => (Number(b.reply_count || 0) - Number(a.reply_count || 0))
-      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-  } else {
-    list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
-      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-  }
-  if (!list.length) return '<div class="empty-box">广场上还没有帖子，来写第一条。</div>';
-  return list.map(plazaPostCard).join('');
-}
-
-/* v0.105.0：讨论广场主页面——区块内扁平条目（正文为主、挂诗朱砂细线引用），不影响详情页与「我参与的」 */
+/* 广场与「我参与的」共用：区块内扁平条目——正文为主、挂诗为朱砂细线引用 */
 function plazaItemHtml(post) {
   const root = post.root || {};
   const main = post.main || {};
@@ -2388,7 +2336,7 @@ function plazaItemHtml(post) {
   const count = Number(post.reply_count || 0);
   const foot = count
     ? `<div class="pitem-foot"><span class="pf-rep">${count} 条回复</span><span>最后回复 · ${fmtTime(post.last_active_at)}</span></div>`
-    : `<div class="pitem-foot"><span class="pf-rep zero">${priv ? '仅自己可见' : '暂无回复'}</span><span>${priv ? fmtTime(main.created_at || post.created_at) : ''}</span></div>`;
+    : `<div class="pitem-foot"><span class="pf-rep zero">暂无回复</span><span></span></div>`;
   const href = priv
     ? `/tree/${encodeURIComponent(post.tree_id)}?view=owner`
     : `/post/${encodeURIComponent(post.tree_id)}`;
@@ -2479,9 +2427,15 @@ function plazaReplyItem(item) {
   const where = isText
     ? `在「${disp(post.title || truncate(post.body || '', 16) || '纯文字帖')}」下`
     : `在${book}的帖子下`;
-  return `<article class="mine-reply" data-card-href="/post/${encodeURIComponent(item.tree_id)}" role="link" tabindex="0">
-    <div class="mr-src">${where}${item.reply_to ? `回复 <b>${esc(item.reply_to)}</b>` : ''} · ${fmtTime(item.created_at)}</div>
-    <div class="mr-text">${disp(item.content)}</div>
+  const me = (session.user && session.user.nickname) || '我';
+  return `<article class="pitem" data-card-href="/post/${encodeURIComponent(item.tree_id)}" role="link" tabindex="0">
+    <div class="pitem-head">
+      <span class="pitem-ava">${esc(initials(me))}</span>
+      <span class="pitem-name">${esc(me)}</span>
+      <time class="pitem-time">${fmtTime(item.created_at)}</time>
+    </div>
+    <div class="pitem-body">${disp(item.content)}</div>
+    <div class="pitem-src">${where}${item.reply_to ? ` 回复 <b>${esc(item.reply_to)}</b>` : ''}</div>
   </article>`;
 }
 
@@ -2490,20 +2444,23 @@ function drawDiscussionsMine(data) {
   const replies = data.replies || [];
   const tab = plazaMineTab === 'replies' ? 'replies' : 'posts';
   const listHtml = tab === 'posts'
-    ? (posts.length ? posts.map(plazaPostCard).join('') : '<div class="empty-box">还没有发过帖子。</div>')
+    ? (posts.length ? posts.map(plazaItemHtml).join('') : '<div class="empty-box">还没有发过帖子。</div>')
     : (replies.length ? replies.map(plazaReplyItem).join('') : '<div class="empty-box">还没有回复过别人。</div>');
   viewEl.innerHTML = `<section class="page">
-    <div class="back-row"><button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button></div>
-    <div class="plaza-head">
-      <div><h2 class="plaza-title">我参与的</h2><p class="plaza-sub">你发的帖子，和你回过的帖</p></div>
-    </div>
-    <div class="plaza-bar">
-      <div class="seg" role="tablist">
-        <button type="button" class="seg-btn${tab === 'posts' ? ' on' : ''}" data-mine-tab="posts">我发的帖</button>
-        <button type="button" class="seg-btn${tab === 'replies' ? ' on' : ''}" data-mine-tab="replies">我的回复</button>
+    <section class="hb plaza-box">
+      <div class="hb-head">
+        <h2>我参与的</h2>
+        <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
       </div>
-    </div>
-    <div>${listHtml}</div>
+      <div class="plaza-tabs">
+        <div class="ptabs" role="tablist">
+          <button type="button" class="ptab${tab === 'posts' ? ' on' : ''}" data-mine-tab="posts">我发的帖</button>
+          <button type="button" class="ptab${tab === 'replies' ? ' on' : ''}" data-mine-tab="replies">我的回复</button>
+        </div>
+        <a class="plaza-mine" href="#/discover">‹ 讨论广场</a>
+      </div>
+      <div class="plaza-list">${listHtml}</div>
+    </section>
   </section>`;
   viewEl.onclick = (event) => {
     const btn = event.target.closest('[data-mine-tab]');
@@ -5484,7 +5441,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.13`),
+      fetch(`./chronicle_sushi.html?v=0.104.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5578,7 +5535,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.13`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

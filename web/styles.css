@@ -2572,24 +2572,6 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .anchor-note .anchor-choice.anchor-skip{justify-content:center;border-style:dashed;color:var(--ink-2);font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 
 /* ── 讨论广场（v0.104.0）：帖子流 / 帖子详情 / 我参与的 ── */
-.plaza-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 12px}
-.plaza-title{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;line-height:1.25;color:var(--ink)}
-.plaza-sub{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:4px;letter-spacing:.3px;line-height:1.5}
-.plaza-write{flex:none;color:var(--accent);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.3px;padding:4px 2px;white-space:nowrap}
-.plaza-write:active{opacity:.65}
-.plaza-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
-.plaza-bar .seg{display:inline-flex;flex:none;background:var(--line);border-radius:12px;padding:3px;gap:2px}
-.plaza-bar .seg .seg-btn{padding:5px 14px;border-radius:9px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.8px;line-height:1.4;transition:.18s}
-.plaza-bar .seg .seg-btn.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--shadow)}
-.plaza-mine{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);font-weight:600;padding:5px 2px;white-space:nowrap}
-.plaza-mine:active{opacity:.65}
-
-/* 帖子卡 */
-.post-card{position:relative;overflow:hidden;display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 13px 10px;margin-bottom:9px;box-shadow:var(--shadow);cursor:pointer;transition:transform .16s,border-color .16s}
-.post-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:linear-gradient(var(--accent-soft),transparent)}
-.post-card.is-text::before{background:linear-gradient(var(--co-soft),transparent)}
-.post-card:hover{border-color:#d9c5b8}
-.post-card:active{transform:scale(.995)}
 .p-head{display:flex;align-items:center;gap:7px;min-width:0}
 .p-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p-head time{margin-left:auto;flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap}
@@ -2599,10 +2581,6 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-tag{flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1;padding:3px 6px;border-radius:5px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
 .p-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
 .p-tag.self{color:var(--gold);background:rgba(176,141,79,.13);border:1px solid rgba(176,141,79,.4)}
-.p-title{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.55;color:var(--ink);margin:9px 0 0}
-.p-text{margin-top:8px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}
-.p-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.p-rep{color:var(--ink-3);font-weight:500}
 
 /* 帖子详情 */
 .page.post-page{padding-bottom:96px}
@@ -2640,12 +2618,7 @@ body.post-open .tabbar{display:none}
 .post-reply-bar button:active{background:#8f422e}
 .post-reply-bar button:disabled{opacity:.6}
 
-/* 我参与的 */
-.mine-reply{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer}
-.mine-reply:active{border-color:var(--accent-soft)}
-.mr-src{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.5}
-.mr-src b{color:var(--accent);font-weight:600}
-.mr-text{margin-top:4px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.65;color:var(--ink);word-break:break-word}
+/* 我参与的（v0.104.14 起与广场主页面共用同一套扁平条目） */
 .empty-box{padding:26px 12px;text-align:center;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);border:1px dashed var(--line);border-radius:12px;background:var(--card)}
 
 /* 发帖弹层：谁能看到 */
@@ -2656,7 +2629,6 @@ body.post-open .tabbar{display:none}
 .write-vis .seg button.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--shadow)}
 .write-vis-note{min-height:16px;margin-top:6px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.55}
 
-html[data-theme="dark"] .post-card:hover{border-color:#5a4a3e}
 html[data-theme="dark"] .post-reply-bar{background:rgba(22,19,15,.96)}
 html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 
@@ -2671,13 +2643,7 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .post-full .post-byline .p-ava{width:24px;height:24px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 .post-full .pf-title{margin:0 0 2px}
 
-/* v0.104.6：帖子卡片挂诗行——退为正文下方的一行轻标注 */
-.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);word-break:break-word}
-.p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--paper);border:1px solid var(--line);color:var(--ink-3);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
-.p-anchor .pa-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
-.p-anchor .pa-src{display:inline-block;margin-left:6px}
-
-/* v0.105.0：讨论广场主页面——沿用首页区块白卡，帖子改为扁平条目；详情页与「我参与的」样式不变 */
+/* v0.105.0：讨论广场主页面——沿用首页区块白卡，帖子改为扁平条目；详情页保持不变 */
 .plaza-box{padding:11px 12px 5px}
 .plaza-box .hb-head{margin-bottom:6px}
 .plaza-box .plaza-write{
@@ -2714,4 +2680,6 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .pitem-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.4;color:var(--ink-3)}
 .pitem-foot .pf-rep{color:var(--ink-2);font-weight:600}
 .pitem-foot .pf-rep.zero{color:var(--ink-3);font-weight:400}
+.pitem-src{margin-top:5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.5;color:var(--ink-3)}
+.pitem-src b{font-weight:600;color:var(--ink-2)}
 .plaza-box .empty-box{border:none;background:none;padding:22px 0 26px}
