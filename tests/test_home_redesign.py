@@ -217,4 +217,4 @@ def test_onboarding_points_to_new_home(client):
     assert "sel: '.hb .search'" in app
     assert "sel: '.search-zone .search'" in app
     assert "首页「读人物」点姓名，就能读长文、年谱与小说。" in app
-    assert "首页「写想法」直接写，诗句会自动匹配；或评论页「写一句评论 ›」。" in app
+    assert "首页「写想法」直接写，诗句会自动匹配；或讨论页「＋ 写想法」发帖。" in app

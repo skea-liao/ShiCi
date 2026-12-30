@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.103.1';
-import { normalizeText } from './variants.js?v=0.103.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.103.1';
-import { openShareCard } from './share-card.js?v=0.103.1';
+import { T2S } from './t2s.js?v=0.104.0';
+import { normalizeText } from './variants.js?v=0.104.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.0';
+import { openShareCard } from './share-card.js?v=0.104.0';
 
 const API = '/api/v1';
 
@@ -442,7 +442,7 @@ const OB_STEPS = [
     icon: OB_ICONS.comment,
     targets: [
       { sel: '.tabbar [data-tab="discover"]', pad: 8, tab: true, fixedBottom: true },
-      { sel: '.ftree', smallSel: '.ftree-seed', smallPad: 7, smallRadius: 12, pad: 4, radius: 14 },
+      { sel: '.post-card', smallSel: '.p-head', smallPad: 5, smallRadius: 10, pad: 4, radius: 14 },
     ],
   },
   {
@@ -460,7 +460,7 @@ const OB_STEPS = [
     quote: '我手写我口',
     title: '读到心里有触动，就写一句',
     icon: OB_ICONS.brush,
-    targets: [{ sel: '#home-body .sec-strong:not([hidden]) .sec-cta', pad: 4, radius: 12 }],
+    targets: [{ sel: '#home-body .plaza-write', pad: 4, radius: 12 }],
   },
 ];
 
@@ -484,7 +484,7 @@ function onboardingCardHtml(step) {
       </div>`;
   } else if (step === 1) {
     body = `<div class="ob-ways">
-        <div class="ob-way"><span class="ob-way-n">1</span><p><b>逛大家的评论</b>　点底部第 2 个「评论」，看热门评论、动人评价、大家在评论什么。</p></div>
+        <div class="ob-way"><span class="ob-way-n">1</span><p><b>逛讨论广场</b>　点底部第 2 个「讨论」，看大家新发的帖子和回复。</p></div>
         <div class="ob-way"><span class="ob-way-n">2</span><p><b>看某首诗的评论</b>　点诗句文字，弹出全诗，下面就是「关于这首诗的评论」。</p></div>
       </div>
       <div class="ob-mock ob-mock-quote" aria-hidden="true"><span class="ob-mock-red">暮投石壕村，有吏夜捉人。</span><i>→</i><span class="ob-mock-count">7 条评论</span></div>`;
@@ -500,7 +500,7 @@ function onboardingCardHtml(step) {
       : '写评论需要登录。点写作入口会先去「我的」用手机号登录或注册，登录成功后自动回到写作弹层继续写。';
     body = `<div class="ob-ways ob-ways-3">
         <div class="ob-way"><span class="ob-way-n">1</span><p><b>为某句诗而写</b>　点诗句 → 全诗弹层底部「写评论」，可先选句再落笔。</p></div>
-        <div class="ob-way"><span class="ob-way-n">2</span><p><b>随手写感想</b>　首页「写想法」直接写，诗句会自动匹配；或评论页「写一句评论 ›」。</p></div>
+        <div class="ob-way"><span class="ob-way-n">2</span><p><b>随手写感想</b>　首页「写想法」直接写，诗句会自动匹配；或讨论页「＋ 写想法」发帖。</p></div>
         <div class="ob-way"><span class="ob-way-n">3</span><p><b>接着聊 / 划线批注</b>　诗树页点「＋ 接着写」；人物志文章里选中文字就能划线批注。</p></div>
       </div>
       <div class="ob-login-tip"><span>登录说明</span><p>${tip}</p></div>`;
@@ -846,6 +846,8 @@ let afterRouteOnce = null;
 let activeTree = null;
 let librarySearch = null;
 let libraryResults = [];
+let plazaSort = 'new';      // 讨论广场：最新 / 热门
+let plazaMineTab = 'posts'; // 我参与的：我发的帖 / 我的回复
 
 /* ---------- 基础工具 ---------- */
 
@@ -1520,7 +1522,7 @@ function setActiveTab(path) {
       ? 'people'
       : path.startsWith('/library') || path === '/new'
         ? 'library'
-        : path === '/discover' || path.startsWith('/theme/')
+        : path === '/discover' || path === '/discover/mine' || path.startsWith('/post/') || path.startsWith('/theme/')
           ? 'discover'
           : path === '/me' || path === '/changelog' || path === '/recycle'
             ? 'me'
@@ -1723,6 +1725,7 @@ async function route(options = {}) {
   libraryResults = [];
   viewEl.onclick = null;
   viewEl.__cmtOnAct = null;
+  document.body.classList.remove('post-open');
   document.body.classList.toggle('on-home', path === '/' || path === '');
   setActiveTab(path);
   syncHeader();
@@ -1732,6 +1735,10 @@ async function route(options = {}) {
     if (path === '/' || path === '') {
       // 灵感页合一：登录=我的诗路（我写过的 + 我遇到的诗），未登录=发现。
       await renderHome(myEpoch);
+    } else if (path === '/discover/mine') {
+      await renderDiscoverMine(myEpoch);
+    } else if (path.startsWith('/post/')) {
+      await renderPost(decodeURIComponent(path.slice('/post/'.length)), myEpoch);
     } else if (path === '/discover') {
       await renderDiscoverPage(myEpoch);
     } else if (path === '/journal') {
@@ -1846,7 +1853,7 @@ async function renderHome(myEpoch) {
       <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
       <div class="write-match" id="home-write-match" hidden></div>
       <div class="write-foot">
-        <a class="write-mine" id="home-write-mine" href="#/me">我写的想法和评论 ›</a>
+        <a class="write-mine" id="home-write-mine" href="#/discover/mine">我写的想法和评论 ›</a>
         <button class="write-go" id="home-write-go" type="button">写下来</button>
       </div>
     </section>
@@ -2306,6 +2313,58 @@ function pathClueChip(clue) {
 }
 
 // 评论独立页（底栏「评论」tab）：公共广场，鼓励每个人写下自己的解读。
+/* ---------- 讨论广场（v0.104.0：树 = 帖、节点 = 楼） ---------- */
+
+// 帖子卡片：主帖头像/作者/时间 + 诗句引文（或标题）+ 正文摘要 + 回复数/最后回复。
+function plazaPostCard(post) {
+  const root = post.root || {};
+  const main = post.main || {};
+  const author = main.author || {};
+  const nickname = author.nickname || '匿名';
+  const isText = post.kind === 'text';
+  const priv = post.visibility === 'private';
+  const shown = isText ? '' : completeVerse(root.content || root.title || '', root.paragraphs);
+  const verse = isText ? '' : `<blockquote class="vquote">
+      <span class="vl">${disp(shown || '未题')}</span>
+      <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
+    </blockquote>`;
+  const titleText = priv && isText ? '我的想法' : (post.title || '');
+  const title = titleText ? `<div class="p-title">${disp(titleText)}</div>` : '';
+  const body = post.body ? `<div class="p-text">${disp(post.body)}</div>` : '';
+  const tags = [];
+  if (isText && !priv) tags.push('<span class="p-tag text">纯文字</span>');
+  if (priv) tags.push('<span class="p-tag self">仅自己可见</span>');
+  const count = Number(post.reply_count || 0);
+  const href = priv
+    ? `/tree/${encodeURIComponent(post.tree_id)}?view=owner`
+    : `/post/${encodeURIComponent(post.tree_id)}`;
+  return `<article class="post-card${isText ? ' is-text' : ''}" data-card-href="${href}" role="link" tabindex="0">
+    <div class="p-head">
+      <span class="p-ava${isText && !priv ? ' co' : ''}">${esc(initials(nickname))}</span>
+      <b>${esc(nickname)}</b>${tags.join('')}
+      <time>${fmtTime(main.created_at || post.created_at)}</time>
+    </div>
+    ${title}${verse}${body}
+    <div class="p-foot">
+      <span class="p-rep">${count ? `${count} 条回复` : '来抢沙发'}</span>
+      <span class="p-more">${count ? `最后回复 · ${fmtTime(post.last_active_at)}` : '还没有回复'}</span>
+    </div>
+  </article>`;
+}
+
+function plazaListHtml(posts) {
+  const list = (posts || []).slice();
+  if (plazaSort === 'hot') {
+    list.sort((a, b) => (Number(b.reply_count || 0) - Number(a.reply_count || 0))
+      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
+  } else {
+    list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
+  }
+  if (!list.length) return '<div class="empty-box">广场上还没有帖子，来写第一条。</div>';
+  return list.map(plazaPostCard).join('');
+}
+
 async function renderDiscoverPage(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page">
@@ -2319,122 +2378,316 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="sec-title sec-strong" id="feed-latest-title" hidden><span>最新评论</span><button type="button" class="sec-cta" data-compose>我也来评 ›</button></div>
-    <div id="feed-latest"></div>
-    <div class="sec-title sec-strong"><span>热门评论</span><button type="button" class="sec-cta" data-compose>我也来评 ›</button></div>
-    <div id="feed-featured"></div>
-    <div class="sec-title sec-strong" id="feed-hl-title" hidden><span>动人评价</span><button type="button" class="sec-cta" data-compose>写一句 ›</button></div>
-    <div id="feed-highlights"></div>
-    <div class="sec-title sec-strong" id="feed-trees-title"><span>大家在评论什么</span><button type="button" class="sec-cta" data-compose>接着评 ›</button></div>
-    <div id="public-list">${loading('…')}</div>
-    <div class="sec-title"><span>按意象</span></div>
-    <div id="theme-list"></div>`;
+    <div class="plaza-head">
+      <div>
+        <h2 class="plaza-title">讨论广场</h2>
+        <p class="plaza-sub">挂着诗句的想法，和只想说几句话的，都在这儿</p>
+      </div>
+      <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
+    </div>
+    <div class="plaza-bar">
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-btn${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
+        <button type="button" class="seg-btn${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
+      </div>
+      <a class="plaza-mine" href="#/discover/mine">我参与的 ›</a>
+    </div>
+    <div id="plaza-list">${loading('…')}</div>`;
+  viewEl.onclick = (event) => {
+    const sortBtn = event.target.closest('[data-plaza-sort]');
+    if (!sortBtn) return;
+    const next = sortBtn.dataset.plazaSort === 'hot' ? 'hot' : 'new';
+    if (next === plazaSort) return;
+    plazaSort = next;
+    body.querySelectorAll('[data-plaza-sort]').forEach((el) => {
+      el.classList.toggle('on', el.dataset.plazaSort === plazaSort);
+    });
+    const listEl = $('#plaza-list');
+    if (listEl && listEl.__posts) listEl.innerHTML = plazaListHtml(listEl.__posts);
+  };
 
   try {
     const data = await api('/discover/feed');
     if (epoch !== myEpoch) return;
-    const latest = data.latest || [];
-    const highlights = data.highlights || [];
-    const trees = data.trees || [];
-    const latestTitle = $('#feed-latest-title');
-    const hlTitle = $('#feed-hl-title');
-    const treesTitle = $('#feed-trees-title');
-    if (latestTitle) latestTitle.hidden = !latest.length;
-    if (hlTitle) hlTitle.hidden = !highlights.length;
-    if (treesTitle) treesTitle.hidden = !trees.length && !!data.featured;
-    renderFeedLatest(latest);
-    renderFeedFeatured(data.featured);
-    renderFeedHighlights(highlights);
-    // 有热门评论而其余评论为空时，不显示空态提示（评论已在页首展示）
-    if (trees.length || !data.featured) renderFeedTrees(trees);
-    else { const list = $('#public-list'); if (list) list.innerHTML = ''; }
-    renderFeedThemes(data.themes || []);
-  } catch {
-    if (epoch === myEpoch) {
-      $('#public-list').innerHTML = '';
-      const treesTitle = $('#feed-trees-title');
-      if (treesTitle) treesTitle.hidden = true;
-    }
+    const listEl = $('#plaza-list');
+    if (!listEl) return;
+    listEl.__posts = data.posts || [];
+    listEl.innerHTML = plazaListHtml(listEl.__posts);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const listEl = $('#plaza-list');
+    if (listEl) listEl.innerHTML = errorView(error.message);
   }
 }
 
-function renderFeedLatest(items) {
-  const box = $('#feed-latest');
-  if (!box) return;
-  box.innerHTML = (items || []).map((item) => {
-    const root = item.root || {};
-    return commentCard(item, {
-      cls: 'acmt',
-      href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
-      extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
-    });
-  }).join('');
+/* ---------- 我参与的 ---------- */
+
+function plazaReplyItem(item) {
+  const post = item.post || {};
+  const root = post.root || {};
+  const isText = post.kind === 'text';
+  const book = root.title ? `《${disp(root.title)}》` : '这首诗';
+  const where = isText
+    ? `在「${disp(post.title || truncate(post.body || '', 16) || '纯文字帖')}」下`
+    : `在${book}的帖子下`;
+  return `<article class="mine-reply" data-card-href="/post/${encodeURIComponent(item.tree_id)}" role="link" tabindex="0">
+    <div class="mr-src">${where}${item.reply_to ? `回复 <b>${esc(item.reply_to)}</b>` : ''} · ${fmtTime(item.created_at)}</div>
+    <div class="mr-text">${disp(item.content)}</div>
+  </article>`;
 }
 
-function renderFeedFeatured(tree) {
-  const box = $('#feed-featured');
-  if (!box) return;
-  if (!tree) { box.innerHTML = ''; return; }
-  const root = tree.root || {};
-  const shown = completeVerse(root.content || root.title || '', root.paragraphs);
-  const note = tree.last_note;
-  const excerpt = note ? note.content.slice(0, 70) + (note.content.length > 70 ? '…' : '') : '';
-  box.innerHTML = `<a class="ftree" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-    <div class="ftree-seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
-    <div class="ftree-meta">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}</div>
-    ${note ? `<div class="ftree-note">${disp(note.author)}：「${disp(excerpt)}」</div>` : ''}
-    <div class="ftree-foot"><span>${fmtNumber(tree.public_nodes)} 条接力</span><span>接着评 ›</span></div>
-  </a>`;
+function drawDiscussionsMine(data) {
+  const posts = data.posts || [];
+  const replies = data.replies || [];
+  const tab = plazaMineTab === 'replies' ? 'replies' : 'posts';
+  const listHtml = tab === 'posts'
+    ? (posts.length ? posts.map(plazaPostCard).join('') : '<div class="empty-box">还没有发过帖子。</div>')
+    : (replies.length ? replies.map(plazaReplyItem).join('') : '<div class="empty-box">还没有回复过别人。</div>');
+  viewEl.innerHTML = `<section class="page">
+    <div class="back-row"><button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button></div>
+    <div class="plaza-head">
+      <div><h2 class="plaza-title">我参与的</h2><p class="plaza-sub">你发的帖子，和你回过的帖</p></div>
+    </div>
+    <div class="plaza-bar">
+      <div class="seg" role="tablist">
+        <button type="button" class="seg-btn${tab === 'posts' ? ' on' : ''}" data-mine-tab="posts">我发的帖</button>
+        <button type="button" class="seg-btn${tab === 'replies' ? ' on' : ''}" data-mine-tab="replies">我的回复</button>
+      </div>
+    </div>
+    <div>${listHtml}</div>
+  </section>`;
+  viewEl.onclick = (event) => {
+    const btn = event.target.closest('[data-mine-tab]');
+    if (!btn) return;
+    const next = btn.dataset.mineTab === 'replies' ? 'replies' : 'posts';
+    if (next === plazaMineTab) return;
+    plazaMineTab = next;
+    drawDiscussionsMine(data);
+  };
 }
 
-function renderFeedHighlights(items) {
-  const box = $('#feed-highlights');
-  if (!box) return;
-  box.innerHTML = items.map((item) => {
-    const root = item.root || {};
-    return commentCard(item, {
-      cls: 'acmt',
-      href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
-      extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
-    });
-  }).join('');
-}
-
-function renderFeedTrees(trees) {
-  const box = $('#public-list');
-  if (!box) return;
-  if (!trees.length) {
-    box.innerHTML = emptyState({ title: '还没有评论', text: '从一句诗开始，写下第一句感受。', cta: '去写一句评论', href: '#/library' });
+async function renderDiscoverMine(myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('载入…')}</section>`;
+  let data;
+  try {
+    data = await api('/me/discussions');
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">
+      <div class="back-row"><button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button></div>
+      ${errorView(error.message)}
+    </section>`;
     return;
   }
-  box.innerHTML = trees.map((tree) => {
-    const root = tree.root || {};
-    const shown = completeVerse(root.content || root.title || '', root.paragraphs);
-    const note = tree.last_note;
-    const excerpt = note ? note.content.slice(0, 60) + (note.content.length > 60 ? '…' : '') : '';
-    return `<a class="node" href="#/tree/${encodeURIComponent(tree.tree_id)}">
-      <div class="seed poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</div>
-      <div class="cnt">${disp(root.title || '')}${root.author ? ` · ${disp(root.author)}` : ''}｜${fmtNumber(tree.public_nodes)} 条接力</div>
-      ${note ? `<div class="prev">${disp(note.author)}：${disp(excerpt)}</div>` : ''}
-    </a>`;
-  }).join('');
+  if (epoch !== myEpoch) return;
+  drawDiscussionsMine(data);
 }
 
-function renderFeedThemes(items) {
-  const box = $('#theme-list');
-  if (!box) return;
-  box.innerHTML = items.map((item, index) => {
-    const rep = item.representative || {};
-    const shown = rep.content ? completeVerse(rep.content, rep.paragraphs) : '';
-    return `<a class="theme${index < 3 ? ' top' : ''}" href="#/theme/${encodeURIComponent(item.theme_id)}">
-      <div class="rk">${index + 1}</div>
-      <div class="info">
-        <b>${esc(item.name)}</b>
-        <small>${disp(shown || (item.imagery_tags || []).slice(0, 3).join(' · '))}</small>
-      </div>
-      <div class="heat">${fmtNumber(item.tree_count)} 棵</div>
-    </a>`;
+/* ---------- 帖子详情（主帖 + 楼层回复 + 楼内回复 + 底部回帖） ---------- */
+
+function postMainNode(tree) {
+  const nodes = (Array.isArray(tree.nodes) ? tree.nodes : [])
+    .filter((n) => n && n.status !== 'deleted' && String(n.content || '').trim());
+  const ownerId = (tree.owner && tree.owner.id) || '';
+  return nodes.find((n) => n.author && n.author.id === ownerId) || nodes[0] || null;
+}
+
+function postFloors(tree, main) {
+  const nodes = (Array.isArray(tree.nodes) ? tree.nodes : [])
+    .filter((n) => n && n.status !== 'deleted' && n.id !== (main && main.id));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const roots = [];
+  const subs = new Map();
+  for (const node of nodes) {
+    let parent = node.parent_id && byId.has(node.parent_id) ? byId.get(node.parent_id) : null;
+    if (parent) {
+      let guard = 0;
+      while (parent && parent.parent_id && byId.has(parent.parent_id) && guard < 20) {
+        parent = byId.get(parent.parent_id);
+        guard += 1;
+      }
+    }
+    if (parent && parent.id !== node.id) {
+      if (!subs.has(parent.id)) subs.set(parent.id, []);
+      subs.get(parent.id).push(node);
+    } else {
+      roots.push(node);
+      if (!subs.has(node.id)) subs.set(node.id, []);
+    }
+  }
+  return { roots, subs, byId };
+}
+
+function postReplyHtml(node, floor, subs, byId) {
+  const author = (node.author && node.author.nickname) || '匿名';
+  const subHtml = (subs || []).map((sub) => {
+    const subAuthor = (sub.author && sub.author.nickname) || '匿名';
+    const parent = sub.parent_id && byId.get(sub.parent_id);
+    const parentName = parent && parent.author ? parent.author.nickname : '';
+    return `<div class="sub">
+      <span class="p-ava sm">${esc(initials(subAuthor))}</span>
+      <div class="sub-text"><b>${esc(subAuthor)}</b>${parentName ? ` 回复 <span class="to">@${esc(parentName)}</span>` : ''}：${renderLinkedText(sub.content || '', sub.verse_links || [], sub.anchor || null)}</div>
+    </div>`;
   }).join('');
+  return `<div class="reply" data-r="${esc(node.id)}">
+    <span class="p-ava">${esc(initials(author))}</span>
+    <div class="reply-body">
+      <div class="reply-head"><b>${esc(author)}</b><span class="floor">${floor} 楼</span><time>${fmtTime(node.created_at)}</time></div>
+      <div class="reply-text">${renderLinkedText(node.content || '', node.verse_links || [], node.anchor || null)}</div>
+      <div class="reply-acts"><button type="button" data-reply-to="${esc(node.id)}" data-reply-name="${esc(author)}">回复</button></div>
+      ${subHtml ? `<div class="subs">${subHtml}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function drawPost(tree) {
+  document.body.classList.add('post-open');
+  const root = tree.root || {};
+  const isText = !root.verse_id;
+  const main = postMainNode(tree);
+  const backRow = `<div class="back-row">
+      <button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button>
+      <button class="back" type="button" data-share-post>分享</button>
+    </div>`;
+  if (!main) {
+    viewEl.innerHTML = `<section class="page post-page">${backRow}<div class="empty-box">这条帖子还没有内容。</div></section>`;
+    return;
+  }
+  const author = (main.author && main.author.nickname) || '匿名';
+  const mainContent = String(main.content || '').trim();
+  let title = '';
+  let body = mainContent;
+  if (isText) {
+    const lines = mainContent.split('\n');
+    if (lines.length > 1 && lines.slice(1).join('\n').trim()) {
+      title = lines[0].trim();
+      body = lines.slice(1).join('\n').trim();
+    } else {
+      const m = mainContent.match(/^(.{4,30}?[。！？!?])([\s\S]+)$/);
+      if (m && m[2].trim()) {
+        title = m[1].trim();
+        body = m[2].trim();
+      }
+    }
+  }
+  const shown = isText ? '' : completeVerse(root.content || root.title || '', root.paragraphs);
+  const verse = isText ? '' : `<blockquote class="vquote">
+      <span class="vl poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</span>
+      <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
+    </blockquote>`;
+  const floors = postFloors(tree, main);
+  const count = floors.roots.reduce((n, r) => n + 1 + (floors.subs.get(r.id) || []).length, 0);
+  const repliesHtml = floors.roots.length
+    ? floors.roots.map((node, i) => postReplyHtml(node, i + 1, floors.subs.get(node.id) || [], floors.byId)).join('')
+    : '<div class="empty-box">还没有回复，来说第一句。</div>';
+  const tags = [
+    isText ? '<span class="p-tag text">纯文字</span>' : '',
+    tree.visibility === 'private' ? '<span class="p-tag self">仅自己可见</span>' : '',
+  ].filter(Boolean).join('');
+  const canReply = Boolean(tree.permissions && tree.permissions.can_reply) || !session.token;
+
+  viewEl.innerHTML = `<section class="page post-page">
+    ${backRow}
+    <article class="post-full${isText ? ' text-post' : ''}">
+      <div class="p-head">
+        <span class="p-ava${isText ? ' co' : ''}">${esc(initials(author))}</span>
+        <b>${esc(author)}</b>${tags}
+        <time>${fmtTime(main.created_at)}</time>
+      </div>
+      ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
+      ${verse}
+      <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
+      ${isText ? '' : `<div class="pf-from">挂在${root.title ? `《${disp(root.title)}》` : '这首诗'}${root.author ? ` · ${disp(root.author)}` : ''}</div>`}
+    </article>
+    <div class="sec-title"><span>全部回复 ${count}</span><em>按时间</em></div>
+    <div class="replies-wrap">${repliesHtml}</div>
+    ${canReply ? `<div class="post-reply-bar" id="post-reply-bar">
+      <input id="post-reply-input" type="text" maxlength="2000" autocomplete="off" placeholder="写回复…" aria-label="写回复">
+      <button type="button" id="post-reply-send">发送</button>
+    </div>` : ''}
+  </section>`;
+
+  const input = $('#post-reply-input');
+  const sendBtn = $('#post-reply-send');
+  let replyTarget = null;
+  let busy = false;
+  viewEl.onclick = (event) => {
+    const targetBtn = event.target.closest('[data-reply-to]');
+    if (targetBtn) {
+      replyTarget = { id: targetBtn.dataset.replyTo, name: targetBtn.dataset.replyName || '' };
+      if (input) {
+        input.placeholder = `回复 @${replyTarget.name}：`;
+        input.focus();
+      }
+      return;
+    }
+    if (event.target.closest('[data-share-post]')) {
+      const link = `${location.origin}${location.pathname}#/post/${encodeURIComponent(tree.id)}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => toast('链接已复制')).catch(() => toast('复制失败，可直接复制地址栏'));
+      } else {
+        toast('链接已复制');
+      }
+    }
+  };
+  const submit = async () => {
+    if (busy) return;
+    if (!session.token) {
+      toast('登录后才能回复');
+      navigate('/me?from=write');
+      return;
+    }
+    const text = input ? input.value.trim() : '';
+    if (!text) { toast('写点什么再发'); if (input) input.focus(); return; }
+    busy = true;
+    if (sendBtn) sendBtn.disabled = true;
+    try {
+      let links = [];
+      try {
+        const detected = await api('/verses/detect', { method: 'POST', body: { text } });
+        links = (detected.items || []).map((it) => ({
+          start: it.start, end: it.end, text: it.text || '',
+          verse_id: it.verse_id, poem_id: it.poem_id || '',
+          dynasty: it.dynasty || '', author: it.author || '',
+          title: it.title || '', content: it.content || '',
+        }));
+      } catch (_) { links = []; }
+      await api(`/trees/${encodeURIComponent(tree.id)}/nodes`, {
+        method: 'POST',
+        body: {
+          parent_id: replyTarget ? replyTarget.id : main.id,
+          type: 'note',
+          content: text,
+          verse_links: links,
+          client_token: makeToken(),
+        },
+      });
+      toast('回复成功');
+      const fresh = await api(`/trees/${encodeURIComponent(tree.id)}`);
+      drawPost(fresh);
+      window.scrollTo(0, document.body.scrollHeight);
+    } catch (error) {
+      toast(error.message);
+      if (sendBtn) sendBtn.disabled = false;
+      busy = false;
+    }
+  };
+  if (sendBtn) sendBtn.onclick = submit;
+  if (input) input.onkeydown = (event) => { if (event.key === 'Enter') { event.preventDefault(); submit(); } };
+}
+
+async function renderPost(treeId, myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('载入帖子…')}</section>`;
+  let tree;
+  try {
+    tree = await api(`/trees/${encodeURIComponent(treeId)}`);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+  drawPost(tree);
 }
 
 /* ---------- 主题页 ---------- */
@@ -2512,6 +2765,11 @@ async function renderTree(treeId, query, myEpoch) {
   }
 
   let rootVerse = null;
+  // v0.104.0：公开的纯文字帖统一走帖子详情（树 = 帖），不再显示「我的想法」私密树页
+  if (tree.visibility === 'public' && !(tree.root && tree.root.verse_id)) {
+    drawPost(tree);
+    return;
+  }
   if (tree.root && tree.root.verse_id) {
     rootVerse = await api(`/verses/${encodeURIComponent(tree.root.verse_id)}`, { token: '' }).catch(() => null);
   }
@@ -5153,7 +5411,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.103.1`),
+      fetch(`./chronicle_sushi.html?v=0.104.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5247,7 +5505,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.103.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8086,7 +8344,9 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     ? `${parent.author ? parent.author.nickname : '匿名'}「${truncate(parent.content || (parent.anchor && parent.anchor.content) || '引诗', 14)}」`
     : '诗根';
 
-  const title = editNode ? '编辑接力' : mode === 'branch' ? '以此句写' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写一句' : '接一句';
+  const title = editNode ? '编辑接力' : mode === 'branch' ? '以此句写' : mode === 'verse' ? '以此句写' : mode === 'free' ? '写下想法' : '接一句';
+  // v0.104.0：广场发帖（无树、free 模式）可选公开到广场 / 仅自己可见；公开且不挂诗即纯文字帖。
+  const freeCompose = !editNode && !tree && mode === 'free';
   const presetAnchor = presetVerse ? {
     verse_id: presetVerse.verse_id || '',
     content: presetVerse.content || '',
@@ -8120,6 +8380,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     // v0.102.3：正文识别到多首诗时不替用户挑，列出候选让其选择；anchorSkipped 表示明确选了「都不挂」。
     anchorChoices: [],
     anchorSkipped: false,
+    visibility: 'public',
   };
 
   const { el, close } = openSheet(`<div class="sheet-head"><b>${title}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
@@ -8128,6 +8389,14 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     ${detectBoxHtml()}
     <div class="suggest-box" data-suggest hidden></div>
     <div class="anchor-note" data-anchor-note></div>
+    ${freeCompose ? `<div class="write-vis" data-vis-row>
+      <span class="write-vis-lab">谁能看到</span>
+      <div class="seg sm" data-vis-seg>
+        <button type="button" data-vis="public" class="on">公开到广场</button>
+        <button type="button" data-vis="private">仅自己可见</button>
+      </div>
+    </div>
+    <div class="anchor-note write-vis-note" data-vis-note></div>` : ''}
     <button class="btn" data-submit>${editNode ? '保存修改' : '接到树上'}</button>`);
 
   const replyToEl = $('.reply-to', el);
@@ -8144,6 +8413,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     if (editNode) return '保存修改';
     if (mode === 'branch') return '接到树上';
     if (st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped) return '先选挂哪首';
+    if (freeCompose) return st.visibility === 'private' ? '只存给自己' : '发到讨论广场';
     const anchor = currentAnchor();
     return anchor && anchor.verse_id && anchor.content ? '接到树上' : '写下想法';
   }
@@ -8189,8 +8459,23 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     return [...map.values()];
   };
 
+  function updateVisNote() {
+    const noteRow = $('[data-vis-note]', el);
+    if (!noteRow) return;
+    const anchor = currentAnchor();
+    const unresolved = st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped;
+    const hasAnchor = !unresolved && Boolean(anchor && anchor.verse_id && anchor.content);
+    const priv = st.visibility === 'private';
+    noteRow.textContent = priv
+      ? (hasAnchor || unresolved ? '仅自己可见：只存给自己，不进广场。' : '仅自己可见：存进「我的想法」，别人看不到。')
+      : (unresolved
+        ? '公开到广场：先选挂哪首，或选「都不挂」。'
+        : (hasAnchor ? '公开到广场：所有人可见，可以被回复。' : '公开到广场：不挂诗，按纯文字帖发。'));
+  }
+
   function renderAnchor() {
     updateSubmitLabel();
+    updateVisNote();
     const anchor = currentAnchor();
     if (!anchor || !anchor.verse_id || !anchor.content) {
       if (st.anchorChoices.length > 1 && !st.anchorSkipped) {
@@ -8288,6 +8573,21 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
   // 编辑态：回填文字内已识别的诗句关联预览 + 线索预览
   if (editNode && Array.isArray(editNode.clues) && editNode.clues.length) {
     detect.renderCluePreview(editNode.clues);
+  }
+
+  // 谁能看到：公开到广场 / 仅自己可见（只对广场发帖生效）
+  const visRow = $('[data-vis-row]', el);
+  if (visRow) {
+    visRow.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-vis]');
+      if (!btn) return;
+      st.visibility = btn.dataset.vis === 'private' ? 'private' : 'public';
+      visRow.querySelectorAll('[data-vis]').forEach((b) => {
+        b.classList.toggle('on', b.dataset.vis === st.visibility);
+      });
+      updateVisNote();
+      updateSubmitLabel();
+    });
   }
 
   if (replyToEl) {
@@ -8421,16 +8721,26 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     try {
       let targetTree = tree;
       let freeTree = false;
-      // 无树模式（从零写 / 因诗写）：有主诗按诗建/复用公开树；不挂诗则写入个人自由想法树。
+      // 无树模式（广场发帖 / 首页写想法）：公开且挂诗 → 按诗建/复用公开诗树；
+      // 公开不挂诗 → 新建空根公开树（纯文字帖）；仅自己可见 → 写入个人私密自由想法树。
       if (!editNode && !targetTree) {
-        if (primary && primary.verse_id) {
+        const priv = freeCompose && st.visibility === 'private';
+        if (primary && primary.verse_id && !priv) {
           targetTree = await api('/trees', {
             method: 'POST',
             body: { root_verse_id: primary.verse_id, visibility: 'public' },
           });
-        } else {
+        } else if (primary && primary.verse_id) {
           targetTree = await api('/trees/free', { method: 'POST', body: {} });
           freeTree = true;
+        } else if (priv || !freeCompose) {
+          targetTree = await api('/trees/free', { method: 'POST', body: {} });
+          freeTree = true;
+        } else {
+          targetTree = await api('/trees', {
+            method: 'POST',
+            body: { root_verse_id: '', visibility: 'public' },
+          });
         }
       }
 
@@ -8480,6 +8790,14 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
         });
       }
       close();
+      if (freeCompose) {
+        const priv = st.visibility === 'private';
+        toast(priv ? '已存为私密想法' : '已发到讨论广场');
+        if (priv) plazaMineTab = 'posts';
+        if (onDone) onDone();
+        else navigate(priv ? '/discover/mine' : '/discover');
+        return;
+      }
       const msg = editNode ? '已保存修改'
         : autoMatched ? '已写下 · 为你匹配了一句诗作线索'
         : (mode === 'reply' ? '已接到树上' : '已写下');

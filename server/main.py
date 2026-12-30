@@ -70,7 +70,7 @@ from server import readings as readings_mod
 from server import search_hot as search_hot_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
-from server.feed import discover_feed
+from server.feed import discover_feed, my_discussions
 from server.poem_stats import attach_poem_stats, comments_for_poem
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
@@ -1737,7 +1737,21 @@ def create_tree(
 ):
     root_verse_id = body.root_verse_id.strip()
     if not root_verse_id:
-        raise ApiError("VALIDATION_ERROR", 400, "root_verse_id 必填")
+        if body.visibility != "public":
+            raise ApiError("VALIDATION_ERROR", 400, "root_verse_id 必填")
+        # v0.104.0 纯文字帖：不挂诗也能公开成帖；每帖一棵独立空根树，不复用自由想法树。
+        tree_id = new_id("tre_")
+        timestamp = now_iso()
+        conn.execute(
+            "INSERT INTO tree (id, owner_id, root_verse_id, poem_key, visibility, "
+            "created_at, updated_at) VALUES (?, ?, '', '', 'public', ?, ?)",
+            (tree_id, user["id"], timestamp, timestamp),
+        )
+        conn.commit()
+        tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+        data = serialize_tree(conn, tree, user["id"])
+        data["nodes"] = []
+        return data
     exists = conn.execute(
         "SELECT 1 FROM verse WHERE id = ?", (root_verse_id,)
     ).fetchone()
@@ -2341,6 +2355,15 @@ def mark_notifications_read(
 
 
 # ---------- 手账 ----------
+
+
+@app.get("/api/v1/me/discussions")
+def my_discussions_endpoint(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """v0.104.0 讨论广场「我参与的」：我发的帖（公开帖 + 仅自己可见想法）与我的回复。"""
+    return my_discussions(conn, user["id"])
 
 
 @app.get("/api/v1/me/trees")

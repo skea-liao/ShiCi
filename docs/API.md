@@ -266,7 +266,7 @@
 | 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
-| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：最新评论 + 今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题；v0.103.0 新增 `latest` 最新公开评论） |
+| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：讨论广场帖子流 + 最新评论 + 今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题；v0.103.0 新增 `latest`；v0.104.0 新增 `posts` 讨论广场帖子流） |
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象 / 诗单订阅（需登录，v0.62.0 扩展 `collection`） |
 | 3i | GET | `/api/v1/collections` | 诗单目录与打卡进度（需登录，v0.62.0） |
 | 3j | GET | `/api/v1/collections/{collection_id}` | 诗单详情与点亮状态（匿名可用，v0.62.0） |
@@ -284,13 +284,14 @@
 | 5a5 | GET | `/api/v1/people/random` | 随机遇见一位不在策展名单里的诗人，返回 `{author, dynasty}`（匿名可用，v0.101.7） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
-| 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
+| 7 | POST | `/api/v1/trees` | 建树（挂诗；v0.104.0 支持 `root_verse_id:''` + `public` 建公开纯文字帖） |
 | 7a | POST | `/api/v1/trees/free` | v0.102.0：获取/复用当前用户的个人自由想法树（不挂诗，私密） |
 | 8 | GET | `/api/v1/trees/{tree_id}` | 树页（含可见祖先链） |
 | 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
 | 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
 | 10a | GET | `/api/v1/public/trees` | 发现：全部公共树（按最近活跃降序，匿名可用） |
 | 10b | GET | `/api/v1/me/overview` | 我的诗路：我写了多少句 / 关联多少首 + 对应完整列表 / 意象版图 |
+| 10c | GET | `/api/v1/me/discussions` | v0.104.0：讨论广场「我参与的」——我发的帖（含仅自己可见的想法）与我在公开帖下的回复（需登录） |
 | 11 | POST | `/api/v1/trees/{tree_id}/nodes` | 接力：写笔记 / 引诗 |
 | 11a | POST | `/api/v1/trees/{tree_id}/branches` | v0.50.0：选句分枝，既以该句新起一棵树，又挂回原树 |
 | 11b | PATCH | `/api/v1/nodes/{node_id}` | 作者编辑自己的接力（正文 + 诗句关联） |
@@ -766,6 +767,13 @@ v0.23.0 新增。诗库首页流：按订阅推荐 + 冷启动精选。匿名可
 
 响应 `200`：`items` 为诗笺数组（每项含 `verse_id`/`content`/`author`/`title`/`dynasty`/`reason`/`poem`，`subscribed` 标记是否来自真实订阅），`sources` 为来源标签（如 `订阅·苏轼`、`意象·思乡`，无订阅时为 `为你精选`）。按 `poem_id` 与开头去重，保证题材多样。
 
+#### GET `/api/v1/discover/feed`
+
+发现页聚合（匿名可用；当天未结算主题时自动触发 `settle_daily()`）。响应 `200` 同时包含旧版区块与 v0.104.0 的讨论广场数据：
+
+- `posts`（v0.104.0）：讨论广场帖子流（最多 100 条，按 `last_active_at` 倒序）。每棵公开树聚合为一帖：挂诗帖 `kind='poem'`（`root` 为诗信息，`title` 为空、`body` 即主帖正文）；纯文字帖 `kind='text'`（`root.verse_id=''`，`title`/`body` 按主帖首行或首句拆分）。公共字段：`tree_id`、`visibility`、`owner{id,nickname}`、`main{node_id,author{id,nickname},content,created_at}`（树主首条可见节点为主帖）、`reply_count`（除主帖外的可见节点数）、`last_reply{node_id,author,content,created_at}|null`、`created_at`、`last_active_at`。
+- 兼容字段：`featured` / `latest`（最新 3 条公开评论）/ `highlights` / `trees` / `themes`。
+
 #### GET / POST / DELETE `/api/v1/subscriptions`
 
 v0.23.0 新增，v0.62.0 扩展 `collection`。诗人 / 意象 / 诗单订阅，需登录（`401`）。`kind` 为 `poet`、`imagery` 或 `collection`，`value` 长 1–40。POST 幂等（重复不产生重复项），DELETE 按 `kind`+`value` 删除。
@@ -821,7 +829,8 @@ v0.102.0 新增。获取或复用当前用户的个人「自由想法树」（�
 { "root_verse_id": "v_7c1f...", "visibility": "public" }
 ```
 
-- `root_verse_id` 必填且必须存在，否则 `400 VALIDATION_ERROR`。
+- `root_verse_id` 挂诗时必填且必须存在，否则 `400 VALIDATION_ERROR`。
+- v0.104.0：`root_verse_id` 为空串且 `visibility='public'` 时，新建一棵公开空根树作为纯文字帖（每帖独立一棵，不复用自由想法树）；空根且 `visibility` 非 `public` 返回 `400 VALIDATION_ERROR`（仅自己可见的想法走 `POST /trees/free`）。
 - 同一用户可对同一首诗建多棵树（树主不同即为不同树）。
 - `visibility` 默认 `public`。
 
@@ -860,6 +869,13 @@ v0.102.0 新增。获取或复用当前用户的个人「自由想法树」（�
 ```
 
 `200` 返回更新后的 `Tree`；非树主 `403`。切换不改变任何节点 `status`，仅影响展示（见 3.1）。v0.102.0：自由想法树（`root_verse_id=''`）不能设为 `public`，返回 `400 VALIDATION_ERROR`。
+
+#### GET `/api/v1/me/discussions`
+
+v0.104.0 新增，需登录（`401`）。讨论广场「我参与的」聚合：
+
+- `posts`：我发的帖（`owner_id=我` 的树，最多 50 条，含公开帖与仅自己可见的自由想法树，字段同 `/discover/feed` 的 `posts`；自由树按最近一条节点为主帖、`reply_count=0`）。
+- `replies`：我在公开树下的可见回复（最多 100 条，按时间倒序，排除我是主帖的节点与私密树）。每条：`node_id`、`tree_id`、`content`、`created_at`、`reply_to`（父节点作者昵称，可为空）、`post{tree_id,kind,root,title,body,author}`。
 
 #### GET `/api/v1/me/trees`
 
@@ -1171,6 +1187,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.104.0`：/discover/feed 响应新增 posts 讨论广场帖子流（挂诗帖与纯文字帖统一聚合）；POST /trees 支持 root_verse_id 为空串且 public，每帖独立空根公开树；新增 GET /api/v1/me/discussions 我参与的；前端新增路由 /discover/mine 与 /post/{tree_id}，底栏「评论」改「讨论」
 - `0.103.1`：纯前端清理，接口与字段不变
 - `0.103.0`：/discover/feed 响应新增 latest 数组（最新 3 条公开评论，字段同 highlights）；评论页新增最新评论区块；首页写想法新增 #/me 入口链接
 - `0.102.4`：POST /verses/associate 的 detect 通道取消名篇限制（仅要求≥5 字精确命中）；snippet 通道名篇筛选不变

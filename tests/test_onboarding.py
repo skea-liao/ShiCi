@@ -41,13 +41,13 @@ def test_onboarding_steps_contract(client):
     for sel in (
         ".search",
         '.tabbar [data-tab="discover"]',
-        ".ftree",
+        ".post-card",
         '.tabbar [data-tab="people"]',
         ".pg-person-card",
-        "#home-body .sec-strong:not([hidden]) .sec-cta",
+        "#home-body .plaza-write",
     ):
         assert sel in steps
-    assert "smallSel: '.ftree-seed'" in steps
+    assert "smallSel: '.p-head'" in steps
 
     card = app[app.index("function onboardingCardHtml("):app.index("function clearOnboardingSpotlight(")]
     for token in (

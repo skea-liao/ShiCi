@@ -667,9 +667,9 @@ def test_web_page_architecture_v041(client):
     assert "showComments: Boolean(link.dataset.openComments)" in app
     assert ".node.encounter{" in styles and ".node .seed{" in styles and ".node .prev{" in styles
 
-    # 评论页：v0.89.0 起以评论参与为主，三处大标题加大加粗
+    # 讨论页：v0.104.0 起为讨论广场帖子流
     assert "function renderDiscoverPage(" in app
-    assert "热门评论" in app and "动人评价" in app and "大家在评论什么" in app
+    assert "function plazaPostCard(" in app and "讨论广场" in app and "我参与的" in app
 
 
 def test_web_notifications_and_visibility_v042(client):
@@ -786,7 +786,7 @@ def test_web_public_trees_all_v0450(client):
     """v0.45.0 发现页直接列出全部公共树；v0.48.0 起合并进 /discover/feed 聚合。"""
     app = client.get("/app/app.js").text
     assert "api('/discover/feed')" in app
-    assert "renderFeedTrees" in app
+    assert "plazaListHtml" in app and "plazaPostCard" in app
     assert "rankItems.slice(0, 3)" not in app
     assert "trees.slice(0, 6)" not in app
     assert "renderDemoPublicTrees" not in app
@@ -966,7 +966,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.103.1" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1094,7 +1094,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.103.1" in app
+    assert "./novel_xinqiji/index.html?v=0.104.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1153,7 +1153,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.103.1" in app
+    assert "./novel_xinqiji/index.html?v=0.104.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1304,28 +1304,24 @@ def test_web_home_title_and_tools_consolidated_v0887(client):
 
 
 def test_web_comment_tab_and_page_v0889(client):
-    """v0.89.0：评论 tab 与订阅 tab 对调；评论页去「发现」标题，三处标题放大加粗并鼓励参与。"""
+    """v0.89.0：评论 tab 与订阅 tab 对调；v0.104.0：评论页改为讨论广场（帖子流）。"""
     html = client.get("/app/").text
     styles = client.get("/app/styles.css").text
     app = client.get("/app/app.js").text
 
-    # 底栏：评论在原诗库位、订阅在原发现位
+    # 底栏：讨论在原诗库位、订阅在原发现位
     tabs = html[html.index('<nav class="tabbar"'):html.index('</nav>')]
-    assert '<span>评论</span>' in tabs and '<span>订阅</span>' in tabs
+    assert '<span>讨论</span>' in tabs and '<span>订阅</span>' in tabs
     assert '>诗库</span>' not in tabs and '>发现</span>' not in tabs
     assert tabs.index('data-tab="discover"') < tabs.index('data-tab="people"') < tabs.index('data-tab="library"')
 
-    # 评论页：无顶部「发现」大标题，三处标题改名并加粗放大
-    page = app[app.index("async function renderDiscoverPage("):app.index("function renderFeedFeatured(")]
-    assert '<div class="page-head"><h2>发现</h2></div>' not in page
-    assert "热门评论" in page and "动人评价" in page and "大家在评论什么" in page
-    assert "今日一树" not in page and "动人一评" not in page and "公共树" not in page
-    # v0.103.0 起新增「最新评论」区块，共四处加粗标题
-    assert page.count('class="sec-title sec-strong"') == 4
-    # v0.103.1：删掉评论页顶部邀请卡片，直接用区块标题与「我也来评」入口
-    assert "discover-invite" not in page and "data-compose" in page
-    assert ".discover-invite" not in styles and ".invite-go" not in styles
-    assert ".sec-strong{" in styles and ".sec-cta{" in styles
+    # 讨论广场：帖流页头 + 最新/热门 + 发帖入口 + 我参与的，不再保留旧推荐拼盘区块
+    page = app[app.index("async function renderDiscoverPage("):app.index("/* ---------- 我参与的 ---------- */")]
+    assert "讨论广场" in page and "data-plaza-sort" in page and "plaza-write" in page
+    assert "data-compose" in page and "/discover/mine" in page
+    assert "热门评论" not in page and "动人评价" not in page and "大家在评论什么" not in page
+    assert "discover-invite" not in page and ".discover-invite" not in styles and ".invite-go" not in styles
+    assert ".post-card{" in styles and ".plaza-title{" in styles
     assert "event.target.closest('[data-compose]')" in app
 
 
@@ -1429,12 +1425,8 @@ def test_web_all_verse_cards_show_next_lines_v0954(client):
         body = app[app.index(fn_name):app.index(end_marker)]
         assert "nextLinesPreview(" in body, fn_name
         assert 'class="prev"' in body, fn_name
-    for fn_name, end_marker in [
-        ("function renderFeedFeatured(", "function renderFeedHighlights("),
-        ("function renderFeedTrees(", "function renderFeedThemes("),
-    ]:
-        body = app[app.index(fn_name):app.index(end_marker)]
-        assert "nextLinesPreview(" not in body, fn_name
+    feed = app[app.index("function plazaPostCard("):app.index("async function renderDiscoverPage(")]
+    assert "nextLinesPreview(" not in feed
     col = app[app.index("function openCollectionSheet("):app.index("function libraryCard(")]
     assert "nextLinesPreview(it, 2)" in col and "col-item-prev" in col
     # 预览样式覆盖所有卡片容器
@@ -1497,11 +1489,11 @@ def test_unified_comment_spec_everywhere_v01013(client):
     assert app.count("function bindDetectBox({ el, noteEl") == 1
     assert app.count("${renderLinkedText(item.content, item.verse_links, item.anchor || null)}") == 1
     assert app.count("clueChips(item.clues)") == 1
-    assert app.count("commentCard(") == 8      # 1 定义 + 7 个展示点（v0.103.0 新增评论页「最新评论」）
+    assert app.count("commentCard(") == 6      # 1 定义 + 5 个展示点（v0.104.0 评论页改为讨论广场帖子流）
     assert app.count("detectBoxHtml()") == 4   # 1 定义 + 3 个输入点
     assert app.count("bindDetectBox({") == 4   # 1 定义 + 3 个输入点
 
-    # 7 个展示点：树页、划线主评论+回复、共读、首页摘要、作者页、全诗弹层、评论页最新评论
+    # 5 个展示点：树页、划线主评论+回复、共读、作者页、全诗弹层
     assert "return commentCard({ ...node, anchor }" in app
     assert "return commentCard(it, {" in app
     assert "commentCard(item, {" in app
@@ -1525,23 +1517,20 @@ def test_unified_comment_spec_everywhere_v01013(client):
 
 
 def test_comment_page_comment_only_and_valid_summary_cards_v01015(client):
-    """v0.101.5：评论页热门/大家只显示评论（不再带诗句下一句）；动人评价等摘要卡不再嵌套 <a> 导致布局错乱。"""
+    """v0.101.5：评论页摘要卡不显示诗句下一句；v0.104.0：改为讨论广场帖子卡，整卡可点走 data-card-href。"""
     app = client.get("/app/app.js").text
 
-    # 热门评论与大家在评论什么：去掉诗句后续句预览，只保留评论摘要
-    featured = app[app.index("function renderFeedFeatured("):app.index("function renderFeedHighlights(")]
-    assert "nextLinesPreview(" not in featured and 'class="prev"' not in featured
-    assert "ftree-note" in featured
-    trees = app[app.index("function renderFeedTrees("):app.index("function renderFeedThemes(")]
-    assert "nextLinesPreview(" not in trees
-    assert trees.count('class="prev"') == 1 and "note.author" in trees
+    # 讨论广场帖子卡：诗句引文/标题/正文摘要，不再带诗句后续句预览
+    feed = app[app.index("function plazaPostCard("):app.index("async function renderDiscoverPage(")]
+    assert "nextLinesPreview(" not in feed and 'class="prev"' not in feed
+    assert "vquote" in feed and "p-foot" in feed
 
     # 摘要卡整卡可点改走 data-card-href，卡内线索 chip 的 <a> 不再与整卡 <a> 嵌套
     assert "tag: 'a'" not in app
     card = app[app.index("function commentCard(item, opts = {})"):app.index("function commentMenuBtn(")]
     assert "const href = opts.href || '';" in card
     assert 'data-card-href="${esc(href)}" role="link" tabindex="0"' in card
-    assert "href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`" in app
+    assert "data-card-href=" in app and "opts.href" in app
     assert "event.target.closest('[data-card-href]')" in app
     assert "navigate(card.dataset.cardHref)" in app
     assert "!event.target.closest('a,button')" in app
@@ -1565,21 +1554,63 @@ def test_tree_action_binding_not_accumulated_v01020(client):
 
 
 def test_comment_page_latest_and_home_my_entry_v01030(client):
-    """v0.103.0：评论页新增「最新评论」区块；首页写想法处新增「我写的想法和评论」入口。"""
+    """v0.103.0：评论页最新；v0.104.0：讨论广场帖子流、首页入口直达「我参与的」。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 评论页：最新评论排在最前，渲染复用统一评论卡并带树深链
-    page = app[app.index("async function renderDiscover("):app.index("function renderFeedLatest(")]
-    assert 'id="feed-latest-title"' in page and '<span>最新评论</span>' in page
-    assert 'id="feed-latest"' in page and page.index("feed-latest-title") < page.index("热门评论")
-    assert "renderFeedLatest(latest);" in page
-    latest = app[app.index("function renderFeedLatest("):app.index("function renderFeedFeatured(")]
-    assert 'href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`' in latest
-    assert "commentCard(item, {" in latest
+    # 讨论广场：最新/热门排序切换、帖子卡带详情深链、右上角「我参与的」
+    page = app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
+    assert 'data-plaza-sort="new"' in page and 'data-plaza-sort="hot"' in page
+    assert 'href="#/discover/mine"' in page and "我参与的 ›" in page
+    card = app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
+    assert "data-card-href" in card and "/post/${encodeURIComponent(post.tree_id)}" in card
+    assert "reply_count" in card and "last_active_at" in card
+    mine = app[app.index("function drawDiscussionsMine("):app.index("async function renderDiscoverMine(")]
+    assert "data-mine-tab" in mine and "我发的帖" in mine and "我的回复" in mine
 
-    # 首页写想法：底部左侧入口链接到「我的 · 我的诗路」，可看自己写的想法和评论
+    # 首页写想法：底部左侧入口直达「我参与的」，可看自己写的想法和评论
     home = app[app.index("async function renderHome("):app.index("const writeEl = $('#home-write-input'")]
-    assert '<a class="write-mine" id="home-write-mine" href="#/me">我写的想法和评论 ›</a>' in home
+    assert '<a class="write-mine" id="home-write-mine" href="#/discover/mine">我写的想法和评论 ›</a>' in home
     assert ".write-foot{display:flex;align-items:center;justify-content:space-between;" in styles
     assert ".write-mine{" in styles
+
+
+def test_discussions_plaza_v01040(client):
+    """v0.104.0：讨论广场前端契约——帖子详情/楼中楼、纯文字帖公开、仅自己可见、我参与的。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 路由：帖子详情 / 我参与的；底栏在详情页隐藏、换底部回帖栏
+    route = app[app.index("async function route("):app.index("async function refreshCurrent(")]
+    assert "path === '/discover/mine'" in route and "path.startsWith('/post/')" in route
+    assert "document.body.classList.remove('post-open');" in app
+    assert "body.post-open .tabbar{display:none}" in styles
+    assert ".post-reply-bar{" in styles and ".reply{" in styles and ".subs{" in styles
+
+    # 帖子详情：主帖 + 楼层 + 楼中楼 + 直接回帖
+    post = app[app.index("function drawPost("):app.index("async function renderPost(")]
+    assert "postMainNode(tree)" in post and "postFloors(tree, main)" in post
+    assert 'class="floor"' in app and "楼中楼" not in app
+    assert "data-reply-to=" in app and "回复 @${replyTarget.name}：" in app
+    assert 'id="post-reply-input"' in post and 'id="post-reply-send"' in post
+    assert 'data-back-to="/discover"' in post
+    assert "挂在${root.title" in post
+    # 公开纯文字帖从 /tree 进入也走帖子详情
+    tree_fn = app[app.index("async function renderTree("):app.index("function drawTree(")]
+    assert "tree.visibility === 'public' && !(tree.root && tree.root.verse_id)" in tree_fn and "drawPost(tree);" in tree_fn
+
+    # 写想法弹层：公开到广场 / 仅自己可见；纯文字帖新建空根公开树
+    write = app[app.index("function openWriteSheet("):app.index("// 兼容旧入口名")]
+    assert "const freeCompose = !editNode && !tree && mode === 'free';" in write
+    assert 'data-vis="public"' in write and 'data-vis="private"' in write
+    assert "谁能看到" in write and "仅自己可见" in write
+    assert "st.visibility === 'private' ? '只存给自己' : '发到讨论广场'" in write
+    assert "body: { root_verse_id: '', visibility: 'public' }," in write
+    assert "已发到讨论广场" in write and "已存为私密想法" in write
+    assert ".write-vis{" in styles and ".write-vis-note{" in styles
+    assert "公开到广场：不挂诗，按纯文字帖发。" in write
+
+    # 我参与的：我发的帖 / 我的回复
+    mine = app[app.index("async function renderDiscoverMine("):app.index("/* ---------- 帖子详情")]
+    assert "api('/me/discussions')" in mine and 'data-back-to="/discover"' in mine
+    assert "function plazaReplyItem(" in app and 'data-card-href="/post/' in app

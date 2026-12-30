@@ -347,12 +347,185 @@ def _imagery_entries(conn: sqlite3.Connection, limit: int) -> list[dict]:
     return entries
 
 
+_POST_SPLIT_RE = re.compile(r"^(.{4,30}?[。！？!?])(.+)$", re.S)
+
+
+def _split_post_text(content: str) -> tuple[str, str]:
+    """纯文字帖拆标题与正文：首行 / 首句作标题，余下作正文；拆不出就整段当正文。"""
+    text = (content or "").strip()
+    if not text:
+        return "", ""
+    first, newline, rest = text.partition("\n")
+    if newline and rest.strip():
+        return first.strip()[:40], rest.strip()
+    m = _POST_SPLIT_RE.match(text)
+    if m and m.group(2).strip():
+        return m.group(1).strip(), m.group(2).strip()
+    return "", text
+
+
+def _visible_tree_nodes(conn: sqlite3.Connection, tree_id: str) -> list:
+    return conn.execute(
+        "SELECT * FROM node WHERE tree_id = ? AND status = 'visible' ORDER BY created_at, id",
+        (tree_id,),
+    ).fetchall()
+
+
+def _main_node_of(conn: sqlite3.Connection, tree, nodes=None, prefer_latest: bool = False):
+    """主帖节点：树主自己写的第一条（自由想法树取最近一条），没有就取最早一条。"""
+    rows = nodes if nodes is not None else _visible_tree_nodes(conn, tree["id"])
+    notes = [n for n in rows if (n["content"] or "").strip()]
+    if not notes:
+        return None
+    own = [n for n in notes if n["author_id"] == tree["owner_id"]]
+    if own:
+        return own[-1] if prefer_latest else own[0]
+    return notes[-1] if prefer_latest else notes[0]
+
+
+def post_from_tree(
+    conn: sqlite3.Connection,
+    tree,
+    nodes=None,
+    prefer_latest: bool = False,
+    collect_replies: bool = True,
+) -> dict | None:
+    """树 = 帖：主帖节点 + 其余节点作楼层回复，聚合成讨论广场一张帖子卡。"""
+    rows = nodes if nodes is not None else _visible_tree_nodes(conn, tree["id"])
+    main = _main_node_of(conn, tree, rows, prefer_latest=prefer_latest)
+    if main is None:
+        return None
+    replies = (
+        [n for n in rows if n["id"] != main["id"] and (n["content"] or "").strip()]
+        if collect_replies
+        else []
+    )
+    kind = "poem" if tree["root_verse_id"] else "text"
+    root = _root_of(conn, tree["root_verse_id"])
+    content = (main["content"] or "").strip()
+    if kind == "text":
+        title, body = _split_post_text(content)
+    else:
+        title, body = "", content
+    last = replies[-1] if replies else None
+    return {
+        "tree_id": tree["id"],
+        "kind": kind,
+        "visibility": tree["visibility"],
+        "owner": {"id": tree["owner_id"], "nickname": _nickname(conn, tree["owner_id"])},
+        "root": root,
+        "main": {
+            "node_id": main["id"],
+            "author": {
+                "id": main["author_id"],
+                "nickname": _nickname(conn, main["author_id"]),
+            },
+            "content": content,
+            "created_at": main["created_at"],
+        },
+        "title": title,
+        "body": body,
+        "reply_count": len(replies),
+        "last_reply": (
+            {
+                "node_id": last["id"],
+                "author": _nickname(conn, last["author_id"]),
+                "content": (last["content"] or "").strip(),
+                "created_at": last["created_at"],
+            }
+            if last
+            else None
+        ),
+        "created_at": main["created_at"],
+        "last_active_at": (last["created_at"] if last else None) or main["created_at"],
+    }
+
+
+def _select_posts(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
+    """讨论广场帖子流：每棵公开树一帖（挂诗帖 + 纯文字帖），按最后活跃倒序。"""
+    rows = conn.execute("SELECT * FROM tree WHERE visibility = 'public'").fetchall()
+    items: list[dict] = []
+    for tree in rows:
+        post = post_from_tree(conn, tree)
+        if post:
+            items.append(post)
+    items.sort(key=lambda x: (x["last_active_at"] or "", x["tree_id"]), reverse=True)
+    return items[:limit]
+
+
+def my_discussions(
+    conn: sqlite3.Connection,
+    user_id: str,
+    limit_posts: int = 50,
+    limit_replies: int = 100,
+) -> dict:
+    """「我参与的」：我发的帖（含仅自己可见）+ 我在公开帖下的回复。"""
+    posts: list[dict] = []
+    for tree in conn.execute(
+        "SELECT * FROM tree WHERE owner_id = ? ORDER BY updated_at DESC, id DESC",
+        (user_id,),
+    ).fetchall():
+        is_free = tree["visibility"] == "private" and not tree["root_verse_id"]
+        post = post_from_tree(conn, tree, prefer_latest=is_free, collect_replies=not is_free)
+        if post:
+            posts.append(post)
+    posts.sort(key=lambda x: (x["last_active_at"] or "", x["tree_id"]), reverse=True)
+
+    tree_cache: dict[str, tuple] = {}
+    replies: list[dict] = []
+    rows = conn.execute(
+        """
+        SELECT n.* FROM node n JOIN tree t ON t.id = n.tree_id
+        WHERE n.author_id = ? AND n.status = 'visible' AND t.visibility = 'public'
+        ORDER BY n.created_at DESC, n.id DESC
+        """,
+        (user_id,),
+    ).fetchall()
+    for row in rows:
+        tree_id = row["tree_id"]
+        if tree_id not in tree_cache:
+            tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+            nodes = _visible_tree_nodes(conn, tree_id) if tree else []
+            main = _main_node_of(conn, tree, nodes) if tree else None
+            tree_cache[tree_id] = (tree, main, {n["id"]: n for n in nodes})
+        tree, main, node_map = tree_cache[tree_id]
+        if tree is None or main is None or row["id"] == main["id"]:
+            continue
+        if not (row["content"] or "").strip():
+            continue
+        parent = node_map.get(row["parent_id"]) if row["parent_id"] else None
+        kind = "poem" if tree["root_verse_id"] else "text"
+        main_content = (main["content"] or "").strip()
+        title, body = _split_post_text(main_content) if kind == "text" else ("", main_content)
+        replies.append(
+            {
+                "node_id": row["id"],
+                "tree_id": tree_id,
+                "content": (row["content"] or "").strip(),
+                "created_at": row["created_at"],
+                "reply_to": _nickname(conn, parent["author_id"]) if parent is not None else "",
+                "post": {
+                    "tree_id": tree_id,
+                    "kind": kind,
+                    "root": _root_of(conn, tree["root_verse_id"]),
+                    "title": title,
+                    "body": body,
+                    "author": _nickname(conn, main["author_id"]),
+                },
+            }
+        )
+        if len(replies) >= limit_replies:
+            break
+    return {"posts": posts[:limit_posts], "replies": replies}
+
+
 def discover_feed(
     conn: sqlite3.Connection,
     limit_trees: int = 100,
     limit_highlights: int = 3,
     limit_themes: int = 8,
     limit_latest: int = 3,
+    limit_posts: int = 100,
 ) -> dict:
     trees = _public_trees(conn)
     featured = trees[0] if trees and trees[0]["public_nodes"] > 0 else None
@@ -399,4 +572,5 @@ def discover_feed(
         "highlights": _select_highlights(conn, limit_highlights, used_keys),
         "trees": shown_trees[:limit_trees],
         "themes": _imagery_entries(conn, limit_themes),
+        "posts": _select_posts(conn, limit_posts),
     }
