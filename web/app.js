@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.3';
-import { normalizeText } from './variants.js?v=0.104.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.3';
-import { openShareCard } from './share-card.js?v=0.104.3';
+import { T2S } from './t2s.js?v=0.104.4';
+import { normalizeText } from './variants.js?v=0.104.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.4';
+import { openShareCard } from './share-card.js?v=0.104.4';
 
 const API = '/api/v1';
 
@@ -2569,12 +2569,30 @@ function drawPost(tree) {
     }
   }
   const paras = Array.isArray(root.paragraphs) ? root.paragraphs.filter(Boolean) : [];
-  const fullPoem = paras.length ? paras.join('\n') : (root.content || root.title || '');
   const anchorLine = root.content || paras[0] || root.title || '';
-  const verse = isText ? '' : `<blockquote class="vquote">
-      <span class="vl poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(anchorLine)}" data-focus="${esc(anchorLine)}">${disp(fullPoem || '未题')}</span>
-      <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
-    </blockquote>`;
+  const rootVerse = tree.__rootVerse || null;
+  // v0.104.4：详情页挂诗区复用树页诗卡排版（居中诗题 + 朝代·作者 + 整诗分行），不再逐句一行、大段朱砂字
+  const stanzasForPost = (rootVerse && rootVerse.poem && rootVerse.poem.stanzas) || root.stanzas;
+  const stanzaHtml = stanzaLines(stanzasForPost, anchorLine);
+  const groupedLines = groupIntoLines(paras);
+  const poemLines = stanzaHtml
+    ? stanzaHtml
+    : groupedLines.length
+      ? renderRows(groupIntoRows(paras), anchorLine, clauseSpans)
+      : `<div class="l">${disp(root.content || root.title || '未题')}</div>`;
+  const prologue = ((rootVerse && rootVerse.prologue) || '').trim();
+  const prologueHtml = prologue ? `<div class="poem-sheet-prologue">${disp(prologue)}</div>` : '';
+  const byline = bylineChips(
+    (rootVerse && rootVerse.dynasty) || root.dynasty,
+    (rootVerse && rootVerse.author) || root.author
+  );
+  const poemTitle = (rootVerse && rootVerse.title) || root.title || '';
+  const verse = isText ? '' : `<section class="root-card post-poem-card">
+      <div class="poem-title poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(anchorLine)}" data-focus="${esc(anchorLine)}">${disp(poemTitle || anchorLine || '未题')}</div>
+      <div class="meta">${byline}</div>
+      ${prologueHtml}
+      <div class="root-poem">${poemLines}</div>
+    </section>`;
   const floors = postFloors(tree, main);
   const count = floors.roots.reduce((n, r) => n + 1 + (floors.subs.get(r.id) || []).length, 0);
   const repliesHtml = floors.roots.length
@@ -2597,7 +2615,6 @@ function drawPost(tree) {
       ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
       ${verse}
       <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
-      ${isText ? '' : `<div class="pf-from">挂在${root.title ? `《${disp(root.title)}》` : '这首诗'}${root.author ? ` · ${disp(root.author)}` : ''}</div>`}
     </article>
     <div class="sec-title"><span>全部回复 ${count}</span><em>按时间</em></div>
     <div class="replies-wrap">${repliesHtml}</div>
@@ -2664,6 +2681,7 @@ function drawPost(tree) {
       });
       toast('回复成功');
       const fresh = await api(`/trees/${encodeURIComponent(tree.id)}`);
+      fresh.__rootVerse = tree.__rootVerse || null;
       drawPost(fresh);
       window.scrollTo(0, document.body.scrollHeight);
     } catch (error) {
@@ -2685,6 +2703,10 @@ async function renderPost(treeId, myEpoch) {
     if (epoch !== myEpoch) return;
     viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
     return;
+  }
+  if (epoch !== myEpoch) return;
+  if (tree.root && tree.root.verse_id) {
+    tree.__rootVerse = await api(`/verses/${encodeURIComponent(tree.root.verse_id)}`, { token: '' }).catch(() => null);
   }
   if (epoch !== myEpoch) return;
   drawPost(tree);
@@ -5411,7 +5433,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.3`),
+      fetch(`./chronicle_sushi.html?v=0.104.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5505,7 +5527,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

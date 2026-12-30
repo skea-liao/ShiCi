@@ -2664,3 +2664,9 @@ body.post-open .tabbar{display:none}
 html[data-theme="dark"] .post-card:hover{border-color:#5a4a3e}
 html[data-theme="dark"] .post-reply-bar{background:rgba(22,19,15,.96)}
 html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
+
+/* v0.104.4：帖子详情挂诗卡——复用树页 poem-title/meta/root-poem 排版，微调间距 */
+.post-poem-card{margin:10px 0 12px;padding:12px 12px 10px;text-align:center}
+.post-poem-card .poem-title{margin-bottom:2px}
+.post-poem-card .meta{margin-top:2px}
+.post-poem-card .root-poem{margin-top:8px}
