@@ -2572,11 +2572,11 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .anchor-note .anchor-choice.anchor-skip{justify-content:center;border-style:dashed;color:var(--ink-2);font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 
 /* ── 讨论广场（v0.104.0）：帖子流 / 帖子详情 / 我参与的 ── */
-.plaza-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:2px 2px 12px}
-.plaza-title{font-family:"Noto Serif SC","Songti SC","STSong",serif;font-size:calc(20px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:2px;line-height:1.25;color:var(--ink)}
-.plaza-sub{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:5px;letter-spacing:.3px;line-height:1.5}
-.plaza-write{flex:none;background:var(--accent);color:#fff;border-radius:19px;padding:7px 13px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;white-space:nowrap;box-shadow:0 2px 8px rgba(168,80,58,.25)}
-.plaza-write:active{transform:scale(.97);background:#8f422e}
+.plaza-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 12px}
+.plaza-title{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px;line-height:1.25;color:var(--ink)}
+.plaza-sub{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:4px;letter-spacing:.3px;line-height:1.5}
+.plaza-write{flex:none;color:var(--accent);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.3px;padding:4px 2px;white-space:nowrap}
+.plaza-write:active{opacity:.65}
 .plaza-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
 .plaza-bar .seg{display:inline-flex;background:var(--line);border-radius:12px;padding:3px;gap:2px}
 .plaza-bar .seg .seg-btn{padding:5px 14px;border-radius:9px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.8px;line-height:1.4;transition:.18s}
@@ -2600,7 +2600,7 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
 .p-tag.self{color:var(--gold);background:rgba(176,141,79,.13);border:1px solid rgba(176,141,79,.4)}
 .vquote{display:block;margin:9px 0 0;padding:8px 11px;background:var(--paper);border-left:2px solid var(--accent);border-radius:0 9px 9px 0}
-.vquote .vl{display:block;font-family:"Noto Serif SC","Songti SC","STSong",serif;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.6px;line-height:1.55;color:var(--accent);word-break:break-word}
+.vquote .vl{display:block;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.6px;line-height:1.55;color:var(--accent);word-break:break-word}
 .vquote .vs{display:block;margin-top:3px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .p-title{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.55;color:var(--ink);margin:9px 0 0}
 .p-text{margin-top:7px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.68;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}
@@ -2663,5 +2663,4 @@ body.post-open .tabbar{display:none}
 
 html[data-theme="dark"] .post-card:hover{border-color:#5a4a3e}
 html[data-theme="dark"] .post-reply-bar{background:rgba(22,19,15,.96)}
-html[data-theme="dark"] .plaza-write:active,
 html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}

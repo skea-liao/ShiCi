@@ -967,7 +967,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.1" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.2" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1095,7 +1095,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.1" in app
+    assert "./novel_xinqiji/index.html?v=0.104.2" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1154,7 +1154,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.1" in app
+    assert "./novel_xinqiji/index.html?v=0.104.2" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1587,6 +1587,12 @@ def test_discussions_plaza_v01040(client):
     assert "document.body.classList.remove('post-open');" in app
     assert "body.post-open .tabbar{display:none}" in styles
     assert ".post-reply-bar{" in styles and ".reply{" in styles and ".subs{" in styles
+
+    # v0.104.2：讨论页顶部收敛——去掉副标题与红色胶囊按钮；诗句引文用站内正文无衬线字体
+    assert "plaza-sub" not in app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
+    assert '.plaza-write{' in styles and "background:var(--accent)" not in styles[styles.index(".plaza-write{"):styles.index(".plaza-bar{")]
+    vq = styles[styles.index(".vquote .vl{"):styles.index(".vquote .vs{")]
+    assert "font-family" not in vq
 
     # 帖子详情：主帖 + 楼层 + 楼中楼 + 直接回帖
     post = app[app.index("function drawPost("):app.index("async function renderPost(")]
