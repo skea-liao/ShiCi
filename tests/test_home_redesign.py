@@ -42,16 +42,17 @@ def test_home_three_blocks_frontend_contract(client):
     assert "api('/people/board', { token: '' })" in home
     assert "data-people-shuffle" in home and "data-people-resume" in home
     assert 'id="home-people-grid" data-people-grid' in home
-    # 换一批：随机抽没看过的人（一轮看完再重开），并且记住当前一屏与已看集合
-    assert "const HOME_PEOPLE_ROLL_KEY = 'shici.people.roll';" in app
-    assert "function readPeopleRoll()" in app and "function writePeopleRoll(roll)" in app
+    # 换一批：首屏固定为综合排名前 9，每次回首页都重新拉取并重置；
+    # 本页内换一批从没看过的人里随机抽，不落本地存储
+    assert "shici.people.roll" not in app
+    assert "readPeopleRoll" not in app and "writePeopleRoll" not in app
     assert "function shuffledCopy(list)" in app
     assert "const unseen = homePeople.filter((p) => !homeSeen.has(p.author));" in home
     assert "let picked = shuffledCopy(unseen).slice(0, HOME_PEOPLE_BATCH);" in home
     assert "homeSeen = new Set(picked.map((p) => p.author));" in home
-    assert "homePeople.slice(0, HOME_PEOPLE_BATCH).map((p) => p.author)" in home
-    assert "const saved = readPeopleRoll();" in home
-    assert "savePeopleRoll();" in home
+    assert "const first = homePeople.slice(0, HOME_PEOPLE_BATCH);" in home
+    assert "homeShown = first.map((p) => p.author);" in home
+    assert "homeSeen = new Set(homeShown);" in home
     assert 'class="pcard" href="#/author/${encodeURIComponent(p.author)}"' in home
     assert "<b>${fmtNumber(p.comment_count || 0)}</b><span>评论</span>" in home
     assert "按知名度与评论数综合排序" in home and 'href="#/people"' in home

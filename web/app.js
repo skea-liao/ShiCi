@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.2';
-import { normalizeText } from './variants.js?v=0.101.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.2';
-import { openShareCard } from './share-card.js?v=0.101.2';
+import { T2S } from './t2s.js?v=0.101.3';
+import { normalizeText } from './variants.js?v=0.101.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.3';
+import { openShareCard } from './share-card.js?v=0.101.3';
 
 const API = '/api/v1';
 
@@ -1799,28 +1799,8 @@ async function refreshCurrent() {
 
 const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江'];
 const HOME_PEOPLE_BATCH = 9;
-// 人物板翻页记忆：shown 是当前一屏，seen 是这一轮已经展示过的人。
-// 换一批从没看过的池里随机抽，一轮看完再重开；离开再回来停留在上次那一屏。
-const HOME_PEOPLE_ROLL_KEY = 'shici.people.roll';
-
-function readPeopleRoll() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(HOME_PEOPLE_ROLL_KEY) || 'null');
-    if (!raw || !Array.isArray(raw.shown)) return null;
-    return {
-      shown: raw.shown.filter((x) => typeof x === 'string'),
-      seen: Array.isArray(raw.seen) ? raw.seen.filter((x) => typeof x === 'string') : [],
-    };
-  } catch (e) {
-    return null;
-  }
-}
-
-function writePeopleRoll(roll) {
-  try {
-    localStorage.setItem(HOME_PEOPLE_ROLL_KEY, JSON.stringify(roll));
-  } catch (e) { /* 隐私模式下不记忆，不影响浏览 */ }
-}
+// 首页人物板：首屏固定是当前综合排名前 9（每次回首页都重新拉取并重置）；
+// 本页内点「换一批」才从没看过的人里随机抽，离开首页再回来重新从第一组开始。
 
 function shuffledCopy(list) {
   const arr = list.slice();
@@ -1973,11 +1953,6 @@ async function renderHome(myEpoch) {
   let homePeople = [];
   let homeShown = [];
   let homeSeen = new Set();
-  const byAuthor = (names) => {
-    const want = new Set(names);
-    return homePeople.filter((p) => want.has(p.author));
-  };
-  const savePeopleRoll = () => writePeopleRoll({ shown: homeShown, seen: Array.from(homeSeen) });
   const drawPeople = (list) => {
     if (!gridEl) return;
     if (!list.length) {
@@ -2008,23 +1983,17 @@ async function renderHome(myEpoch) {
     const rank = new Map(homePeople.map((p, i) => [p.author, i]));
     picked.sort((a, b) => (rank.get(a.author) ?? 0) - (rank.get(b.author) ?? 0));
     homeShown = picked.map((p) => p.author);
-    savePeopleRoll();
     drawPeople(picked);
   };
   try {
     const data = await api('/people/board', { token: '' });
     if (epoch !== myEpoch) return;
+    // 接口已按综合分排序；每次进首页都从第一名重新取前 9 人，评论变化后自动反映
     homePeople = Array.isArray(data.items) ? data.items : [];
-    const valid = new Set(homePeople.map((p) => p.author));
-    const saved = readPeopleRoll();
-    let shown = saved ? saved.shown.filter((n) => valid.has(n)) : [];
-    const wantCount = Math.min(HOME_PEOPLE_BATCH, homePeople.length);
-    if (shown.length < wantCount) shown = homePeople.slice(0, HOME_PEOPLE_BATCH).map((p) => p.author);
-    const seen = saved ? saved.seen.filter((n) => valid.has(n)) : [];
-    homeShown = shown;
-    homeSeen = new Set([...seen, ...shown]);
-    savePeopleRoll();
-    drawPeople(byAuthor(shown));
+    const first = homePeople.slice(0, HOME_PEOPLE_BATCH);
+    homeShown = first.map((p) => p.author);
+    homeSeen = new Set(homeShown);
+    drawPeople(first);
   } catch (error) {
     if (epoch === myEpoch && gridEl) {
       gridEl.innerHTML = '<div class="empty" style="grid-column:1/-1">人物载入失败，稍后再试</div>';
@@ -4892,7 +4861,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.2`),
+      fetch(`./chronicle_sushi.html?v=0.101.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4986,7 +4955,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
