@@ -282,7 +282,6 @@
 | 5a3 | GET | `/api/v1/people/board` | 首页「读人物」人物板：池 = 28 位固定名家（含毛泽东）+ 教材/选本诗人 + 订阅过的 + 公开评论提到过的诗人，仅诗库有作者页者；返回总评论数与知名度并按综合分排序（匿名可用，v0.101.0；v0.101.2 扩池） |
 | 5a4 | GET | `/api/v1/people/guide` | 人物志群像页：同一处境不同回答（4 组 × 4 人）、按活法看人物（19 个活法标签 / 140 位策展人物 + 实时存诗数/评论数/资料标）、深读人物入口、全库作者数（匿名可用，v0.101.7；v0.101.9 扩池） |
 | 5a5 | GET | `/api/v1/people/random` | 随机遇见一位不在策展名单里的诗人，返回 `{author, dynasty}`（匿名可用，v0.101.7） |
-| 5a6 | GET | `/api/v1/people/life/{tag}` | 按活法标签列出该标签下的全部策展人物（含存诗/评论/资料标；`全部` 返回整份名册；未知标签 404；匿名可用） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
@@ -543,7 +542,6 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
 - 公开的人物志评论（含回复）凡 `verse_links` 命中某首诗，即同步进入该诗的诗评 `/poems/{poem_id}/comments`、诗卡 `comment_count` / `my_comment`、作者页评论与共读池；评论弹层里的诗句链接点开全诗时直达「关于这首诗的评论」。私密作品与回收站作品评论不进入任何公开聚合，只计入作者本人 `my_comment`。
 
-- `GET /api/v1/people/life/{tag}` 活法标签页（匿名可读）：返回 `{tag, total, chips, people}`。`tag` 取 `/people/guide` 的 `chips` 之一，`全部` 返回整份 140 人名册；`people` 结构与 `/people/guide` 的 `people` 完全一致，按策展顺序排列（存诗数与评论数同口径、缓存共享）；未知标签 `404`。前端点击活法标签即进入该页，列出该标签下的所有人物，人物卡仍可点人进作者详情、点诗句看全诗、点标签切到其他活法。
 - `GET /api/v1/people/guide` 人物志群像页（匿名可读）：返回 `{scenes, chips, people, deep, author_total}`。`scenes` 为 4 组「同一处境，不同回答」（被贬之后 / 边塞风沙 / 乱世之中 / 退隐山野），每组 4 人，含 `author / dynasty / quote / mood`；`chips` 为 19 个活法筛选项（全部 / 被贬 / 边塞 / 乱世 / 隐居 / 布衣 / 少年成名 / 亡国 / 漫游 / 苦吟 / 忠烈 / 闺阁 / 禅意 / 狂放 / 怀古 / 市井 / 大器晚成 / 早逝 / 忧民）；`people` 为 140 位策展人物，含 `author / dynasty / life / quote / oneline / poem_count / comment_count / materials`，其中 `poem_count` 与 `/authors/{author}` 同口径（一次批量扫描、首句去重后的 total，按库指纹落盘 `<db>.people_guide.json`），`comment_count` 复用人物板扫描与缓存，`materials` 为已收录资料标（长文 / 年谱 / 小说）；`deep` 为深读人物（苏轼长文主卡 + 年谱 / 小说小卡，含跳转 slug）；`author_total` 为全库作者数。
 
 #### GET `/api/v1/verses/{verse_id}`
@@ -1154,6 +1152,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.101.11`：撤回 GET /api/v1/people/life/{tag}；活法标签恢复人物志群像页原地筛选
 - `0.101.10`：新增 GET /api/v1/people/life/{tag}（按活法列全部人物；全部返回整份名册）
 - `0.101.9`：无接口变更；GET /api/v1/people/guide 的 chips 扩至 19 项、people 扩至 140 位，存诗数磁盘缓存按库指纹自动重算
 - `0.101.8`：无接口变更；GET /api/v1/people/guide 的存诗数磁盘缓存改用稳定库指纹，重启不失效

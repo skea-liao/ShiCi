@@ -605,26 +605,6 @@ def guide_payload(conn: sqlite3.Connection, db_path: str) -> dict:
     }
 
 
-def life_payload(conn: sqlite3.Connection, db_path: str, tag: str) -> dict | None:
-    """按活法标签列出该标签下的全部策展人物（「全部」返回整份名册）。
-
-    未知标签返回 None，由接口层转 404；返回结构与 /people/guide 的 people 一致，
-    前端复用同一张人物卡，点人 / 点诗句 / 点标签的交互与群像页保持统一。
-    """
-    name = str(tag or "").strip()
-    if name not in GUIDE_CHIPS:
-        return None
-    people, _ = _people_with_stats(conn, db_path)
-    if name != GUIDE_CHIPS[0]:
-        people = [p for p in people if name in (p.get("life") or [])]
-    return {
-        "tag": name,
-        "total": len(people),
-        "chips": list(GUIDE_CHIPS),
-        "people": people,
-    }
-
-
 _NAME_RE = re.compile(r"^[\u4e00-\u9fff·]{2,6}$")
 
 

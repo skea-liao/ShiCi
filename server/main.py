@@ -1164,15 +1164,6 @@ def get_people_guide(conn=Depends(get_db)):
     return people_guide_mod.guide_payload(conn, str(db_path()))
 
 
-@app.get("/api/v1/people/life/{tag}")
-def get_people_life(tag: str, conn=Depends(get_db)):
-    """按活法标签列出该标签下的全部策展人物（匿名可用；「全部」返回整份名册）。"""
-    data = people_guide_mod.life_payload(conn, str(db_path()), tag)
-    if data is None:
-        raise ApiError("NOT_FOUND", 404, "没有这个活法标签")
-    return data
-
-
 @app.get("/api/v1/people/random")
 def get_people_random():
     """随机遇见一位不在策展名单里的诗人（匿名可用）。"""
