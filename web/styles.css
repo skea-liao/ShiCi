@@ -1433,38 +1433,63 @@ a.me-item:active{background:var(--accent-soft)}
   font-size:calc(12px * var(--font-scale) * var(--viewport-scale)) !important;color:var(--accent) !important;
 }
 
-/* ── 桌面宽屏适配（舒适单栏） ──
-   820px 以上：导航从底部移到顶部、内容加宽、弹层由底部抽屉改为居中卡片；
+/* ── 桌面宽屏适配（左侧竖排导航 + 舒适单栏） ──
+   820px 以上：导航从底部横栏改为左侧竖排侧栏（品牌印章 + 五个入口），
+   主内容在右侧单栏居中、顶部 sticky 搜索栏；弹层由底部抽屉改为居中卡片；
    字号在用户自己的档位之上叠加 1.18 倍（--viewport-scale），不动用户设置。 */
 @media(min-width:820px){
-  :root{--viewport-scale:1.18;--desk-head-h:92px}
+  :root{--viewport-scale:1.18}
   body{background:#e9e2d6}
 
   .app{
-    max-width:860px;
-    padding-bottom:0;               /* 原为固定底栏留位，导航置顶后不再需要 */
-    display:flex;flex-direction:column;
+    max-width:980px;
+    padding-bottom:0;               /* 原为固定底栏留位，导航移到侧栏后不再需要 */
+    display:flex;align-items:flex-start;
+    min-height:100vh;
   }
-  .app-header{order:1;position:sticky;top:0;z-index:60}
+
+  /* 左侧竖排导航：固定贴左，不占内容顶部，也不再压住页面 */
   .tabbar{
-    order:2;
-    position:sticky;top:var(--desk-head-h);left:auto;transform:none;
-    width:100%;max-width:none;
+    order:1;flex:0 0 92px;width:92px;max-width:none;
+    position:sticky;top:0;left:auto;bottom:auto;transform:none;
+    height:100vh;
+    flex-direction:column;justify-content:flex-start;gap:5px;
+    padding:18px 9px 16px;
     background:rgba(255,253,248,.97);
-    border-top:0;border-bottom:1px solid var(--line);
-    padding:7px 0;z-index:59;
+    border-top:0;border-right:1px solid var(--line);border-bottom:0;
+    z-index:60;
   }
-  .tab{font-size:calc(12px * var(--font-scale) * var(--viewport-scale))}
+  /* 侧栏顶部的品牌印章（纯装饰，不抢导航） */
+  .tabbar::before{
+    content:"诗";
+    display:flex;align-items:center;justify-content:center;flex:none;
+    width:40px;height:40px;margin:0 auto 14px;border-radius:12px;
+    background:var(--accent);color:#fffdf8;
+    font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;
+    font-size:calc(24px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1;
+    box-shadow:0 5px 14px rgba(168,80,58,.26);
+  }
+  .tab{
+    flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:3px;padding:9px 4px;border-radius:12px;line-height:1.25;
+    font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  }
+  .tab i{height:20px}
   .tab i svg{width:20px;height:20px}
-  /* 桌面置顶态：圆钮不再向上负 margin 顶出栏外 */
+  .tab.on{background:var(--accent-soft)}
+  .tab-people{font-weight:700}
   .tab-people .people-orb{
-    width:34px;height:34px;margin:0 auto 1px;
+    width:34px;height:34px;margin:0 0 2px;
     box-shadow:0 2px 7px rgba(168,80,58,.28);border-width:2px;
   }
-  #view{order:3;flex:1}
+
+  .app-main{order:2;flex:1;min-width:0;display:flex;flex-direction:column;min-height:100vh}
+  .app-header{position:sticky;top:0;z-index:50}
+  /* 桌面首页自带「查诗词」搜索区，顶部品牌栏不再重复出现，首页从第一屏铺起 */
+  body.on-home .app-header{display:none}
+  #view{flex:1}
   .page{padding:18px 26px 28px}
   .page.tree-page{padding:14px 20px 24px}
-  .home-page{min-height:calc(100vh - 212px)}
 
   .sheet-overlay{align-items:center}
   .sheet{

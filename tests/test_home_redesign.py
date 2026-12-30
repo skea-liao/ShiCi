@@ -98,6 +98,10 @@ def test_home_three_blocks_frontend_contract(client):
     assert "const pageEl = viewEl.querySelector('.home-page');" in home
     assert "pageEl.style.minHeight = `${Math.max(0, Math.round(window.innerHeight - top - barH))}px`;" in home
     assert "window.addEventListener('resize', fitHome, { passive: true });" in home
+    # v0.101.17：桌面端（左侧导航）也由 fitHome 填满视口，仅底部 fixed 的导航才扣高度
+    assert "const barFixed = bar && getComputedStyle(bar).position === 'fixed';" in home
+    assert "const top = pageEl.offsetTop;" in home
+    assert "window.innerWidth >= 820" not in home
 
 
 def test_my_page_tabs_and_my_path_move(client):

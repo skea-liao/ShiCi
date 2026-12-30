@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.16';
-import { normalizeText } from './variants.js?v=0.101.16';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.16';
-import { openShareCard } from './share-card.js?v=0.101.16';
+import { T2S } from './t2s.js?v=0.101.17';
+import { normalizeText } from './variants.js?v=0.101.17';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.17';
+import { openShareCard } from './share-card.js?v=0.101.17';
 
 const API = '/api/v1';
 
@@ -1865,18 +1865,19 @@ async function renderHome(myEpoch) {
     </section>
   </section>`;
 
-  // 首页填满一屏：按「视口 − 页面顶部 − 底栏」给页面设最小高度，
-  // 读人物网格随剩余空间伸展吃掉底部留白；桌面端导航在顶部，交给媒体查询。
+  // 首页填满一屏：按「视口 − 页面顶部 − 底部固定栏」给页面设最小高度，
+  // 读人物网格随剩余空间伸展吃掉底部留白。手机端有底部横栏，桌面端是左侧竖栏，
+  // 只有底部 fixed 的导航才占高度；页面顶部用 offsetTop 量（滚动时不漂移）。
   const pageEl = viewEl.querySelector('.home-page');
   const fitHome = () => {
     if (!pageEl || !pageEl.isConnected) {
       window.removeEventListener('resize', fitHome);
       return;
     }
-    if (window.innerWidth >= 820) { pageEl.style.minHeight = ''; return; }
     const bar = document.querySelector('.tabbar');
-    const barH = bar ? bar.getBoundingClientRect().height : 0;
-    const top = pageEl.getBoundingClientRect().top + window.scrollY;
+    const barFixed = bar && getComputedStyle(bar).position === 'fixed';
+    const barH = barFixed ? bar.getBoundingClientRect().height : 0;
+    const top = pageEl.offsetTop;
     pageEl.style.minHeight = `${Math.max(0, Math.round(window.innerHeight - top - barH))}px`;
   };
   fitHome();
@@ -5043,7 +5044,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.16`),
+      fetch(`./chronicle_sushi.html?v=0.101.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5137,7 +5138,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.16`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

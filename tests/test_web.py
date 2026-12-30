@@ -471,17 +471,25 @@ def test_web_my_path_home(client):
 
 
 def test_web_desktop_layout(client):
-    """桌面宽屏适配：字号叠加 --viewport-scale、内容加宽、导航置顶、弹层居中，手机端不受影响。"""
+    """桌面宽屏适配：字号叠加 --viewport-scale、左侧竖排导航、弹层居中，手机端不受影响。"""
     styles = client.get("/app/styles.css").text
+    html = client.get("/app/index.html").text
     # 设备基准变量：默认 1（手机），桌面档抬升；所有字号同时乘两个系数
     assert "--viewport-scale:1" in styles
     assert "--viewport-scale:1.18" in styles
     assert "var(--font-scale) * var(--viewport-scale)" in styles
-    # 宽屏断点：加宽内容、导航由 fixed 底栏改为 sticky 顶栏、用 flex order 重排
+    # 宽屏断点：左侧竖排导航（不再用顶部 sticky 横栏，也不再遮挡首页）+ 主内容列
     assert "@media(min-width:820px)" in styles
-    assert "max-width:860px" in styles
-    assert "order:1" in styles and "order:2" in styles and "order:3" in styles
-    assert "position:sticky;top:var(--desk-head-h)" in styles
+    assert "max-width:980px" in styles
+    assert 'class="app-main"' in html
+    assert ".app-main{order:2;flex:1;min-width:0;display:flex;flex-direction:column;min-height:100vh}" in styles
+    assert "flex-direction:column;justify-content:flex-start;gap:5px" in styles
+    assert ".tabbar::before{" in styles
+    assert "position:sticky;top:0;left:auto;bottom:auto;transform:none" in styles
+    # 桌面首页隐藏重复的顶部品牌栏（首页自带查诗词），首页从第一屏铺起不被遮挡
+    assert "body.on-home .app-header{display:none}" in styles
+    assert "--desk-head-h" not in styles
+    assert ".home-page{min-height:calc(100vh - 212px)}" not in styles
     # 弹层由底部抽屉（flex-end）在桌面改为居中卡片（center）
     assert ".sheet-overlay{align-items:center}" in styles
     # 手机端原样：底部导航、底部抽屉仍在默认样式里
@@ -937,7 +945,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.101.16" in chronicle
+    assert "./chronicle_sushi.html?v=0.101.17" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1065,7 +1073,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.101.16" in app
+    assert "./novel_xinqiji/index.html?v=0.101.17" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1124,7 +1132,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.101.16" in app
+    assert "./novel_xinqiji/index.html?v=0.101.17" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
