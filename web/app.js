@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.6';
-import { normalizeText } from './variants.js?v=0.104.6';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.6';
-import { openShareCard } from './share-card.js?v=0.104.6';
+import { T2S } from './t2s.js?v=0.104.7';
+import { normalizeText } from './variants.js?v=0.104.7';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.7';
+import { openShareCard } from './share-card.js?v=0.104.7';
 
 const API = '/api/v1';
 
@@ -2324,7 +2324,7 @@ function plazaPostCard(post) {
   const isText = post.kind === 'text';
   const priv = post.visibility === 'private';
   const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
-  const shown = rootFirst || root.title || '';
+  const shown = completeVerse(rootFirst || root.title || '', root.paragraphs) || rootFirst || root.title || '';
   const src = `${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}`;
   // v0.104.6：以用户帖子内容为主体，诗句退为正文下方一行轻量挂靠信息（点开可看全诗）
   const verse = isText ? '' : `<div class="p-anchor poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">
@@ -5434,7 +5434,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.6`),
+      fetch(`./chronicle_sushi.html?v=0.104.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5528,7 +5528,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.6`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.7",
+        "date": "2026-12-30",
+        "title": '挂诗整句补全',
+        "changes": [
+            '讨论广场卡片下方轻标注改为完整整句（如「人生不满百，一别费三年。」），不再只显示前半句',
+        ],
+    },
+    {
         "version": "0.104.6",
         "date": "2026-12-30",
         "title": '内容为主、诗句为辅',
