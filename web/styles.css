@@ -2710,6 +2710,7 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .pitem-poem{margin-top:7px;padding-left:8px;border-left:2px solid var(--accent-soft);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);word-break:break-word;cursor:pointer}
 .pitem-poem .pp-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
 .pitem-poem .pp-src{margin-left:5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.pitem-poem::after{display:none}
 .pitem-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.4;color:var(--ink-3)}
 .pitem-foot .pf-rep{color:var(--ink-2);font-weight:600}
 .pitem-foot .pf-rep.zero{color:var(--ink-3);font-weight:400}
