@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.11';
-import { normalizeText } from './variants.js?v=0.101.11';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.11';
-import { openShareCard } from './share-card.js?v=0.101.11';
+import { T2S } from './t2s.js?v=0.101.12';
+import { normalizeText } from './variants.js?v=0.101.12';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.12';
+import { openShareCard } from './share-card.js?v=0.101.12';
 
 const API = '/api/v1';
 
@@ -1841,11 +1841,10 @@ async function renderHome(myEpoch) {
     </section>
 
     <section class="hb" id="home-write-box" aria-label="写想法">
-      <div class="hb-head"><h2>写想法</h2><span class="hb-tip">有想法就写，诗句自动匹配</span></div>
+      <div class="hb-head"><h2>写想法</h2></div>
       <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
       <div class="write-match" id="home-write-match" hidden></div>
       <div class="write-foot">
-        <span class="write-hint">停笔即匹配，认不出也会帮你找一首</span>
         <button class="write-go" id="home-write-go" type="button">写下来</button>
       </div>
     </section>
@@ -1861,7 +1860,6 @@ async function renderHome(myEpoch) {
       <div class="resume-line" id="home-resume-line"></div>
       <div class="people-grid" id="home-people-grid" data-people-grid>${loading('整理人物…')}</div>
       <div class="people-foot">
-        <span class="sort-note">按知名度与评论数综合排序</span>
         <a class="people-all" href="#/people">全部人物志 ›</a>
       </div>
     </section>
@@ -1954,9 +1952,10 @@ async function renderHome(myEpoch) {
   const resumeLine = $('#home-resume-line', viewEl);
   const last = readLastRead();
   if (resumeLine) {
+    resumeLine.hidden = !last;
     resumeLine.innerHTML = last
       ? `<span class="resume-tag">上次读到</span><b>${disp(last.title || last.id || '')}</b><span class="r-txt">${last.detail ? `· ${disp(last.detail)}` : ''}</span>`
-      : `<span class="resume-tag">接着读</span><span class="r-txt">读完一篇，下次从这里继续</span>`;
+      : '';
   }
   const resumeBtn = $('[data-people-resume]', viewEl);
   if (resumeBtn) {
@@ -5030,7 +5029,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.11`),
+      fetch(`./chronicle_sushi.html?v=0.101.12`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5124,7 +5123,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.11`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.12`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

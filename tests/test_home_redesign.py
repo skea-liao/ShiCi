@@ -58,8 +58,11 @@ def test_home_three_blocks_frontend_contract(client):
     assert "homeSeen = new Set(homeShown);" in home
     assert 'class="pcard" href="#/author/${encodeURIComponent(p.author)}"' in home
     assert "<b>${fmtNumber(p.comment_count || 0)}</b><span>评论</span>" in home
-    assert "按知名度与评论数综合排序" in home and 'href="#/people"' in home
-    assert "全部人物志 ›" in home
+    assert 'href="#/people"' in home and "全部人物志 ›" in home
+    # v0.101.12：首页提示语精简——写想法 / 读人物不再堆说明文案，排序说明与空态提示撤掉
+    assert "有想法就写，诗句自动匹配" not in home
+    assert "停笔即匹配" not in app and "write-hint" not in home
+    assert "按知名度与评论数综合排序" not in home and "sort-note" not in home
     # 首页隐藏顶栏搜索，避免两个搜索框；其余页面仍保留
     assert "document.body.classList.toggle('on-home', path === '/' || path === '')" in app
     assert "body.on-home .search-zone{display:none}" in styles
@@ -73,8 +76,18 @@ def test_home_three_blocks_frontend_contract(client):
         ".home-page{", ".hb{", ".hb-head{", ".hb .search{", ".write-input{",
         ".write-match{", ".write-go{", ".p-act{", ".p-act.primary{",
         ".resume-line{", ".people-grid{", ".pcard{", ".pcard-num{",
+        ".resume-line[hidden]{display:none}",
     ):
         assert sel in styles, sel
+    # v0.101.12：首页字号整体收一档，与人物志 / 评论等页面一致
+    for spec in (
+        ".hb-head h2{font-size:calc(14px",
+        ".pcard-top b{font-size:calc(12.5px",
+        ".pcard-num b{font-size:calc(13.5px",
+        ".write-input{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:calc(12.5px",
+    ):
+        assert spec in styles, spec
+    assert ".write-hint{" not in styles and ".sort-note{" not in styles
 
 
 def test_my_page_tabs_and_my_path_move(client):
@@ -133,7 +146,8 @@ def test_read_progress_and_resume_contract(client):
     assert "/chronicle/${encodeURIComponent(last.id)}?resume=1" in home_path
     home = _fn_slice(app, "async function renderHome(myEpoch)", "async function renderMyPath(")
     assert "const last = readLastRead();" in home
-    assert "上次读到" in home and "读完一篇，下次从这里继续" in home
+    assert "上次读到" in home and "读完一篇，下次从这里继续" not in home
+    assert "resumeLine.hidden = !last;" in home
     assert "const target = homeResumePath(cur);" in home and "if (target) navigate(target);" in home
 
     # 四类资料页接入：长文 / 共建作品 / 年谱走 bindDocReadProgress，小说走独立进度
