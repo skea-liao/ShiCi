@@ -25,7 +25,13 @@
 
 ## 当前阶段
 
-**当前版本：`0.104.23`**（2026-12-30，线上已同步；测试 392 passed / 9 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
+**当前版本：`0.104.23`**（2026-12-30，线上已同步；测试 416 passed / 9 skipped / 1 deselected；临时入口 `http://101.34.205.36:8100/app/`）。
+
+### v0.104 最近进展（2026-12-30）
+
+- **v0.104.19 意见反馈与管理后台**：`server/admin.py` + `feedback` / `user_activity` 表；`POST /api/v1/feedback`、`POST /api/v1/me/ping`、`POST /api/v1/admin/login`、`GET /api/v1/admin/overview|users|feedback`、`POST /api/v1/admin/feedback/{id}/status`。管理口令走 `SHICI_ADMIN_PASSWORD` 环境变量（见云端部署节），HMAC 管理令牌 `X-Admin-Token` 存 `sessionStorage`，12 小时有效；入口在「我的 → 设置 → 意见反馈 / 管理后台」。
+- **v0.104.20–v0.104.23「我的」页改版**：主页面收敛为一屏（头像行、我的诗路、我参与的、消息、设置、检查更新、回收站、夜间模式、退出登录），每行独立白卡、朱砂线性图标；新增 `#/me/settings` 设置二级页（字号、简体繁体、操作指引、隐私、意见反馈、管理后台、诗词库）与 `#/me/path` 我的诗路二级页（直接复用 `renderMyPath`，布局未动），旧 `#/journal` 兼容到 `#/me/path`；「关于」改「检查更新」、「新手指引」改「操作指引」。v0.104.22 补消息铃铛图标消除 `undefined`、收紧一屏间距、顶栏/二级返回条/页面/底栏统一 `--paper-tex` 纸色纹理；v0.104.23 修 `.me-btn-row` 的 `background:transparent` 覆盖 `.me-item` 卡片底色导致消息与夜间模式行透明的问题，新增层叠回归测试。token 失效触发 `clearSession()` 时 `renderMe()` 自动回落未登录态。
+- **线上数据清理（2026-12-30）**：按白名单删除 45 个测试用户及 1 测试帖 / 2 节点 / 16 `theme_tree` / 6 subscription / 1 notification，保留 3 个真实用户（鲁镇老廖、陀二、文）及 31 帖 / 54 回复 / 20 划线 / 3 订阅 / 3 通知。备份 `/opt/shici/data/backups/cleanup-test-users-20261230-185912.json`。
 
 ### 近期进展（v0.88.0 – v0.102.0）
 
@@ -122,11 +128,11 @@
 - **v0.104.16** 桌面首页布局适配
 - **v0.104.17** 首页读人物改为四行
 - **v0.104.18** 首页刚好一屏
-- **v0.104.19** 意见反馈与管理后台
-- **v0.104.20** 我的页面改版
-- **v0.104.21** 我的页面改版
-- **v0.104.22** 我的页面改版
-- **v0.104.23** 我的页面改版
+- **v0.104.19** 意见反馈与管理后台（活跃统计、口令保护、普通用户不可读）
+- **v0.104.20** 我的页面改版（一屏主页面 + 设置 / 我的诗路二级页）
+- **v0.104.21** 我的页面改版（未登录态设置页隐藏隐私入口）
+- **v0.104.22** 我的页面改版（补消息铃铛图标、一屏压紧、纸色纹理统一、token 失效回落）
+- **v0.104.23** 我的页面改版（修 button 行透明底，消息 / 夜间模式与其他行白卡一致）
 ### 历史阶段（v0.7.1 – v0.87.0）
 
 页面原型与视觉重做 → 诗词库扩至 93.2 万首 / 992.7 万句与 FTS5 全文检索 → 一段话逐句关联全诗 → 朝代/作者/意象索引与内容线索 → 苏轼长文共建批注与年谱/小说收录 → 人物志前置与诗库两栏目重构 → 一首诗 = 一棵树（v0.87.0，详见下）。逐版记录见 `server/changelog_data.py` 与下方版本小节。
@@ -1141,7 +1147,7 @@ v0.71.0 上线后按「改完再深度检查」复核，再修一轮：
   git remote set-url origin "https://oauth2:${GITHUB_TOKEN}@github.com/skea-liao/ShiCi.git"
   ```
   若 `/workspace/.gh_token` 不存在（换环境），需要用户重新提供 PAT 写入该文件（权限 600），不要复用只读的连接器 OAuth token（它 push 会 403）。
-- 版本标签：`git tag` 历史打到 `v0.24.5`（之后各版未逐一打 tag，以 commit message + `VERSION` 为准）；当前 `v0.100.29`（commit `654ccaf`，以 `VERSION` 与 `git log --oneline -1` 为准）；发版流程见 `RULES.md`。
+- 版本标签：`git tag` 历史打到 `v0.24.5`（之后各版未逐一打 tag，以 commit message + `VERSION` 为准）；当前 `v0.104.23`（以 `VERSION` 与 `git log --oneline -1` 为准）；发版流程见 `RULES.md`。
 
 ## 已完成
 
@@ -1200,7 +1206,7 @@ v0.71.0 上线后按「改完再深度检查」复核，再修一轮：
    - 手账卡片改为以诗根句为种子（按 `root.verse_id` 补取单句），不再是全诗首句
    - 新增 `POST /api/v1/verses/search`（JSON 入参，响应与 GET 一致）；GET 语义不变，用于规避预览代理对中文查询串的错误解码
    - 测试：42 个用例，新增 POST 检索断言，版本断言更新为 0.7.1
-13. 近期产品演进 v0.88.0–v0.100.29：首页检索聚焦与名篇优先、人物志与诗词共建（导入/划线评论/回收站）、全站评论统一规格、人物志评论进诗评与作者页（含深链定位）、评论分享图片、四类正文全文评论总览与跳转定位；全量测试 336 passed / 9 skipped，详见「当前阶段」与 `server/changelog_data.py`。
+13. 近期产品演进 v0.88.0–v0.104.23：首页检索聚焦与名篇优先、人物志与诗词共建（导入/划线评论/回收站）、全站评论统一规格、人物志评论进诗评与作者页（含深链定位）、评论分享图片、四类正文全文评论总览与跳转定位；v0.101 首页「查诗词 / 写想法 / 读人物」与阅读进度，v0.102 写想法自动匹配分流与不挂诗自由树，v0.103–v0.104 讨论广场（帖子流 / 详情 / 我参与的）与「我的」页一屏改版、意见反馈与管理后台；全量测试 416 passed / 9 skipped / 1 deselected，详见「当前阶段」与 `server/changelog_data.py`。
 
 
 ## 关键路径
@@ -1222,14 +1228,15 @@ v0.71.0 上线后按「改完再深度检查」复核，再修一轮：
 # 0. 取代码：clone 到你当前的工作目录（公开仓库，无需授权）
 git clone https://github.com/skea-liao/ShiCi.git && cd ShiCi
 # 若该目录已有 .git，改为：cd ShiCi && git pull
-git log --oneline -1   # 最新版本 v0.100.25（分享按钮回归轻量）
+git log --oneline -1   # 最新版本 v0.104.23（我的页面改版）
 
 # 1. 建虚拟环境 + 装依赖（系统 Python 有 externally-managed 保护，必须用 venv）
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 # 2. 跑测试：测试用自带临时数据夹具，无需 poetry.db
-.venv/bin/python -m pytest -q     # 期望 346 passed / 9 skipped（需真实全量诗词库的用例跳过，自带临时数据夹具，无需 poetry.db）
+.venv/bin/python -m pytest -q -k "not test_every_name_and_quote_is_linked"
+# 期望 416 passed / 9 skipped / 1 deselected（1 例需真实全量诗词库故跳过；自带临时数据夹具，无需 poetry.db）
 ```
 
 **跑测试不需要数据库**。只有要起完整应用（诗词检索）时才构建数据：
@@ -1312,10 +1319,10 @@ curl http://127.0.0.1:8000/api/v1/health
 **服务器**：腾讯云轻量应用服务器 `lhins-9t6artia`（Ubuntu 24.04，上海五区，4C/4G/40G/3Mbps，到期 2027-12-20），公网 `101.34.205.36`，内网 10.0.0.11。同机跑进销存 Docker（`jxc-app` / `jxc-nginx` / `jxc-postgres`），**不要动**。根分区现约 13G/40G 已用（2026-12-25 已清掉 Docker 旧版 jinxiaocun-server 镜像 25 个 + 全部构建缓存，回收 10.68GB；基础镜像 nginx:1.27-alpine、postgres:18-bookworm、node:22-bookworm-slim 保留）。另一条纪律：宿主机解包用 `ssh ... 'tar -x -C /opt/shici'`，**绝不能把 tar 管道喂给 `bash -s`**（曾误生成 `/root/⚠️` 已删）。
 
 **诗词服务**：
-- 代码 `/opt/shici`（v0.100.41，增量同步上传；2026-12-29 核验 `/opt/shici/.deployed_sha` 与本地 `HEAD` 一致）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
+- 代码 `/opt/shici`（v0.104.23，增量同步上传；2026-12-30 核验 `/api/v1/health` 与本地 `VERSION` 一致）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
 - systemd：`shici.service`（enabled；`uvicorn server.main:app --host 0.0.0.0 --port 8100 --workers 1`；MemoryHigh=512M / MemoryMax=768M；ProtectSystem=strict，ReadWritePaths=/opt/shici/data）。重启：`systemctl restart shici`，日志 `journalctl -u shici`。
 - **管理后台口令**：systemd drop-in `/etc/systemd/system/shici.service.d/admin.conf` 引入 `/etc/shici-admin.env`（0600，`SHICI_ADMIN_PASSWORD=...`，不进仓库）；未配置时后台拒绝登录。入口在「我的 → 设置 → 管理后台」，口令换取 12 小时 `X-Admin-Token`。改口令：改该文件后 `systemctl restart shici`。
-- 库 `/opt/shici/data/poetry.db`（2026-12-29 线上 `/api/v1/health`：932029 首 / 9928207 句，《如梦令》合并重复记录清理后）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
+- 库 `/opt/shici/data/poetry.db`（2026-12-30 线上 `/api/v1/health`：932078 首 / 9928617 句；同日清理 45 个测试用户，保留 3 个真实用户）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
 - 自动备份：`/etc/cron.d/shici-backup`，每日 03:00 `scripts/backup_db.py --keep 2` → `/opt/shici/data/backups/`；03:05 备份 `token_secret`。日志 `/opt/shici/data/backups/cron.log`。
 - 临时入口：`http://101.34.205.36:8100/app/`（ufw 已 allow 8100；轻量防火墙已加 TCP 8100 规则）。实测 health 69ms / 搜索 174ms / 静态 30~140ms。
 
