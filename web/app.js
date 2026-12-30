@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.10';
-import { normalizeText } from './variants.js?v=0.104.10';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.10';
-import { openShareCard } from './share-card.js?v=0.104.10';
+import { T2S } from './t2s.js?v=0.104.11';
+import { normalizeText } from './variants.js?v=0.104.11';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.11';
+import { openShareCard } from './share-card.js?v=0.104.11';
 
 const API = '/api/v1';
 
@@ -442,7 +442,7 @@ const OB_STEPS = [
     icon: OB_ICONS.comment,
     targets: [
       { sel: '.tabbar [data-tab="discover"]', pad: 8, tab: true, fixedBottom: true },
-      { sel: '.post-card', smallSel: '.p-head', smallPad: 5, smallRadius: 10, pad: 4, radius: 14 },
+      { sel: '.pitem', smallSel: '.pitem-head', smallPad: 5, smallRadius: 10, pad: 4, radius: 14 },
     ],
   },
   {
@@ -2367,6 +2367,54 @@ function plazaListHtml(posts) {
   return list.map(plazaPostCard).join('');
 }
 
+/* v0.105.0：讨论广场主页面——区块内扁平条目（正文为主、挂诗朱砂细线引用），不影响详情页与「我参与的」 */
+function plazaItemHtml(post) {
+  const root = post.root || {};
+  const main = post.main || {};
+  const author = main.author || {};
+  const nickname = author.nickname || '匿名';
+  const isText = post.kind === 'text';
+  const priv = post.visibility === 'private';
+  const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
+  const shown = completeVerse(rootFirst || root.title || '', root.paragraphs) || rootFirst || root.title || '';
+  const src = `${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}`;
+  const tags = [];
+  if (isText && !priv) tags.push('<span class="pitem-tag text">纯文字</span>');
+  if (priv) tags.push('<span class="pitem-tag self">仅自己可见</span>');
+  const titleText = priv && isText ? '我的想法' : (post.title || '');
+  const title = titleText ? `<div class="pitem-title">${disp(titleText)}</div>` : '';
+  const body = post.body ? `<div class="pitem-body">${disp(post.body)}</div>` : '';
+  const poem = isText ? '' : `<div class="pitem-poem poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}"><span class="pp-line">${disp(shown || '未题')}</span>${src ? `<span class="pp-src">${src}</span>` : ''}</div>`;
+  const count = Number(post.reply_count || 0);
+  const foot = count
+    ? `<div class="pitem-foot"><span class="pf-rep">${count} 条回复</span><span>最后回复 · ${fmtTime(post.last_active_at)}</span></div>`
+    : `<div class="pitem-foot"><span class="pf-rep zero">${priv ? '仅自己可见' : '暂无回复'}</span><span>${priv ? fmtTime(main.created_at || post.created_at) : ''}</span></div>`;
+  const href = priv
+    ? `/tree/${encodeURIComponent(post.tree_id)}?view=owner`
+    : `/post/${encodeURIComponent(post.tree_id)}`;
+  return `<article class="pitem" data-card-href="${href}" role="link" tabindex="0">
+    <div class="pitem-head">
+      <span class="pitem-ava">${esc(initials(nickname))}</span>
+      <span class="pitem-name">${esc(nickname)}</span>${tags.join('')}
+      <time class="pitem-time">${fmtTime(main.created_at || post.created_at)}</time>
+    </div>
+    ${title}${body}${poem}${foot}
+  </article>`;
+}
+
+function plazaItemsHtml(posts) {
+  const list = (posts || []).slice();
+  if (plazaSort === 'hot') {
+    list.sort((a, b) => (Number(b.reply_count || 0) - Number(a.reply_count || 0))
+      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
+  } else {
+    list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
+      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
+  }
+  if (!list.length) return '<div class="empty-box">广场上还没有帖子，来写第一条。</div>';
+  return list.map(plazaItemHtml).join('');
+}
+
 async function renderDiscoverPage(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page">
@@ -2380,18 +2428,20 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <div class="plaza-head">
-      <h2 class="plaza-title">讨论广场</h2>
-      <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
-    </div>
-    <div class="plaza-bar">
-      <div class="seg" role="tablist">
-        <button type="button" class="seg-btn${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
-        <button type="button" class="seg-btn${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
+    <section class="hb plaza-box">
+      <div class="hb-head">
+        <h2>讨论广场</h2>
+        <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
       </div>
-      <a class="plaza-mine" href="#/discover/mine">我参与的 ›</a>
-    </div>
-    <div id="plaza-list">${loading('…')}</div>`;
+      <div class="plaza-tabs">
+        <div class="ptabs" role="tablist">
+          <button type="button" class="ptab${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
+          <button type="button" class="ptab${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
+        </div>
+        <a class="plaza-mine" href="#/discover/mine">我参与的 ›</a>
+      </div>
+      <div class="plaza-list" id="plaza-list">${loading('…')}</div>
+    </section>`;
   viewEl.onclick = (event) => {
     const sortBtn = event.target.closest('[data-plaza-sort]');
     if (!sortBtn) return;
@@ -2402,7 +2452,7 @@ async function renderDiscover(myEpoch) {
       el.classList.toggle('on', el.dataset.plazaSort === plazaSort);
     });
     const listEl = $('#plaza-list');
-    if (listEl && listEl.__posts) listEl.innerHTML = plazaListHtml(listEl.__posts);
+    if (listEl && listEl.__posts) listEl.innerHTML = plazaItemsHtml(listEl.__posts);
   };
 
   try {
@@ -2411,7 +2461,7 @@ async function renderDiscover(myEpoch) {
     const listEl = $('#plaza-list');
     if (!listEl) return;
     listEl.__posts = data.posts || [];
-    listEl.innerHTML = plazaListHtml(listEl.__posts);
+    listEl.innerHTML = plazaItemsHtml(listEl.__posts);
   } catch (error) {
     if (epoch !== myEpoch) return;
     const listEl = $('#plaza-list');
@@ -5434,7 +5484,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.10`),
+      fetch(`./chronicle_sushi.html?v=0.104.11`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5528,7 +5578,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.10`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.11`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

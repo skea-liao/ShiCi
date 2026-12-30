@@ -2676,3 +2676,41 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--paper);border:1px solid var(--line);color:var(--ink-3);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
 .p-anchor .pa-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
 .p-anchor .pa-src{display:inline-block;margin-left:6px}
+
+/* v0.105.0：讨论广场主页面——沿用首页区块白卡，帖子改为扁平条目；详情页与「我参与的」样式不变 */
+.plaza-box{padding:11px 12px 5px}
+.plaza-box .hb-head{margin-bottom:6px}
+.plaza-box .plaza-write{
+  flex:none;background:var(--accent);color:#fff;border-radius:15px;
+  padding:5px 11px;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));
+  font-weight:700;letter-spacing:.3px;white-space:nowrap;
+  box-shadow:0 2px 8px rgba(168,80,58,.22);
+}
+.plaza-box .plaza-write:active{opacity:1;transform:scale(.97);background:#8f422e}
+.plaza-tabs{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ptabs{display:flex;gap:16px}
+.ptab{position:relative;padding:3px 0 7px;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.4px;line-height:1.4;transition:.18s}
+.ptab.on{color:var(--accent);font-weight:700}
+.ptab.on::after{content:"";position:absolute;left:0;right:0;bottom:1px;height:2px;border-radius:2px;background:var(--accent)}
+.plaza-box .plaza-mine{color:var(--ink-3);font-weight:400;padding:3px 0 7px;line-height:1.4;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.plaza-box .plaza-mine:active{opacity:.6}
+.plaza-list{margin-top:1px}
+.pitem{display:block;width:100%;text-align:left;padding:10px 0 9px;border-top:1px solid var(--line);cursor:pointer;transition:opacity .16s}
+.pitem:first-child{border-top:none;padding-top:8px}
+.pitem:active{opacity:.72}
+.pitem-head{display:flex;align-items:center;gap:6px;min-width:0}
+.pitem-ava{flex:none;width:22px;height:22px;border-radius:50%;background:var(--paper);color:var(--ink-2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));font-weight:600;line-height:1}
+.pitem-name{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pitem-tag{flex:none;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));line-height:1;padding:2px 5px;border-radius:4px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
+.pitem-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
+.pitem-tag.self{color:var(--gold);background:rgba(176,141,79,.10);border:1px solid rgba(176,141,79,.38)}
+.pitem-time{margin-left:auto;flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pitem-title{margin-top:6px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.5;color:var(--ink);letter-spacing:.2px}
+.pitem-body{margin-top:5px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));line-height:1.68;color:var(--ink);word-break:break-word;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.pitem-poem{margin-top:7px;padding-left:8px;border-left:2px solid var(--accent-soft);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);word-break:break-word;cursor:pointer}
+.pitem-poem .pp-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
+.pitem-poem .pp-src{margin-left:5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.pitem-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.4;color:var(--ink-3)}
+.pitem-foot .pf-rep{color:var(--ink-2);font-weight:600}
+.pitem-foot .pf-rep.zero{color:var(--ink-3);font-weight:400}
+.plaza-box .empty-box{border:none;background:none;padding:22px 0 26px}

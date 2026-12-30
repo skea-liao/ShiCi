@@ -970,7 +970,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.10" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.11" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1098,7 +1098,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.10" in app
+    assert "./novel_xinqiji/index.html?v=0.104.11" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1157,7 +1157,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.10" in app
+    assert "./novel_xinqiji/index.html?v=0.104.11" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1591,9 +1591,8 @@ def test_discussions_plaza_v01040(client):
     assert "body.post-open .tabbar{display:none}" in styles
     assert ".post-reply-bar{" in styles and ".reply{" in styles and ".subs{" in styles
 
-    # v0.104.2：讨论页顶部收敛——去掉副标题与红色胶囊按钮；诗句引文用站内正文无衬线字体
+    # v0.104.2：讨论页顶部收敛——去掉副标题；诗句引文用站内正文无衬线字体
     assert "plaza-sub" not in app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
-    assert '.plaza-write{' in styles and "background:var(--accent)" not in styles[styles.index(".plaza-write{"):styles.index(".plaza-bar{")]
     assert ".p-text{" in styles and ".p-anchor{" in styles
     assert ".vquote" not in styles
 
@@ -1651,3 +1650,41 @@ def test_discussions_plaza_v01040(client):
     mine = app[app.index("async function renderDiscoverMine("):app.index("/* ---------- 帖子详情")]
     assert "api('/me/discussions')" in mine and 'data-back-to="/discover"' in mine
     assert "function plazaReplyItem(" in app and 'data-card-href="/post/' in app
+
+
+def test_discussions_plaza_layout_v01050(client):
+    """v0.105.0：讨论广场主页面改为首页区块白卡 + 扁平条目；详情页与「我参与的」保持 v0.104.10 原样。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 主页面：整页收进一张区块白卡，红竖条标题 + 红胶囊按钮 + 下划线页签 + 灰字「我参与的」
+    page = app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
+    assert '<section class="hb plaza-box">' in page
+    assert '<h2>讨论广场</h2>' in page and 'class="plaza-write" type="button" data-compose' in page
+    assert '<div class="plaza-tabs">' in page and 'class="ptab' in page
+    assert 'href="#/discover/mine"' in page and "我参与的 ›" in page
+    assert 'class="plaza-list" id="plaza-list"' in page
+    assert "plazaItemsHtml(listEl.__posts)" in page
+
+    # 扁平条目：正文最多 3 行，挂诗改朱砂细线引用（去「挂」标签），无回复写「暂无回复」
+    item = app[app.index("function plazaItemHtml("):app.index("async function renderDiscoverPage(")]
+    assert 'class="pitem"' in item and 'data-card-href="${href}"' in item
+    assert "${title}${body}${poem}${foot}" in item
+    assert '<span class="pp-line">' in item and '<span class="pp-src">' in item
+    assert "pa-lab" not in item and "来抢沙发" not in item and "暂无回复" in item
+    assert "plazaItemsHtml(posts)" in item
+
+    assert ".plaza-box{padding:11px 12px 5px}" in styles
+    assert ".plaza-box .plaza-write{" in styles and "background:var(--accent);color:#fff" in styles
+    assert ".ptab.on::after{" in styles and ".pitem{" in styles
+    assert "-webkit-line-clamp:3" in styles[styles.index(".pitem-body{"):styles.index(".pitem-poem{")]
+    assert "border-left:2px solid var(--accent-soft)" in styles[styles.index(".pitem-poem{"):styles.index(".pitem-foot{")]
+    assert ".plaza-box .empty-box{border:none;background:none" in styles
+
+    # 详情页与「我参与的」保持原样：详情页仍用 post-poem-card / pf-text / post-byline / post-reply-bar
+    post = app[app.index("function drawPost("):app.index("async function renderPost(")]
+    assert "post-poem-card" in post and 'class="pf-text"' in post and 'class="p-head post-byline"' in post
+    assert 'id="post-reply-input"' in post
+    assert "plazaPostCard" in app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
+    mine = app[app.index("function drawDiscussionsMine("):app.index("async function renderDiscoverMine(")]
+    assert "plazaPostCard" in mine and "plazaReplyItem" in mine
