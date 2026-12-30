@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.9';
-import { normalizeText } from './variants.js?v=0.104.9';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.9';
-import { openShareCard } from './share-card.js?v=0.104.9';
+import { T2S } from './t2s.js?v=0.104.10';
+import { normalizeText } from './variants.js?v=0.104.10';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.10';
+import { openShareCard } from './share-card.js?v=0.104.10';
 
 const API = '/api/v1';
 
@@ -2349,7 +2349,7 @@ function plazaPostCard(post) {
     ${title}${body}${verse}
     <div class="p-foot">
       <span class="p-rep">${count ? `${count} 条回复` : '来抢沙发'}</span>
-      <span class="p-more">${count ? `最后回复 · ${fmtTime(post.last_active_at)}` : '还没有回复'}</span>
+      ${count ? `<span class="p-more">最后回复 · ${fmtTime(post.last_active_at)}</span>` : ''}
     </div>
   </article>`;
 }
@@ -5434,7 +5434,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.9`),
+      fetch(`./chronicle_sushi.html?v=0.104.10`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5528,7 +5528,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.9`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.10`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

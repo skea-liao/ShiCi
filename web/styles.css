@@ -2578,7 +2578,7 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .plaza-write{flex:none;color:var(--accent);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.3px;padding:4px 2px;white-space:nowrap}
 .plaza-write:active{opacity:.65}
 .plaza-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px}
-.plaza-bar .seg{display:inline-flex;background:var(--line);border-radius:12px;padding:3px;gap:2px}
+.plaza-bar .seg{display:inline-flex;flex:none;background:var(--line);border-radius:12px;padding:3px;gap:2px}
 .plaza-bar .seg .seg-btn{padding:5px 14px;border-radius:9px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.8px;line-height:1.4;transition:.18s}
 .plaza-bar .seg .seg-btn.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--shadow)}
 .plaza-mine{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);font-weight:600;padding:5px 2px;white-space:nowrap}
@@ -2651,7 +2651,7 @@ body.post-open .tabbar{display:none}
 /* 发帖弹层：谁能看到 */
 .write-vis{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}
 .write-vis-lab{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.5px}
-.write-vis .seg{display:inline-flex;background:var(--line);border-radius:12px;padding:3px;gap:2px}
+.write-vis .seg{display:inline-flex;flex:none;background:var(--line);border-radius:12px;padding:3px;gap:2px}
 .write-vis .seg button{padding:4px 10px;border-radius:9px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.3px;line-height:1.4}
 .write-vis .seg button.on{background:var(--card);color:var(--ink);font-weight:700;box-shadow:var(--shadow)}
 .write-vis-note{min-height:16px;margin-top:6px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.55}
@@ -2672,7 +2672,7 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .post-full .pf-title{margin:0 0 2px}
 
 /* v0.104.6：帖子卡片挂诗行——退为正文下方的一行轻标注 */
-.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.55;color:var(--ink-3);word-break:break-word}
 .p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--paper);border:1px solid var(--line);color:var(--ink-3);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
 .p-anchor .pa-line{color:var(--accent);font-weight:600;letter-spacing:.3px}
-.p-anchor .pa-src{margin-left:6px}
+.p-anchor .pa-src{display:inline-block;margin-left:6px}

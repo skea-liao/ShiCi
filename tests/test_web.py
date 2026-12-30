@@ -970,7 +970,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.9" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.10" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1098,7 +1098,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.9" in app
+    assert "./novel_xinqiji/index.html?v=0.104.10" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1157,7 +1157,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.9" in app
+    assert "./novel_xinqiji/index.html?v=0.104.10" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1619,6 +1619,12 @@ def test_discussions_plaza_v01040(client):
     plaza_card = app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
     assert "p-anchor" in plaza_card and "${title}${body}${verse}" in plaza_card
     assert ".p-anchor .pa-lab{" in styles
+    # v0.104.10：排序灰底不再拉长；挂诗行书名作者完整换行显示；无回复不重复文案
+    assert ".plaza-bar .seg{display:inline-flex;flex:none;" in styles
+    anchor_css = styles[styles.index(".p-anchor{"):styles.index(".p-anchor .pa-lab{")]
+    assert "text-overflow:ellipsis" not in anchor_css and "white-space:nowrap" not in anchor_css
+    assert "display:inline-block;margin-left:6px" in styles[styles.index(".p-anchor .pa-src{"):styles.index(".p-anchor .pa-src{") + 80]
+    assert "还没有回复" not in plaza_card
     # v0.104.8：红色留给诗句——挂诗行诗句标红加重，头像/「挂」标签/「来抢沙发」改中性色
     assert "color:var(--accent);font-weight:600;letter-spacing:.3px" in styles[styles.index(".p-anchor .pa-line{"):styles.index(".p-anchor .pa-src{")]
     assert ".p-rep{color:var(--ink-3);font-weight:500}" in styles
