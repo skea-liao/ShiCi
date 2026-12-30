@@ -49,12 +49,12 @@ def test_home_three_blocks_frontend_contract(client):
     # v0.102.1：匹配条诗句不再单行截断，整句独占下一行并允许换行完整展示
     assert ".write-match{display:flex;flex-wrap:wrap;" in styles
     assert ".write-match .wm-line{color:var(--accent);order:5;flex:0 0 100%;white-space:normal;" in styles
-    # ③ 读人物：综合排序接口、9 人一屏、换一批 / 接着读、卡片只有人名与评论数
-    assert "HOME_PEOPLE_BATCH = 9" in app
+    # ③ 读人物：综合排序接口、12 人一屏（3 列 4 行）、换一批 / 接着读、卡片只有人名与评论数
+    assert "HOME_PEOPLE_BATCH = 12" in app
     assert "api('/people/board', { token: '' })" in home
     assert "data-people-shuffle" in home and "data-people-resume" in home
     assert 'id="home-people-grid" data-people-grid' in home
-    # 换一批：首屏固定为综合排名前 9，每次回首页都重新拉取并重置；
+    # 换一批：首屏固定为综合排名前 12，每次回首页都重新拉取并重置；
     # 本页内换一批从没看过的人里随机抽，不落本地存储
     assert "shici.people.roll" not in app
     assert "readPeopleRoll" not in app and "writePeopleRoll" not in app

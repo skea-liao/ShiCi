@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.16';
-import { normalizeText } from './variants.js?v=0.104.16';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.16';
-import { openShareCard } from './share-card.js?v=0.104.16';
+import { T2S } from './t2s.js?v=0.104.17';
+import { normalizeText } from './variants.js?v=0.104.17';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.17';
+import { openShareCard } from './share-card.js?v=0.104.17';
 
 const API = '/api/v1';
 
@@ -1808,8 +1808,8 @@ async function refreshCurrent() {
 // 首页「查诗词」热搜兜底词：/search/hot 真实数据不足时由接口补齐，冷启动也不空着。
 const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南'];
 const HOME_HOT_BATCH = 8;
-const HOME_PEOPLE_BATCH = 9;
-// 首页人物板：首屏固定是当前综合排名前 9（每次回首页都重新拉取并重置）；
+const HOME_PEOPLE_BATCH = 12;
+// 首页人物板：首屏固定是当前综合排名前 12，3 列 4 行（每次回首页都重新拉取并重置）；
 // 本页内点「换一批」才从没看过的人里随机抽，离开首页再回来重新从第一组开始。
 
 function shuffledCopy(list) {
@@ -2081,7 +2081,7 @@ async function renderHome(myEpoch) {
   try {
     const data = await api('/people/board', { token: '' });
     if (epoch !== myEpoch) return;
-    // 接口已按综合分排序；每次进首页都从第一名重新取前 9 人，评论变化后自动反映
+    // 接口已按综合分排序；每次进首页都从第一名重新取前 12 人，评论变化后自动反映
     homePeople = Array.isArray(data.items) ? data.items : [];
     const first = homePeople.slice(0, HOME_PEOPLE_BATCH);
     homeShown = first.map((p) => p.author);
@@ -5441,7 +5441,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.16`),
+      fetch(`./chronicle_sushi.html?v=0.104.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5535,7 +5535,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.16`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.17`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
