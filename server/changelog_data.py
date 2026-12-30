@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.101.18",
+        "date": "2026-12-30",
+        "title": '修正苏轼《念奴娇·赤壁怀古》的断句与标点',
+        "changes": [
+            '新增 scripts/poem_text_fixes.py 修订清单与 scripts/fix_poem_texts.py 幂等修订脚本：按 poem_id 定位，更新 poem.paragraphs、同 line_no 的 verse / verse_pick 行（保留原 verse id，用户树与评论引用不断链）、重建该诗 poem_fts，并清理派生缓存',
+            '订正库内《念奴娇·赤壁怀古》：「故垒西边，人道是，三国周郎赤壁。」「羽扇纶巾，谈笑间，樯橹灰飞烟灭。」「故国神游，多情应笑我，早生华发。」「人生如梦，一尊还酹江月。」，统一逗号标点，按通行教材本改「强虏」为「樯橹」、「人间如梦」为「人生如梦」',
+            '新增 tests/test_poem_text_fixes.py：覆盖修订、verse id 保留、FTS/verse_pick 同步、幂等与缓存清理',
+        ],
+    },
+    {
         "version": "0.101.17",
         "date": "2026-12-30",
         "title": '桌面网页版布局重做：左侧竖排导航、首页铺满不遮挡',
