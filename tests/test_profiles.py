@@ -230,7 +230,7 @@ def test_web_profile_rendering_contract(client):
     assert "async function renderPeople(" in app
     assert "async function renderPerson(" in app
     assert "author-profile-entry" in app and "function personMaterialLinks(" in app
-    assert "const followed = new Set([" in app
+    assert "followed = subs.some(" in app
     # 人物志入口对所有读者可见（不再按订阅过滤）；订阅者只在卡上加「已订阅」小标
     assert "profs.filter((p) => followed.has(p.author))" not in app
     assert "pf-entry-tag" in app

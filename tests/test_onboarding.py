@@ -43,7 +43,7 @@ def test_onboarding_steps_contract(client):
         '.tabbar [data-tab="discover"]',
         ".ftree",
         '.tabbar [data-tab="people"]',
-        ".prow .prow-btns",
+        ".pg-person-card",
         ".discover-invite .invite-go",
     ):
         assert sel in steps

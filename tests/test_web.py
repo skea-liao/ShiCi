@@ -937,7 +937,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.101.6" in chronicle
+    assert "./chronicle_sushi.html?v=0.101.7" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -996,17 +996,18 @@ def test_web_people_compact_rows_v0810(client):
     assert "path === '/people'" in app and "await renderPeople(" in app
     assert "path.startsWith('/people/')" in app and "await renderPerson(" in app
     assert "const PEOPLE_ROSTER = [" in app
+    assert "data-open-person" not in app
+    # 人物志群像页：处境对照 / 按活法看人物 / 深读 / 读者笔下（v0.101.7）
     people = app[app.index("async function renderPeople("):app.index("// 人物主页：")]
-    assert 'class="prow"' in people
-    assert 'class="prow-btn primary" href="#/profile/${encodeURIComponent(key)}">长文<' in people
-    assert 'class="prow-btn" href="#/chronicle/${esc(slug)}">年谱<' in people
-    assert 'class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作<' in people
-    assert "data-open-person" not in people and "进入人物志" not in people
+    assert "/people/guide" in people
+    assert 'class="pg-scene-rail"' in people and 'class="pg-people-grid"' in people
+    assert "pg-person-card" in people and "pg-deep-card" in people and "pg-work-card" in people
+    assert 'class="prow"' not in people and "gm-module" not in people
     # 返回路径统一回人物志列表；底栏高亮跟随灵感页
     assert 'data-back-to="#/people">‹ 返回人物志<' in app
     tab = app[app.index("function setActiveTab("):app.index("function goBack(")]
     assert "path === '/people' || path.startsWith('/people/')" in tab
-    assert ".prow{" in styles and ".prow-btn{" in styles and ".pm-card{" in styles
+    assert ".pg-scene-card{" in styles and ".pg-person-card{" in styles and ".pm-card{" in styles
 
 
 def test_web_people_feature_tap_and_author_entry_v0820(client):
@@ -1063,12 +1064,12 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.101.6" in app
+    assert "./novel_xinqiji/index.html?v=0.101.7" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
     people = app[app.index("async function renderPeople("):app.index("async function renderPerson(")]
-    assert 'href="#/novel/${esc(NOVEL_SLUGS[key])}">小说</a>' in people
+    assert "#/novel/${esc(m.slug)}" in people and 'pg-deep-mini' in people
     person = app[app.index("async function renderPerson("):app.index("async function renderProfile(")]
     assert "kind: '小说', title: NOVEL_META[novelSlug].title" in person
     novel = app[app.index("async function renderNovel("):app.index("// 划选批注：桌面端")]
@@ -1122,7 +1123,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.101.6" in app
+    assert "./novel_xinqiji/index.html?v=0.101.7" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):

@@ -280,6 +280,8 @@
 | 5a | GET | `/api/v1/authors/{author}?offset&limit` | 作者索引：全部诗词（按全网公认名篇榜单排序，其余按规整度兜底、分页、带总数） |
 | 5a2 | GET | `/api/v1/authors/{author}/comments?offset&limit` | 关于某位作者诗词的全部公开评论（按内容归属：提到/引用其诗也算；直接给评论正文、评论者、提到的诗篇与挂靠树，匿名可用） |
 | 5a3 | GET | `/api/v1/people/board` | 首页「读人物」人物板：池 = 28 位固定名家（含毛泽东）+ 教材/选本诗人 + 订阅过的 + 公开评论提到过的诗人，仅诗库有作者页者；返回总评论数与知名度并按综合分排序（匿名可用，v0.101.0；v0.101.2 扩池） |
+| 5a4 | GET | `/api/v1/people/guide` | 人物志群像页：同一处境不同回答（4 组 × 4 人）、按活法看人物（41 位策展人物 + 实时存诗数/评论数/资料标）、深读人物入口、全库作者数（匿名可用，v0.101.7） |
+| 5a5 | GET | `/api/v1/people/random` | 随机遇见一位不在策展名单里的诗人，返回 `{author, dynasty}`（匿名可用，v0.101.7） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
@@ -539,6 +541,8 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 - `POST /api/v1/materials/{material_key}/notes`（需登录）写入评论，锚点按 `block_key + start/end + quote` 校验；支持跨段落划选：可选字段 `end_block_key` 为空串表示同段（历史行为不变），非空时 `block_key`/`start` 是起始段与起点偏移、`end_block_key`/`end` 是结束段与终点偏移（结束段须在正文块顺序上位于起始段之后），`quote` 为起段后缀到末段前缀按正文块顺序以换行 `\n` 连接（空片段不占行）；跨段时 `anchor_key` 将结束段信息纳入哈希。锚点汇总、详情与 `/notes/all` 分组均回传 `end_block_key`（同段为空串），历史同段数据零迁移。`PATCH` / `DELETE /api/v1/materials/{material_key}/notes/{note_id}` 仅作者可编辑或删除自己的评论（删除后他人回复保留并上浮）；`POST /api/v1/materials/{material_key}/notes/{note_id}/replies` 可任意层级回复并继承原锚点（含 `end_block_key`）。
 - 三类评论域（长文 / 共建作品 / 静态素材）的 `POST`、`PATCH`、回复请求体均接受可选 `verse_links`（与站外节点同一套字段白名单、位置合法与 `verse_id` 存在性校验；不传时仍自动 `detect`，传 `[]` 表示取消全部关联）；每条评论与回复都返回 `verse_links` 与 `clues`（朝代/作者/意象线索 chip），供前端与站外评论共用同一套 `.cmt` 渲染与停笔识别组件。
 - 公开的人物志评论（含回复）凡 `verse_links` 命中某首诗，即同步进入该诗的诗评 `/poems/{poem_id}/comments`、诗卡 `comment_count` / `my_comment`、作者页评论与共读池；评论弹层里的诗句链接点开全诗时直达「关于这首诗的评论」。私密作品与回收站作品评论不进入任何公开聚合，只计入作者本人 `my_comment`。
+
+- `GET /api/v1/people/guide` 人物志群像页（匿名可读）：返回 `{scenes, chips, people, deep, author_total}`。`scenes` 为 4 组「同一处境，不同回答」（被贬之后 / 边塞风沙 / 乱世之中 / 退隐山野），每组 4 人，含 `author / dynasty / quote / mood`；`chips` 为活法筛选项（全部 / 被贬 / 边塞 / 乱世 / 隐居 / 布衣 / 少年成名 / 亡国）；`people` 为 41 位策展人物，含 `author / dynasty / life / quote / oneline / poem_count / comment_count / materials`，其中 `poem_count` 与 `/authors/{author}` 同口径（首句去重后的 total，按库指纹落盘 `<db>.people_guide.json`），`comment_count` 复用人物板扫描与缓存，`materials` 为已收录资料标（长文 / 年谱 / 小说）；`deep` 为深读人物（苏轼长文主卡 + 年谱 / 小说小卡，含跳转 slug）；`author_total` 为全库作者数。
 
 #### GET `/api/v1/verses/{verse_id}`
 
@@ -1148,6 +1152,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.101.7`：新增 GET /api/v1/people/guide（处境对照、41 位策展人物含实时存诗数/评论数/资料标、深读入口、全库作者数）与 GET /api/v1/people/random（随机陌生诗人）；人物志旧列表接口无变更
 - `0.101.6`：新增 GET /api/v1/search/hot（返回 items[{word,hits}] 与 window_days）；GET/POST /api/v1/verses/search 新增可选 track 参数（默认 true，内部联动传 false）；新表 search_hot 按天累计检索词
 - `0.101.5`：搜索接口 works 字段口径调整：单字不扫正文、按相关性排序；前端作品区置于诗句结果之后
 - `0.101.4`：无接口变更；作者页与搜索排序修复，人物板知名度口径统一；线上库补录毛泽东诗词 49 首

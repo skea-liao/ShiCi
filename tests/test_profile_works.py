@@ -391,7 +391,7 @@ def test_web_profile_works_contract(client):
         "bindWorkSelection", "plainAnnotatedHtml", "data-work-upload",
         "data-work-edit", "data-work-del", "data-pn-item",
         "commentMenuBtn('reply'", "commentMenuBtn('edit'", "commentMenuBtn('delete'",
-        "gm-module", "/works?limit=50", "profile_author=",
+        "pg-work-card", "/works?limit=6", "profile_author=",
         "/works/import", "data-we-url", "data-we-url-go", "data-we-author",
         'list="we-author-list"', "data-we-file", "arrayBufferToBase64",
         "personWorkLinks", "workSearchSection", "other: '其他'", "essay: '随笔'",
@@ -403,8 +403,8 @@ def test_web_profile_works_contract(client):
         "data-we-style", "data-we-act", "data-we-save", "data-we-info-btn",
         "work-body-editing", "编辑正文", "＋上方插入", "＋下方插入",
         'data-back-to="#/people">‹ 返回人物志<',
-        '<span class="co-tag">共建</span>', 'class="prow-work-link"',
-        '上传文章、小说、评论，可划线共评',
+        '<span class="co-tag">共建</span>', 'class="pg-work-card"',
+        '文章、小说、评论都可以，支持划线共评',
     ):
         assert token in app, token
     for token in ('data-back-to="#/people/${encodeURIComponent(work.profile_author)}"',
@@ -416,7 +416,7 @@ def test_web_profile_works_contract(client):
         ".gm-module{", ".wcard{", ".work-sheet{", ".pn-replies{",
         ".pn-edit{", ".pn-replybar{", ".work-editor{",
         ".person-works{", ".person-works-list{", ".we-url-row{",
-        ".search-works{", ".prow-works{",
+        ".search-works{", ".prow-works{", ".pg-work-card{",
         ".ws-hero{", ".ws-subtitle{", ".ws-toc{", ".ws-chapter-title{",
         ".ws-callout{", ".ws-poem-title{", ".ws-verse{", ".ws-note{", ".ws-end{",
         ".recycle-title{", ".recycle-item{", ".recycle-btns{",
@@ -921,7 +921,7 @@ def test_works_searchable_and_cross_linked(client):
         "workSearchSection(worksData)",
         "读${disp(work.profile_author)}长文",
         "看${disp(work.profile_author)}年谱",
-        "prow-works",
+        "pg-work-card",
     ):
         assert token in app, token
 
@@ -956,12 +956,12 @@ def test_work_links_show_creator_and_comment_count_v01016(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 人物志列表行内 .prow-work-link
+    # 人物志「读者笔下的人物」卡片 .pg-work-card
     people = app[app.index("async function renderPeople("):app.index("async function renderProfile(")]
-    assert 'class="prow-work-link"' in people
+    assert 'class="pg-work-card"' in people
     assert "w.creator && w.creator.nickname" in people
     assert "Number(w.note_count || 0)" in people
-    assert "条评论</span></a>" in people
+    assert "条评论</span>" in people
 
     # 长文/年谱/诗作/作者页共用的 person-work-link
     bar = app[app.index("function personWorkLinks("):app.index("function workSearchSection(")]
@@ -972,5 +972,6 @@ def test_work_links_show_creator_and_comment_count_v01016(client):
 
     # 元信息样式：更小字号、随共建色、可折行
     assert ".co-meta{" in styles
+    assert ".pg-work-meta{" in styles
     assert "flex-wrap:wrap" in styles[styles.index(".prow-works a{"):styles.index(".prow-works a em{")]
     assert "flex-wrap:wrap" in styles[styles.index(".person-work-link{"):styles.index(".person-work-link em{")]

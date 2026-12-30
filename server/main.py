@@ -64,6 +64,7 @@ from server import work_import as work_import_mod
 from server import profiles as profiles_mod
 from server import people_featured as people_featured_mod
 from server import people_board as people_board_mod
+from server import people_guide as people_guide_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
 from server import search_hot as search_hot_mod
@@ -1155,6 +1156,18 @@ def get_people_featured(conn=Depends(get_db)):
 def get_people_board(conn=Depends(get_db)):
     """首页「读人物」：人物 + 总评论数，按知名度与评论数综合排序（匿名可用）。"""
     return people_board_mod.board_people(conn, str(db_path()))
+
+
+@app.get("/api/v1/people/guide")
+def get_people_guide(conn=Depends(get_db)):
+    """人物志群像页：处境对照、按活法看人物（存诗/评论/资料标）、深读入口（匿名可用）。"""
+    return people_guide_mod.guide_payload(conn, str(db_path()))
+
+
+@app.get("/api/v1/people/random")
+def get_people_random():
+    """随机遇见一位不在策展名单里的诗人（匿名可用）。"""
+    return people_guide_mod.random_author(str(db_path()))
 
 
 @app.get("/api/v1/profiles")

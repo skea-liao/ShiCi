@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.6';
-import { normalizeText } from './variants.js?v=0.101.6';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.6';
-import { openShareCard } from './share-card.js?v=0.101.6';
+import { T2S } from './t2s.js?v=0.101.7';
+import { normalizeText } from './variants.js?v=0.101.7';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.7';
+import { openShareCard } from './share-card.js?v=0.101.7';
 
 const API = '/api/v1';
 
@@ -452,7 +452,7 @@ const OB_STEPS = [
     icon: OB_ICONS.book,
     targets: [
       { sel: '.tabbar [data-tab="people"]', pad: 7, tab: true, fixedBottom: true },
-      { sel: '.prow .prow-btns', pad: 5, radius: 12 },
+      { sel: '.pg-person-card', pad: 5, radius: 12 },
     ],
   },
   {
@@ -3853,20 +3853,20 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   };
 }
 
-// 人物志列表页：顶部「诗词共建」大模块 + 一行一人直达资料。
-// 长文/年谱按实际收录出现，诗作常驻；后续补了资料，按钮自动多出来。
+// 人物志群像页：同一处境不同回答 → 按活法看人物 → 深读人物 → 读者笔下的人物。
+// 编辑数据（处境 / 活法 / 一句话 / 代表句）与实时存诗数、评论数、资料标都由 /people/guide 给出；
+// 共建作品仍走 /works，上传入口收到页头「＋ 写一篇」与文末轻引导，不再占首屏。
 async function renderPeople(myEpoch) {
   peopleLayout();
-  let profs = [], subs = [], works = { total: 0, items: [], annotation_total: 0 };
+  let guide = { scenes: [], chips: [], people: [], deep: null, author_total: 0 };
+  let works = { total: 0, items: [] };
   try {
-    const [pdata, sdata, wdata] = await Promise.all([
-      api('/profiles', { token: '' }),
-      session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
-      api('/works?limit=50').catch(() => ({ total: 0, items: [], annotation_total: 0 })),
+    const [gdata, wdata] = await Promise.all([
+      api('/people/guide', { token: '' }),
+      api('/works?limit=6').catch(() => ({ total: 0, items: [] })),
     ]);
     if (epoch !== myEpoch) return;
-    profs = Array.isArray(pdata.items) ? pdata.items : [];
-    subs = sdata.items || [];
+    guide = gdata || guide;
     works = wdata || works;
   } catch (error) {
     if (epoch !== myEpoch) return;
@@ -3876,65 +3876,196 @@ async function renderPeople(myEpoch) {
   }
   const body = $('#people-body');
   if (!body || !body.isConnected) return;
-  const followed = new Set([
-    ...subs.filter((s) => s.kind === 'poet').map((s) => s.value),
-    ...subs.filter((s) => s.kind === 'collection' && s.value.startsWith('author:'))
-      .map((s) => s.value.slice(7)),
-  ]);
-  const hasProfile = new Set(profs.map((p) => p.author));
-  const allWorkItems = Array.isArray(works.items) ? works.items : [];
-  const worksByAuthor = new Map();
-  allWorkItems.forEach((w) => {
-    const name = String(w.profile_author || '').trim();
-    if (!name) return;
-    if (!worksByAuthor.has(name)) worksByAuthor.set(name, []);
-    worksByAuthor.get(name).push(w);
-  });
-  const extras = profs.filter((p) => !PEOPLE_ROSTER.some((r) => r.author === p.author))
-    .map((p) => ({ author: p.author, dynasty: p.dynasty, verse: '' }));
-  // 自己填写的人物（不在固定人序里）只要上传过作品，也在人物志列表里有一行可直达。
-  const knownAuthors = new Set([...PEOPLE_ROSTER.map((r) => r.author), ...extras.map((p) => p.author)]);
-  const workExtras = Array.from(worksByAuthor.keys())
-    .filter((name) => !knownAuthors.has(name))
-    .map((name) => ({ author: name, dynasty: '', verse: '' }));
-  const roster = [...extras, ...workExtras, ...PEOPLE_ROSTER];
-  viewEl.onclick = (event) => {
+
+  const scenes = Array.isArray(guide.scenes) ? guide.scenes : [];
+  const chips = Array.isArray(guide.chips) && guide.chips.length ? guide.chips : ['全部'];
+  const people = Array.isArray(guide.people) ? guide.people : [];
+  const deep = guide.deep || {};
+  const deepProfile = deep.profile || null;
+  const deepMats = Array.isArray(deep.materials) ? deep.materials : [];
+  const workItems = Array.isArray(works.items) ? works.items : [];
+  const workTotal = Number(works.total ?? workItems.length);
+  const authorTotal = Number(guide.author_total || 0);
+  const authorText = authorTotal >= 10000
+    ? `近 ${Math.round(authorTotal / 10000)} 万位`
+    : (authorTotal ? `${authorTotal} 位` : '万千位');
+
+  const personCard = (p) => {
+    const mats = Array.isArray(p.materials) ? p.materials : [];
+    const bits = [`存诗 ${Number(p.poem_count || 0)}`];
+    if (Number(p.comment_count || 0) > 0) bits.push(`${Number(p.comment_count)} 评论`);
+    return `<a class="pg-person-card" href="#/people/${encodeURIComponent(p.author)}">
+      <div class="pg-pc-top"><b>${disp(p.author)}</b><em>${disp(p.dynasty || '')}</em><i class="pg-pc-life">${disp((p.life || [])[0] || '')}</i></div>
+      <div class="pg-pc-quote">${disp(p.quote || '')}</div>
+      <p class="pg-pc-oneline">${disp(p.oneline || '')}</p>
+      <div class="pg-pc-foot">
+        <span>${disp(bits.join(' · '))}</span>
+        ${mats.length ? `<span class="pg-pc-mats">${mats.map((m) => `<i>${disp(m)}</i>`).join('')}</span>` : ''}
+      </div>
+    </a>`;
+  };
+
+  const sceneHtml = scenes.map((scene, si) => `
+    <article class="pg-scene-card">
+      <span class="pg-scene-num">${String(si + 1).padStart(2, '0')}</span>
+      <div class="pg-scene-head">
+        <h3>${disp(scene.title || '')}</h3>
+        <p>${disp(scene.subtitle || '')}</p>
+      </div>
+      <ul class="pg-scene-list">
+        ${(scene.items || []).map((it) => `<li><a href="#/people/${encodeURIComponent(it.author)}">
+          <span class="pg-sc-who"><b>${disp(it.author)}</b><em>${disp(it.dynasty || '')}</em></span>
+          <span class="pg-sc-quote">${disp(it.quote || '')}</span>
+          <span class="pg-sc-mood">${disp(it.mood || '')}</span>
+        </a></li>`).join('')}
+      </ul>
+    </article>`).join('');
+
+  const deepHref = (m) => {
+    if (m.kind === 'chronicle') return `#/chronicle/${esc(m.slug)}`;
+    if (m.kind === 'novel') return `#/novel/${esc(m.slug)}`;
+    return `#/people/${encodeURIComponent(m.author || '')}`;
+  };
+  const deepHtml = [
+    deepProfile ? `<a class="pg-deep-card" href="#/profile/${encodeURIComponent(deepProfile.author)}">
+      <span class="pg-deep-kind">长文</span>
+      <h4>${disp(deepProfile.title || '')}</h4>
+      <p class="pg-deep-sub">${disp(deepProfile.subtitle || '')}</p>
+      <p class="pg-deep-quote">${disp(deepProfile.excerpt || '')}</p>
+      <span class="pg-deep-go">读长文 →</span>
+    </a>` : '',
+    deepMats.length ? `<div class="pg-deep-row">${deepMats.map((m) => `<a class="pg-deep-mini${m.kind === 'novel' ? ' novel' : ''}" href="${deepHref(m)}">
+      <span class="pg-deep-kind">${disp(m.label || '')}</span>
+      <b>${disp(m.title || '')}</b>
+      <em>${disp(m.sub || '')}</em>
+      <span class="pg-deep-go">${m.kind === 'chronicle' ? '展卷 →' : '开始读 →'}</span>
+    </a>`).join('')}</div>` : '',
+  ].join('');
+
+  const workHtml = workItems.slice(0, 6).map((w) => `<a class="pg-work-card" href="#/work/${encodeURIComponent(w.id)}">
+    <div class="pg-work-top"><span class="co-tag">共建</span><em class="pg-work-kind">${esc(workKindLabel(w.kind))}</em></div>
+    <b class="pg-work-title">${disp(w.title || '')}</b>
+    <span class="pg-work-meta">${disp((w.creator && w.creator.nickname) || '匿名')} · ${Number(w.note_count || 0)} 条评论</span>
+    <span class="pg-work-go">›</span>
+  </a>`).join('');
+
+  body.innerHTML = `
+    <header class="pg-hero">
+      <div>
+        <h2>人物志</h2>
+        <p>看见一千种活法</p>
+      </div>
+      <button type="button" class="pg-write" data-work-upload>＋ 写一篇</button>
+    </header>
+
+    <div class="pg-block-head">
+      <h3 class="pg-title">同一处境，不同回答</h3>
+      <span class="pg-side">左右滑 ›</span>
+    </div>
+    <div class="pg-scene-rail" id="pg-scene-rail">${sceneHtml}</div>
+    <div class="pg-rail-dots" id="pg-rail-dots">${scenes.map((_, i) => `<i${i === 0 ? ' class="on"' : ''} data-pg-dot="${i}"></i>`).join('')}</div>
+
+    <div class="pg-block-head">
+      <h3 class="pg-title">按活法看人物</h3>
+      <button type="button" class="pg-more-btn" data-pg-shuffle>换一组
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 3v6h-6"></path></svg>
+      </button>
+    </div>
+    <div class="pg-life-chips">
+      ${chips.map((c, i) => `<button type="button" class="pg-chip${i === 0 ? ' on' : ''}" data-pg-life="${esc(c)}">${disp(c)}</button>`).join('')}
+    </div>
+    <div class="pg-people-grid" id="pg-people-grid"></div>
+    <button type="button" class="pg-wander" data-pg-wander>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h4l10 10h4"></path><path d="M17 4l3 3-3 3"></path><path d="M3 17h4"></path><path d="M14.5 7H21"></path></svg>
+      遇见一位陌生诗人
+    </button>
+
+    <div class="pg-block-head">
+      <h3 class="pg-title">深读人物</h3>
+      <span class="pg-side">长文 · 年谱 · 小说</span>
+    </div>
+    ${deepHtml}
+
+    <div class="pg-block-head">
+      <h3 class="pg-title">读者笔下的人物</h3>
+      <span class="pg-side">${workTotal ? `共 ${workTotal} 篇` : '等你来写'}</span>
+    </div>
+    ${workHtml}
+    <button type="button" class="pg-work-cta" data-work-upload>
+      <b>写下你读懂的那个人</b>
+      <span>文章、小说、评论都可以，支持划线共评 <i>→</i></span>
+    </button>
+
+    <a class="pg-sea-link" href="#/library">
+      想看更多人？按朝代或搜索，走进${authorText}诗人 <b>→</b>
+    </a>`;
+
+  // 处境横滑：底部圆点跟随滚动，点圆点也能切到对应处境。
+  const rail = $('#pg-scene-rail');
+  const dots = $$('#pg-rail-dots i');
+  if (rail && dots.length) {
+    const step = () => {
+      const card = rail.querySelector('.pg-scene-card');
+      return (card ? card.offsetWidth : rail.clientWidth) + 10;
+    };
+    const syncDots = () => {
+      const idx = Math.max(0, Math.min(dots.length - 1, Math.round(rail.scrollLeft / step())));
+      dots.forEach((d, i) => d.classList.toggle('on', i === idx));
+    };
+    rail.addEventListener('scroll', syncDots, { passive: true });
+    dots.forEach((d, i) => {
+      d.onclick = () => rail.scrollTo({ left: i * step(), behavior: 'smooth' });
+    });
+  }
+
+  // 人物卡：默认前 8 位，按活法筛选；换一组优先给没看过的，池子不足时再补。
+  let activeLife = chips[0];
+  let shownAuthors = new Set();
+  const orderMap = new Map(people.map((p, i) => [p.author, i]));
+  const filtered = () => people.filter((p) =>
+    activeLife === chips[0] || (Array.isArray(p.life) && p.life.includes(activeLife)));
+  const drawGrid = (list) => {
+    const grid = $('#pg-people-grid');
+    if (!grid) return;
+    shownAuthors = new Set(list.map((p) => p.author));
+    grid.innerHTML = list.length ? list.map(personCard).join('') : '<p class="pg-people-empty">这一类暂时没有人</p>';
+  };
+  const resetGrid = () => drawGrid(filtered().slice(0, 8));
+  const shuffleGrid = () => {
+    const list = filtered();
+    if (list.length <= 8) { toast(list.length ? '这一类的人物都在这里了' : '这一类暂时没有人'); return; }
+    const fresh = shuffledCopy(list.filter((p) => !shownAuthors.has(p.author)));
+    const others = shuffledCopy(list.filter((p) => shownAuthors.has(p.author)));
+    const picked = [...fresh, ...others].slice(0, 8)
+      .sort((a, b) => (orderMap.get(a.author) ?? 0) - (orderMap.get(b.author) ?? 0));
+    drawGrid(picked);
+  };
+  resetGrid();
+
+  viewEl.onclick = async (event) => {
+    const chip = event.target.closest('[data-pg-life]');
+    if (chip) {
+      activeLife = chip.dataset.pgLife || chips[0];
+      body.querySelectorAll('.pg-chip').forEach((b) => b.classList.toggle('on', b.dataset.pgLife === activeLife));
+      resetGrid();
+      return;
+    }
+    if (event.target.closest('[data-pg-shuffle]')) { shuffleGrid(); return; }
+    if (event.target.closest('[data-pg-wander]')) {
+      try {
+        const data = await api('/people/random', { token: '' });
+        if (epoch !== myEpoch) return;
+        if (!data || !data.author) { toast('暂时没有遇到合适的诗人'); return; }
+        location.hash = `#/people/${encodeURIComponent(data.author)}`;
+      } catch (error) {
+        if (epoch === myEpoch) toast(error.message || '暂时没有遇到合适的诗人');
+      }
+      return;
+    }
     if (event.target.closest('[data-work-upload]')) {
       openWorkEditorSheet({ profileAuthor: '', onDone: () => renderPeople(myEpoch) });
     }
   };
-  body.innerHTML = `
-    <section class="gm-module" aria-label="诗词共建">
-      <div class="gm-head">
-        <div class="gm-copy">
-          <div class="gm-kicker">诗词共建</div>
-          <h2 class="gm-title">把你的读懂，写进人物志</h2>
-          <p class="gm-desc">上传文章、小说、评论，可划线共评</p>
-        </div>
-        <button type="button" class="btn gm-upload" data-work-upload>＋ 上传作品</button>
-      </div>
-    </section>
-    <div class="sec-title"><span>人物志</span><em>${roster.length} 位</em></div>
-    ${roster.map((p) => {
-      const key = p.author;
-      const slug = CHRONICLE_SLUGS[key];
-      const btns = [
-        ...(hasProfile.has(key) ? [`<a class="prow-btn primary" href="#/profile/${encodeURIComponent(key)}">长文</a>`] : []),
-        ...(slug ? [`<a class="prow-btn" href="#/chronicle/${esc(slug)}">年谱</a>`] : []),
-        ...(NOVEL_SLUGS[key] ? [`<a class="prow-btn primary" href="#/novel/${esc(NOVEL_SLUGS[key])}">小说</a>`] : []),
-        `<a class="prow-btn" href="#/author/${encodeURIComponent(key)}">诗作</a>`,
-      ];
-      const rowWorks = worksByAuthor.get(key) || [];
-      return `<div class="prow">
-        <div class="prow-main">
-          <div class="prow-name"><b>${disp(key)}</b><em>${disp(p.dynasty)}</em>${followed.has(key) ? '<span class="pf-entry-tag">已订阅</span>' : ''}</div>
-          ${p.verse ? `<div class="prow-verse">${disp(p.verse)}</div>` : ''}
-        </div>
-        <div class="prow-btns">${btns.join('')}</div>
-        ${rowWorks.length ? `<div class="prow-works" aria-label="关于${esc(key)}的共建作品">${rowWorks.map((w) =>
-          `<a class="prow-work-link" href="#/work/${encodeURIComponent(w.id)}"><span class="co-tag">共建</span><em>${esc(workKindLabel(w.kind))}</em><span class="co-title">${disp(w.title || '')}</span><span class="co-meta">${disp((w.creator && w.creator.nickname) || '匿名')} · ${Number(w.note_count || 0)} 条评论</span></a>`).join('')}</div>` : ''}
-      </div>`;
-    }).join('')}`;
 }
 
 // 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）+ 诗词共建作品。
@@ -4883,7 +5014,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.6`),
+      fetch(`./chronicle_sushi.html?v=0.101.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4977,7 +5108,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.6`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.7`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
