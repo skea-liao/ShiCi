@@ -153,6 +153,17 @@ CREATE TABLE IF NOT EXISTS profile_work (
 CREATE INDEX IF NOT EXISTS idx_profile_work_profile
     ON profile_work(profile_author, visibility, created_at);
 CREATE INDEX IF NOT EXISTS idx_profile_work_author ON profile_work(author_id);
+
+-- 首页「查诗词」热搜：按天累计真实检索词（归一化后），不记用户身份；
+-- 首页取最近 7 天按时间衰减加权排序，避免旧词长期霸榜。
+CREATE TABLE IF NOT EXISTS search_hot (
+    word       TEXT NOT NULL,
+    day        TEXT NOT NULL,
+    hits       INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (word, day)
+);
+CREATE INDEX IF NOT EXISTS idx_search_hot_day ON search_hot(day, hits);
 """
 
 

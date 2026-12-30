@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.5';
-import { normalizeText } from './variants.js?v=0.101.5';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.5';
-import { openShareCard } from './share-card.js?v=0.101.5';
+import { T2S } from './t2s.js?v=0.101.6';
+import { normalizeText } from './variants.js?v=0.101.6';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.6';
+import { openShareCard } from './share-card.js?v=0.101.6';
 
 const API = '/api/v1';
 
@@ -1797,7 +1797,9 @@ async function refreshCurrent() {
 
 /* ---------- 灵感 · 我的诗路 ---------- */
 
+// 首页「查诗词」热搜兜底词：/search/hot 真实数据不足时由接口补齐，冷启动也不空着。
 const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江'];
+const HOME_HOT_BATCH = 5;
 const HOME_PEOPLE_BATCH = 9;
 // 首页人物板：首屏固定是当前综合排名前 9（每次回首页都重新拉取并重置）；
 // 本页内点「换一批」才从没看过的人里随机抽，离开首页再回来重新从第一组开始。
@@ -1832,8 +1834,8 @@ async function renderHome(myEpoch) {
         <input id="home-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="输入诗句、作者或词牌…">
         <button class="search-go" type="button" id="home-search-go">查诗词</button>
       </div>
-      <div class="hot-searches">
-        <span class="hot-lead">试试</span>
+      <div class="hot-searches" id="home-hot-box">
+        <span class="hot-lead">热搜</span>
         ${HOME_HOT_WORDS.map((w) => `<button type="button" data-home-hot="${esc(w)}">${esc(w)}</button>`).join('')}
       </div>
     </section>
@@ -1879,9 +1881,28 @@ async function renderHome(myEpoch) {
   if (qEl) qEl.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') { event.preventDefault(); goSearch(); }
   });
-  $$('[data-home-hot]', viewEl).forEach((btn) => {
-    btn.onclick = () => { qEl.value = btn.dataset.homeHot || ''; goSearch(); };
-  });
+  // 热搜：先用兜底词立即出图，再拉真实热搜替换；容器级委托，替换按钮后不用重绑
+  const hotBox = $('#home-hot-box', viewEl);
+  const drawHot = (words) => {
+    if (!hotBox || !words.length) return;
+    hotBox.innerHTML = `<span class="hot-lead">热搜</span>`
+      + words.map((w) => `<button type="button" data-home-hot="${esc(w)}">${esc(w)}</button>`).join('');
+  };
+  if (hotBox) {
+    hotBox.onclick = (event) => {
+      const btn = event.target.closest('[data-home-hot]');
+      if (!btn) return;
+      qEl.value = btn.dataset.homeHot || '';
+      goSearch();
+    };
+  }
+  api(`/search/hot?limit=${HOME_HOT_BATCH}`, { token: '' }).then((data) => {
+    if (epoch !== myEpoch || !hotBox || !hotBox.isConnected) return;
+    const words = (Array.isArray(data && data.items) ? data.items : [])
+      .map((it) => String((it && it.word) || '').trim())
+      .filter(Boolean);
+    drawHot(words);
+  }).catch(() => {});
 
   const writeEl = $('#home-write-input', viewEl);
   const matchEl = $('#home-write-match', viewEl);
@@ -4862,7 +4883,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.5`),
+      fetch(`./chronicle_sushi.html?v=0.101.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -4956,7 +4977,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.5`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7498,7 +7519,7 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
     } else if (q) {
       const data = await api('/verses/search', {
         method: 'POST',
-        body: { q, limit: 20, include: 'poem' },
+        body: { q, limit: 20, include: 'poem', track: false },
       });
       const items = data.items || [];
       const hit = items.find((it) => it.poem && it.poem.paragraphs && it.poem.paragraphs.length) || items[0];
@@ -7720,7 +7741,7 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 
   async function search(q) {
     try {
-      const data = await api('/verses/search', { method: 'POST', body: { q, limit: 8, include: 'poem' } });
+      const data = await api('/verses/search', { method: 'POST', body: { q, limit: 8, include: 'poem', track: false } });
       st.results = data.items || [];
       if (!st.results.length) { hitsEl.hidden = true; return; }
       hitsEl.hidden = false;

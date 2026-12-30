@@ -260,6 +260,7 @@
 | 1f | GET | `/api/v1/changelog/latest` | 仅最新一版（启动检查更新用，约 600B） |
 | 2 | GET | `/api/v1/me` | 当前用户 |
 | 3 | GET / POST | `/api/v1/verses/search` | 诗句 / 诗名 / 作者 / 朝代 / 整诗全文检索（跨句、标点不敏感） |
+| 3a | GET | `/api/v1/search/hot` | 首页「查诗词」热搜：近 7 天真实检索词按时间衰减排序，数据不足用默认词补齐（匿名可用，v0.101.6） |
 | 3b | POST | `/api/v1/verses/detect` | 文字内诗句识别：一段话里逐句溯源全诗（带位置） |
 | 3f | POST | `/api/v1/clues/extract` | 内容线索提取：正文里提到的朝代/作者/意象自动成索引（匿名可用） |
 | 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
@@ -406,6 +407,7 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 | `limit` | int | 10 | 上限 50 |
 | `fuzzy` | bool | true | 是否开启一字异文近似 |
 | `include` | string | — | 传 `poem` 时每条结果附带全诗 |
+| `track` | bool | true | 是否计入首页热搜；内部联动查询传 `false`（翻页 `offset>0`、无结果、长句、单字本就不计） |
 
 响应 `200`：
 
@@ -464,10 +466,28 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
 与 GET 等价，参数改放 JSON body；响应结构完全一致。用于中文查询避开部分预览代理对 URL 查询串的错误解码。
 
 ```json
-{ "q": "明月", "limit": 20, "fuzzy": true, "include": "poem" }
+{ "q": "明月", "limit": 20, "fuzzy": true, "include": "poem", "track": true }
 ```
 
-`q` 必填（1–100 字）；`limit` 上限 50；`include=poem` 时附带全诗。GET 接口语义与调用方式保持不变。
+`q` 必填（1–100 字）；`limit` 上限 50；`include=poem` 时附带全诗；`track=false` 不计入首页热搜（默认 `true`）。GET 接口语义与调用方式保持不变。
+
+#### GET `/api/v1/search/hot`
+
+首页「查诗词」热搜（匿名可用，v0.101.6）。
+
+| 参数 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `limit` | int | 5 | 返回词数，上限 10 |
+
+响应 `200`（`Cache-Control: no-store`）：
+
+```json
+{ "items": [{ "word": "明月", "hits": 12 }, { "word": "苏轼", "hits": 8 }], "window_days": 7 }
+```
+
+- 统计口径：只记 `/verses/search` 首屏（`offset=0`）、`track=true` 且有结果的检索词；归一化（繁转简 + 去标点空白）后按北京时间按天累计次数，只记 2–8 字关键词（长句 / 单字不记），不记用户身份与 IP。
+- 排序：最近 7 天按天衰减求和（当天权重 1，每早一天 ×0.72）降序；不足 `limit` 时用默认词 `明月 / 相思 / 苏轼 / 如梦令 / 长江` 补齐，补齐项 `hits=0`。
+- 首页每次进入都会重新拉取；前端先用默认词立即渲染，再替换为接口结果。
 
 #### POST `/api/v1/works/import`
 
@@ -1128,6 +1148,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.101.6`：新增 GET /api/v1/search/hot（返回 items[{word,hits}] 与 window_days）；GET/POST /api/v1/verses/search 新增可选 track 参数（默认 true，内部联动传 false）；新表 search_hot 按天累计检索词
 - `0.101.5`：搜索接口 works 字段口径调整：单字不扫正文、按相关性排序；前端作品区置于诗句结果之后
 - `0.101.4`：无接口变更；作者页与搜索排序修复，人物板知名度口径统一；线上库补录毛泽东诗词 49 首
 - `0.101.3`：GET /api/v1/people/board 接口不变：前端首页人物板不再读写 localStorage 的当前屏/已看集合，每次进首页按最新综合排序重置首屏前 9。

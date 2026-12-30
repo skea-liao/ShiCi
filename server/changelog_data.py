@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.101.6",
+        "date": "2026-12-30",
+        "title": '首页查诗词改为动态热搜',
+        "changes": [
+            '首页「试试」固定词改为「热搜」：新增 search_hot 表与 GET /api/v1/search/hot，按近 7 天真实检索词时间衰减排序，数据不足用默认词补齐',
+            '搜索接口仅首屏有结果时记账（track=false 排除内部联动，翻页/长句/单字不记），不记用户身份；首页先兜底渲染再异步替换',
+            '新增 tests/test_search_hot.py，更新首页契约测试与 API 文档',
+        ],
+    },
+    {
         "version": "0.101.5",
         "date": "2026-12-30",
         "title": '搜索页相关共建作品降噪',

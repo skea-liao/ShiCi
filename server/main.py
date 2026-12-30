@@ -66,6 +66,7 @@ from server import people_featured as people_featured_mod
 from server import people_board as people_board_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
+from server import search_hot as search_hot_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed
@@ -579,9 +580,10 @@ class VerseSearchBody(BaseModel):
     offset: int = Field(default=0, ge=0)
     fuzzy: bool = True
     include: str | None = None
+    track: bool = True
 
 
-def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None):
+def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None, track=True):
     if not q or not q.strip():
         raise ApiError("VALIDATION_ERROR", 400, "q 不能为空")
     limit = min(limit, 50)
@@ -639,12 +641,27 @@ def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None
         profile_works_mod.search_works(conn, q.strip(), viewer_id)
         if conn is not None else {"total": 0, "items": []}
     )
+    # 首页热搜只记「首屏成功检索」：翻页 / 内部联动查询（track=false）/ 无结果不记，
+    # 也不记录用户身份；写库失败不影响搜索返回。
+    if track and offset == 0 and conn is not None and (items or author_match):
+        search_hot_mod.record_search(conn, q.strip())
     return {
         "items": items,
         "next_cursor": None,
         "author": author_match,
         "works": works,
     }
+
+
+@app.get("/api/v1/search/hot")
+def search_hot(
+    response: Response,
+    limit: int = Query(default=search_hot_mod.HOT_LIMIT, ge=1, le=search_hot_mod.HOT_MAX_LIMIT),
+    conn=Depends(get_db),
+):
+    """首页「查诗词」热搜：近 7 天真实检索词按时间衰减热度排序，不足用默认词补齐（匿名可用）。"""
+    response.headers["Cache-Control"] = "no-store, max-age=0"
+    return search_hot_mod.hot_searches(conn, limit=limit)
 
 
 @app.get("/api/v1/verses/search")
@@ -654,12 +671,13 @@ def search_verses(
     offset: int = Query(default=0, ge=0),
     fuzzy: bool = Query(default=True),
     include: str | None = Query(default=None),
+    track: bool = Query(default=True),
     user=Depends(optional_user),
     conn=Depends(get_db),
 ):
     return _search_verses(
         q, limit, fuzzy, include, offset,
-        conn=conn, viewer_id=user["id"] if user else None,
+        conn=conn, viewer_id=user["id"] if user else None, track=track,
     )
 
 
@@ -671,7 +689,7 @@ def search_verses_post(
 ):
     return _search_verses(
         body.q, body.limit, body.fuzzy, body.include, body.offset,
-        conn=conn, viewer_id=user["id"] if user else None,
+        conn=conn, viewer_id=user["id"] if user else None, track=body.track,
     )
 
 
