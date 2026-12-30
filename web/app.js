@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.102.4';
-import { normalizeText } from './variants.js?v=0.102.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.102.4';
-import { openShareCard } from './share-card.js?v=0.102.4';
+import { T2S } from './t2s.js?v=0.103.0';
+import { normalizeText } from './variants.js?v=0.103.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.103.0';
+import { openShareCard } from './share-card.js?v=0.103.0';
 
 const API = '/api/v1';
 
@@ -1846,6 +1846,7 @@ async function renderHome(myEpoch) {
       <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
       <div class="write-match" id="home-write-match" hidden></div>
       <div class="write-foot">
+        <a class="write-mine" id="home-write-mine" href="#/me">我写的想法和评论 ›</a>
         <button class="write-go" id="home-write-go" type="button">写下来</button>
       </div>
     </section>
@@ -2322,6 +2323,8 @@ async function renderDiscover(myEpoch) {
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
+    <div class="sec-title sec-strong" id="feed-latest-title" hidden><span>最新评论</span><button type="button" class="sec-cta" data-compose>我也来评 ›</button></div>
+    <div id="feed-latest"></div>
     <div class="sec-title sec-strong"><span>热门评论</span><button type="button" class="sec-cta" data-compose>我也来评 ›</button></div>
     <div id="feed-featured"></div>
     <div class="sec-title sec-strong" id="feed-hl-title" hidden><span>动人评价</span><button type="button" class="sec-cta" data-compose>写一句 ›</button></div>
@@ -2334,12 +2337,16 @@ async function renderDiscover(myEpoch) {
   try {
     const data = await api('/discover/feed');
     if (epoch !== myEpoch) return;
+    const latest = data.latest || [];
     const highlights = data.highlights || [];
     const trees = data.trees || [];
+    const latestTitle = $('#feed-latest-title');
     const hlTitle = $('#feed-hl-title');
     const treesTitle = $('#feed-trees-title');
+    if (latestTitle) latestTitle.hidden = !latest.length;
     if (hlTitle) hlTitle.hidden = !highlights.length;
     if (treesTitle) treesTitle.hidden = !trees.length && !!data.featured;
+    renderFeedLatest(latest);
     renderFeedFeatured(data.featured);
     renderFeedHighlights(highlights);
     // 有热门评论而其余评论为空时，不显示空态提示（评论已在页首展示）
@@ -2353,6 +2360,19 @@ async function renderDiscover(myEpoch) {
       if (treesTitle) treesTitle.hidden = true;
     }
   }
+}
+
+function renderFeedLatest(items) {
+  const box = $('#feed-latest');
+  if (!box) return;
+  box.innerHTML = (items || []).map((item) => {
+    const root = item.root || {};
+    return commentCard(item, {
+      cls: 'acmt',
+      href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`,
+      extra: root.title ? `<div class="cmt-src">《${disp(root.title)}》</div>` : '',
+    });
+  }).join('');
 }
 
 function renderFeedFeatured(tree) {
@@ -5137,7 +5157,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.102.4`),
+      fetch(`./chronicle_sushi.html?v=0.103.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5231,7 +5251,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.102.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.103.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

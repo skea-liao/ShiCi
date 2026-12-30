@@ -2374,7 +2374,9 @@ body.on-home .app-header{padding:11px 14px 9px}
 .wm-pick{margin-left:auto;flex:none;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));font-weight:600;color:var(--accent);white-space:nowrap}
 .write-match .wm-cycle{flex:none;margin-left:2px;border:0;background:transparent;padding:0 2px;color:var(--ink-2);font:inherit;cursor:pointer}
 .anchor-note .anchor-empty{color:var(--ink-2)}
-.write-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:9px}
+.write-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px}
+.write-mine{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);text-decoration:none;white-space:nowrap;padding:4px 0}
+.write-mine:active{opacity:.65}
 .write-go{flex:none;background:var(--accent);color:#fff;border-radius:20px;padding:8px 20px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1px;box-shadow:0 2px 8px rgba(168,80,58,.25)}
 .write-go:active{background:#8f422e}
 .hb-acts{display:flex;align-items:center;gap:6px}

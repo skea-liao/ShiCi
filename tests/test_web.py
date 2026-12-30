@@ -966,7 +966,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.102.4" in chronicle
+    assert "./chronicle_sushi.html?v=0.103.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1094,7 +1094,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.102.4" in app
+    assert "./novel_xinqiji/index.html?v=0.103.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1153,7 +1153,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.102.4" in app
+    assert "./novel_xinqiji/index.html?v=0.103.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1320,7 +1320,8 @@ def test_web_comment_tab_and_page_v0889(client):
     assert '<div class="page-head"><h2>发现</h2></div>' not in page
     assert "热门评论" in page and "动人评价" in page and "大家在评论什么" in page
     assert "今日一树" not in page and "动人一评" not in page and "公共树" not in page
-    assert page.count('class="sec-title sec-strong"') == 3
+    # v0.103.0 起新增「最新评论」区块，共四处加粗标题
+    assert page.count('class="sec-title sec-strong"') == 4
     assert "discover-invite" in page and "data-compose" in page
     assert ".discover-invite{" in styles and ".sec-strong{" in styles and ".sec-cta{" in styles
     assert "event.target.closest('[data-compose]')" in app
@@ -1494,11 +1495,11 @@ def test_unified_comment_spec_everywhere_v01013(client):
     assert app.count("function bindDetectBox({ el, noteEl") == 1
     assert app.count("${renderLinkedText(item.content, item.verse_links, item.anchor || null)}") == 1
     assert app.count("clueChips(item.clues)") == 1
-    assert app.count("commentCard(") == 7      # 1 定义 + 6 个展示点（全文评论复用统一弹层）
+    assert app.count("commentCard(") == 8      # 1 定义 + 7 个展示点（v0.103.0 新增评论页「最新评论」）
     assert app.count("detectBoxHtml()") == 4   # 1 定义 + 3 个输入点
     assert app.count("bindDetectBox({") == 4   # 1 定义 + 3 个输入点
 
-    # 6 个展示点：树页、划线主评论+回复、共读、首页摘要、作者页、全诗弹层
+    # 7 个展示点：树页、划线主评论+回复、共读、首页摘要、作者页、全诗弹层、评论页最新评论
     assert "return commentCard({ ...node, anchor }" in app
     assert "return commentCard(it, {" in app
     assert "commentCard(item, {" in app
@@ -1559,3 +1560,24 @@ def test_tree_action_binding_not_accumulated_v01020(client):
     assert "if (container.__cmtBound) return;" in block
     assert "container.__cmtBound = true;" in block
     assert "viewEl.__cmtOnAct = null;" in app
+
+
+def test_comment_page_latest_and_home_my_entry_v01030(client):
+    """v0.103.0：评论页新增「最新评论」区块；首页写想法处新增「我写的想法和评论」入口。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 评论页：最新评论排在最前，渲染复用统一评论卡并带树深链
+    page = app[app.index("async function renderDiscover("):app.index("function renderFeedLatest(")]
+    assert 'id="feed-latest-title"' in page and '<span>最新评论</span>' in page
+    assert 'id="feed-latest"' in page and page.index("feed-latest-title") < page.index("热门评论")
+    assert "renderFeedLatest(latest);" in page
+    latest = app[app.index("function renderFeedLatest("):app.index("function renderFeedFeatured(")]
+    assert 'href: `/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}`' in latest
+    assert "commentCard(item, {" in latest
+
+    # 首页写想法：底部左侧入口链接到「我的 · 我的诗路」，可看自己写的想法和评论
+    home = app[app.index("async function renderHome("):app.index("const writeEl = $('#home-write-input'")]
+    assert '<a class="write-mine" id="home-write-mine" href="#/me">我写的想法和评论 ›</a>' in home
+    assert ".write-foot{display:flex;align-items:center;justify-content:space-between;" in styles
+    assert ".write-mine{" in styles

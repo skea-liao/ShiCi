@@ -44,11 +44,12 @@ def test_discover_feed_settles_today_and_returns_sections(client, db_file):
     featured = body["featured"]
     assert featured and featured["tree_id"] == tree["id"]
     assert featured["public_nodes"] == 1
-    assert featured["last_note"] and featured["last_note"]["author"] == "评诗客"
     assert featured["root"]["paragraphs"]
 
-    # 唯一公共树已在「今日一树」展示，不再重复列在「公共树」；
-    # 唯一有分量的评论也已作为该树预览展示，「动人一评」不再重复同一条。
+    # v0.103.0：唯一有分量的评论先进入「最新评论」，今天写的马上能看到；
+    # 树卡预览与动人评价都不再重复同一条（树卡只显诗句）。
+    assert [i["author"] for i in body["latest"]] == ["评诗客"]
+    assert featured["last_note"] is None
     assert body["trees"] == []
     assert body["highlights"] == []
 
@@ -61,6 +62,10 @@ def test_discover_feed_highlights_filter_and_author_diversity(client):
     a, ah = login(client, "甲")
     b, bh = login(client, "乙")
     tree = create_tree(client, oh)
+
+    # 更早的两条有分量评论（留作「动人评价」候选；最新几条会被「最新评论」区块先取走）
+    post_node(client, ah, tree["id"], type="note", content="春眠不觉晓，处处闻啼鸟。夜来风雨声，花落知多少。这诗里的春意，读来让人心里一软。")
+    post_node(client, bh, tree["id"], type="note", content="空山新雨后，天气晚来秋。明月松间照，清泉石上流。山中的清静，真让人舍不得走。")
 
     # 过短、无句读的应付内容不入选
     post_node(client, ah, tree["id"], type="note", content="好")
@@ -147,6 +152,7 @@ def test_discover_feed_dedup_shared_preview_across_trees(client):
     notes = [((body["featured"] or {}).get("last_note") or {}).get("content", "")]
     notes += [(t.get("last_note") or {}).get("content", "") for t in body["trees"]]
     notes += [h["content"] for h in body["highlights"]]
+    notes += [i["content"] for i in body["latest"]]
     notes = [n for n in notes if n]
     assert sum("月色照进窗来" in n for n in notes) == 1
     assert sum("月上柳梢头" in n for n in notes) == 1
@@ -158,3 +164,34 @@ def test_discover_feed_hides_private_trees(client):
     r = client.get("/api/v1/discover/feed")
     body = r.json()
     assert body["featured"] is None and body["trees"] == [] and body["highlights"] == []
+
+
+def test_discover_feed_latest_shows_newest_public_comments(client, db_file):
+    """v0.103.0：评论页新增「最新评论」——最新公开评论按时间排在最前，隐私密树与重复/过短内容。"""
+    owner, oh = login(client, "起树者")
+    a, ah = login(client, "先写的人")
+    b, bh = login(client, "后写的人")
+    tree = create_tree(client, oh, visibility="public")
+    old = "床前明月光，疑是地上霜。举头望明月，低头思故乡。这是早先写的一条有分量的评论。"
+    post_node(client, ah, tree["id"], type="note", content=old)
+    post_node(client, bh, tree["id"], type="note", content="好")  # 过短不占最新位
+    # 另一棵公共树上的更新评论：不应被首页一树预览占用，要出现在最新评论之首
+    other_tree = create_tree(client, bh, visibility="public")
+    newest = "人生不满百，常怀千岁忧。刚写下的这条评论应该最先出现在最新评论里。"
+    post_node(client, bh, other_tree["id"], type="note", content=newest)
+    # 私密树上的新评论不能出现在公共广场
+    private_tree = create_tree(client, oh, visibility="private")
+    post_node(client, bh, private_tree["id"], type="note", content="这是私密树里的最新评论，不应公开显示。")
+
+    body = client.get("/api/v1/discover/feed").json()
+    latest = body["latest"]
+    assert latest, body
+    assert latest[0]["content"] == newest
+    assert latest[0]["author"] == "后写的人"
+    assert all(len(item["content"]) >= 6 for item in latest)
+    assert all("私密树" not in item["content"] for item in latest)
+    # 最新评论与热门/动人评价/树预览不重复同一条
+    featured_note = ((body.get("featured") or {}).get("last_note") or {}).get("content", "")
+    shown = {featured_note} | {h["content"] for h in body["highlights"]}
+    shown |= {(t.get("last_note") or {}).get("content", "") for t in body["trees"]}
+    assert all(item["content"] not in shown for item in latest)

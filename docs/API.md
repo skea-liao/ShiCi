@@ -266,7 +266,7 @@
 | 3g | GET | `/api/v1/clues/{kind}/{value}` | 意象/情感索引：顺着写下的线索取相关名篇（kind=imagery/emotion） |
 | 3c | POST | `/api/v1/verses/associate` | 意念匹配：一段想法（未含诗句）联想到相关诗（带 reason） |
 | 3d | GET | `/api/v1/discover` | 诗库首页流：订阅推荐 + 冷启动精选 |
-| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题） |
+| 3h | GET | `/api/v1/discover/feed` | 发现页聚合：最新评论 + 今日一树 + 动人一评 + 其余公共树 + 按意象（跨区块去重，匿名可用，自动结算当天主题；v0.103.0 新增 `latest` 最新公开评论） |
 | 3e | GET / POST / DELETE | `/api/v1/subscriptions` | 诗人 / 意象 / 诗单订阅（需登录，v0.62.0 扩展 `collection`） |
 | 3i | GET | `/api/v1/collections` | 诗单目录与打卡进度（需登录，v0.62.0） |
 | 3j | GET | `/api/v1/collections/{collection_id}` | 诗单详情与点亮状态（匿名可用，v0.62.0） |
@@ -1171,6 +1171,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.103.0`：/discover/feed 响应新增 latest 数组（最新 3 条公开评论，字段同 highlights）；评论页新增最新评论区块；首页写想法新增 #/me 入口链接
 - `0.102.4`：POST /verses/associate 的 detect 通道取消名篇限制（仅要求≥5 字精确命中）；snippet 通道名篇筛选不变
 - `0.102.3`：纯前端交互改动，接口与字段不变
 - `0.102.2`：纯前端文案改动，接口与字段不变

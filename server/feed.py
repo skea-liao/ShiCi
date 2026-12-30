@@ -257,6 +257,59 @@ def _select_highlights(conn: sqlite3.Connection, limit: int, exclude_keys: set[s
     return picked
 
 
+def _select_latest(
+    conn: sqlite3.Connection, limit: int, exclude_keys: set[str] | None = None
+) -> list[dict]:
+    """最新公开评论：按时间倒序，让新写的内容马上出现在评论页。
+
+    只收公开树上的可见评论（自由想法树私密，不进公共广场）；过滤 6 字以下
+    的应付短句与已在上方展示过的同一条评论；同一内容只保留最新一条。
+    """
+    exclude_keys = exclude_keys or set()
+    rows = conn.execute(
+        """
+        SELECT n.id, n.tree_id, n.author_id, n.content, n.verse_links,
+               n.created_at, t.root_verse_id
+        FROM node n JOIN tree t ON t.id = n.tree_id
+        WHERE t.visibility = 'public' AND n.status = 'visible'
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT ?
+        """,
+        (max(limit * 5, 40),),
+    ).fetchall()
+    picked: list[dict] = []
+    seen: set[str] = set()
+    for row in rows:
+        content = (row["content"] or "").strip()
+        if len(content) < 6:
+            continue
+        key = _comment_key(content)
+        if not key or key in exclude_keys or key in seen:
+            continue
+        try:
+            links = json.loads(row["verse_links"] or "[]")
+        except (ValueError, TypeError):
+            links = []
+        if not isinstance(links, list):
+            links = []
+        seen.add(key)
+        picked.append(
+            {
+                "node_id": row["id"],
+                "tree_id": row["tree_id"],
+                "content": content,
+                "verse_links": links,
+                "clues": extract_clues_from_path(content, _db_path_of(conn)),
+                "created_at": row["created_at"],
+                "author": _nickname(conn, row["author_id"]),
+                "root": _root_of(conn, row["root_verse_id"]),
+            }
+        )
+        if len(picked) >= limit:
+            break
+    return picked
+
+
 def _imagery_entries(conn: sqlite3.Connection, limit: int) -> list[dict]:
     """最近结算日的主题，附代表诗句与关联树数。"""
     date = latest_settled_date(conn)
@@ -299,20 +352,51 @@ def discover_feed(
     limit_trees: int = 100,
     limit_highlights: int = 3,
     limit_themes: int = 8,
+    limit_latest: int = 3,
 ) -> dict:
     trees = _public_trees(conn)
     featured = trees[0] if trees and trees[0]["public_nodes"] > 0 else None
-    # 今日一树已在页首完整展示，公共树列表不再重复同一棵；
-    # 动人一评再排除各树预览已展示的评论，保证同一棵树/同一条评论整页只出现一次。
+    # 今日一树已在页首完整展示，公共树列表不再重复同一棵。
     shown_trees = [t for t in trees if not featured or t["tree_id"] != featured["tree_id"]]
-    shown_notes = set()
-    for t in trees:
-        key = _comment_key((t.get("last_note") or {}).get("content", ""))
+
+    # v0.103.0：最新评论单独一块（按时间倒序），让刚写下的评论一进评论页就能看到。
+    # 先占最新位，再让页首树卡与其他树卡预览避开它：与最新重复的树改选本树另一条
+    # 有分量评论（且不与其他区块重复），没有则只显诗句卡、不删树；动人评价同样避开。
+    latest = _select_latest(conn, limit_latest, set())
+    used_keys: set[str] = {_comment_key(i["content"]) for i in latest if _comment_key(i["content"])}
+    visible_trees = ([featured] if featured else []) + shown_trees[:limit_trees]
+    for item in visible_trees:
+        note = item.get("last_note") or {}
+        key = _comment_key(note.get("content", ""))
+        if key and key in used_keys:
+            notes = conn.execute(
+                """
+                SELECT content, author_id FROM node
+                WHERE tree_id = ? AND status = 'visible'
+                ORDER BY created_at DESC, id DESC
+                """,
+                (item["tree_id"],),
+            ).fetchall()
+            alt = next(
+                (
+                    n for n in notes
+                    if _comment_key(n["content"]) not in used_keys
+                    and len((n["content"] or "").strip()) >= 30
+                    and sum((n["content"] or "").count(p) for p in "，。！？；、") >= 2
+                ),
+                None,
+            )
+            item["last_note"] = (
+                {"content": alt["content"], "author": _nickname(conn, alt["author_id"])}
+                if alt else None
+            )
+            key = _comment_key(alt["content"]) if alt else ""
         if key:
-            shown_notes.add(key)
+            used_keys.add(key)
     return {
         "featured": featured,
-        "highlights": _select_highlights(conn, limit_highlights, shown_notes),
+        "latest": latest,
+        "highlights": _select_highlights(conn, limit_highlights, used_keys),
         "trees": shown_trees[:limit_trees],
         "themes": _imagery_entries(conn, limit_themes),
     }
