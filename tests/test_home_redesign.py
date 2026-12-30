@@ -100,9 +100,9 @@ def test_home_three_blocks_frontend_contract(client):
     assert ".write-hint{" not in styles and ".sort-note{" not in styles
     # v0.101.14：热搜可换行排两排；首页按视口填满，读人物网格伸展吃掉留白
     assert "flex-wrap:wrap" in styles
-    assert ".home-page{padding:11px 12px 14px;display:flex;flex-direction:column}" in styles
+    assert ".home-page{padding:10px 12px 8px;display:flex;flex-direction:column}" in styles
     assert "#home-people-box{display:flex;flex-direction:column;flex:1;min-height:0}" in styles
-    assert "#home-people-box .people-grid{flex:1;grid-auto-rows:minmax(54px,1fr)}" in styles
+    assert "#home-people-box .people-grid{flex:1;grid-auto-rows:minmax(50px,1fr)}" in styles
     assert "const pageEl = viewEl.querySelector('.home-page');" in home
     assert "pageEl.style.minHeight = `${Math.max(0, Math.round(window.innerHeight - top - barH))}px`;" in home
     assert "window.addEventListener('resize', fitHome, { passive: true });" in home
@@ -218,3 +218,17 @@ def test_onboarding_points_to_new_home(client):
     assert "sel: '.search-zone .search'" in app
     assert "首页「读人物」点姓名，就能读长文、年谱与小说。" in app
     assert "首页「写想法」直接写，诗句会自动匹配；或讨论页「＋ 写想法」发帖。" in app
+
+
+def test_home_fits_one_screen_v010418(client):
+    """v0.104.18：首页收紧留白，「全部人物志」不再被底栏遮住，整页刚好一屏。"""
+    styles = client.get("/app/styles.css").text
+    assert "body.on-home .app{padding-bottom:0}" in styles
+    assert ".home-page{padding:10px 12px 8px;display:flex;flex-direction:column}" in styles
+    assert ".hb{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 12px;" in styles
+    assert ".hb + .hb{margin-top:8px}" in styles
+    assert "min-height:52px;font-family:inherit}" in styles
+    assert "margin:0 0 4px;line-height:1.4;min-width:0}" in styles
+    assert ".people-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-height:54px}" in styles
+    assert ".pcard{display:flex;flex-direction:column;justify-content:center;gap:3px;background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:6px 9px 5px;" in styles
+    assert ".people-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px}" in styles
