@@ -214,11 +214,27 @@ _STATS_LOCK = threading.Lock()
 
 
 def _db_fingerprint(db_path: str) -> list[int]:
+    """库指纹：文件大小 + poem 行数。
+
+    不用 mtime：服务重启时 SQLite 会把 WAL 落回主库、刷新 mtime，若不避开，
+    每次重启后第一次打开群像页都要重算 41 位作者的存诗数（约 7s）。
+    导入新数据会改变 poem 行数或库大小，缓存随之失效。
+    """
     try:
-        st = os.stat(db_path)
-        return [st.st_mtime_ns, st.st_size]
+        size = os.stat(db_path).st_size
     except OSError:
-        return [0, 0]
+        size = 0
+    poems = 0
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        try:
+            row = conn.execute("SELECT COUNT(*) FROM poem").fetchone()
+            poems = int(row[0]) if row else 0
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        pass
+    return [size, poems]
 
 
 def _stats_cache_path(db_path: str) -> Path:
@@ -230,7 +246,7 @@ def _read_stats_cache(db_path: str, fp: list[int], authors: list[str]) -> tuple[
         raw = json.loads(_stats_cache_path(db_path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if raw.get("mtime") != fp[0] or raw.get("size") != fp[1]:
+    if raw.get("size") != fp[0] or raw.get("poems") != fp[1]:
         return None
     counts = raw.get("counts") or {}
     total = int(raw.get("author_total") or 0)
@@ -262,8 +278,8 @@ def _guide_stats(db_path: str, authors: list[str]) -> tuple[dict[str, int], int]
     finally:
         index.close()
     payload = {
-        "mtime": fp[0],
-        "size": fp[1],
+        "size": fp[0],
+        "poems": fp[1],
         "author_total": author_total,
         "counts": counts,
     }

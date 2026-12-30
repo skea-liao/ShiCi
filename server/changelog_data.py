@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.101.8",
+        "date": "2026-12-30",
+        "title": '人物志群像页缓存修复',
+        "changes": [
+            '人物志群像页存诗数缓存指纹改用文件大小 + poem 行数，服务重启不再重算 41 位作者（原 mtime 会被 WAL 落盘刷新）',
+            '首次清缓存后约 7 秒，之后重启保持毫秒级返回',
+        ],
+    },
+    {
         "version": "0.101.7",
         "date": "2026-12-30",
         "title": '人物志群像页改版',

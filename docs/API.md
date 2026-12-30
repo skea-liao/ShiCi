@@ -1152,6 +1152,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.101.8`：无接口变更；GET /api/v1/people/guide 的存诗数磁盘缓存改用稳定库指纹，重启不失效
 - `0.101.7`：新增 GET /api/v1/people/guide（处境对照、41 位策展人物含实时存诗数/评论数/资料标、深读入口、全库作者数）与 GET /api/v1/people/random（随机陌生诗人）；人物志旧列表接口无变更
 - `0.101.6`：新增 GET /api/v1/search/hot（返回 items[{word,hits}] 与 window_days）；GET/POST /api/v1/verses/search 新增可选 track 参数（默认 true，内部联动传 false）；新表 search_hot 按天累计检索词
 - `0.101.5`：搜索接口 works 字段口径调整：单字不扫正文、按相关性排序；前端作品区置于诗句结果之后
