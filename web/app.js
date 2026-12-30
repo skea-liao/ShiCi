@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.8';
-import { normalizeText } from './variants.js?v=0.104.8';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.8';
-import { openShareCard } from './share-card.js?v=0.104.8';
+import { T2S } from './t2s.js?v=0.104.9';
+import { normalizeText } from './variants.js?v=0.104.9';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.9';
+import { openShareCard } from './share-card.js?v=0.104.9';
 
 const API = '/api/v1';
 
@@ -2609,6 +2609,7 @@ function drawPost(tree) {
     ${backRow}
     <article class="post-full${isText ? ' text-post' : ''}">
       ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
+      ${verse}
       <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
       <div class="p-head post-byline">
         <span class="p-ava${isText ? ' co' : ''}">${esc(initials(author))}</span>
@@ -2616,7 +2617,6 @@ function drawPost(tree) {
         <time>${fmtTime(main.created_at)}</time>
       </div>
     </article>
-    ${verse}
     <div class="sec-title"><span>全部回复 ${count}</span><em>按时间</em></div>
     <div class="replies-wrap">${repliesHtml}</div>
     ${canReply ? `<div class="post-reply-bar" id="post-reply-bar">
@@ -5434,7 +5434,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.8`),
+      fetch(`./chronicle_sushi.html?v=0.104.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5528,7 +5528,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.8`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

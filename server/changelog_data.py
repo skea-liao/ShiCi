@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.9",
+        "date": "2026-12-30",
+        "title": '详情页诗卡回顶',
+        "changes": [
+            '讨论帖子详情页恢复原排版：整首诗诗卡在正文上方，正文与作者署名在下；列表卡片仍保持正文为主',
+        ],
+    },
+    {
         "version": "0.104.8",
         "date": "2026-12-30",
         "title": '诗句突出、次要收敛',
