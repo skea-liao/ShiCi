@@ -27,8 +27,8 @@ def test_home_three_blocks_frontend_contract(client):
     assert 'id="home-people-box"' in home
     # ① 查诗词：首页直接输入，复用诗库检索路由
     assert 'id="home-q"' in home and 'id="home-search-go"' in home
-    assert "HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南', '故人', '西湖']" in app
-    assert "const HOME_HOT_BATCH = 10;" in app
+    assert "HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南']" in app
+    assert "const HOME_HOT_BATCH = 8;" in app
     assert 'id="home-hot-box"' in home
     assert '<span class="hot-lead">热搜</span>' in home
     assert "api(`/search/hot?limit=${HOME_HOT_BATCH}`, { token: '' })" in home

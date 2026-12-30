@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.101.15",
+        "date": "2026-12-30",
+        "title": '首页热搜两排与填满一屏（窄屏适配）',
+        "changes": [
+            '首页热搜一次取 8 词，360px 窄屏也能稳定排两排、不挤成三排；兜底词保留 10 个供接口按 limit 取用',
+        ],
+    },
+    {
         "version": "0.101.14",
         "date": "2026-12-30",
         "title": '首页热搜可排两排、页面填满一屏',

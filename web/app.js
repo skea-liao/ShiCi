@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.14';
-import { normalizeText } from './variants.js?v=0.101.14';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.14';
-import { openShareCard } from './share-card.js?v=0.101.14';
+import { T2S } from './t2s.js?v=0.101.15';
+import { normalizeText } from './variants.js?v=0.101.15';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.15';
+import { openShareCard } from './share-card.js?v=0.101.15';
 
 const API = '/api/v1';
 
@@ -1798,8 +1798,8 @@ async function refreshCurrent() {
 /* ---------- 灵感 · 我的诗路 ---------- */
 
 // 首页「查诗词」热搜兜底词：/search/hot 真实数据不足时由接口补齐，冷启动也不空着。
-const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南', '故人', '西湖'];
-const HOME_HOT_BATCH = 10;
+const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南'];
+const HOME_HOT_BATCH = 8;
 const HOME_PEOPLE_BATCH = 9;
 // 首页人物板：首屏固定是当前综合排名前 9（每次回首页都重新拉取并重置）；
 // 本页内点「换一批」才从没看过的人里随机抽，离开首页再回来重新从第一组开始。
@@ -5046,7 +5046,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.14`),
+      fetch(`./chronicle_sushi.html?v=0.101.15`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5140,7 +5140,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.14`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.15`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
