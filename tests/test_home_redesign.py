@@ -46,6 +46,9 @@ def test_home_three_blocks_frontend_contract(client):
     assert "return '推荐';" in home and "return '识别到诗句';" in home
     assert "selected: homeMatchStrong(items[0])" in home
     assert '<span class="wm-pick">' in home and 'data-wm-cycle' in home
+    # v0.102.1：匹配条诗句不再单行截断，整句独占下一行并允许换行完整展示
+    assert ".write-match{display:flex;flex-wrap:wrap;" in styles
+    assert ".write-match .wm-line{color:var(--accent);order:5;flex:0 0 100%;white-space:normal;" in styles
     # ③ 读人物：综合排序接口、9 人一屏、换一批 / 接着读、卡片只有人名与评论数
     assert "HOME_PEOPLE_BATCH = 9" in app
     assert "api('/people/board', { token: '' })" in home

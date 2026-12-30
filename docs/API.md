@@ -1171,6 +1171,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.102.1`：纯前端样式改动，接口与字段不变
 - `0.102.0`：POST /verses/associate 返回项新增 match/reason_kind，匹配分流 detect/snippet/imagery/recommend；新增 POST /trees/free 个人自由想法树；node 允许 anchor_verse_id 空串并新增 anchor_source；自由树不可设为 public
 - `0.101.18`：新增 scripts/fix_poem_texts.py 与 scripts/poem_text_fixes.py；线上入库需执行一次修订脚本
 - `0.101.17`：桌面端布局重做：导航移到左侧竖排侧栏（新增 .app-main 包裹层），修复桌面首页被 sticky 导航遮挡、底部留白的问题；接口不变
