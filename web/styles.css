@@ -2392,9 +2392,8 @@ body.on-home .app-header{padding:11px 14px 9px}
 
 .page{--pg-warm:#f8eee5}
 /* ── 人物志群像页（v0.101.7）：同一处境不同回答 / 按活法看人物 / 深读 / 读者笔下 ── */
-.pg-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:2px 1px 11px}
-.pg-hero h2{font-size:calc(18px * var(--font-scale) * var(--viewport-scale));font-weight:800;letter-spacing:1.5px;color:var(--ink);line-height:1.15}
-.pg-hero p{margin-top:3px;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.6px}
+.pg-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 1px 11px}
+.pg-slogan{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.8px;color:var(--ink-2);line-height:1.2}
 .pg-write{
   flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.3px;line-height:1;
   color:var(--co);background:var(--co-soft);border:1px solid var(--co-line);
@@ -2428,8 +2427,8 @@ body.on-home .app-header{padding:11px 14px 9px}
   position:absolute;right:9px;top:-4px;font-family:Georgia,"Songti SC",serif;
   font-size:calc(40px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1;color:rgba(168,80,58,.09);letter-spacing:-1px;pointer-events:none;
 }
-.pg-scene-head h3{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:calc(18px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1.5px;color:var(--ink);line-height:1.3}
-.pg-scene-head p{margin-top:2px;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
+.pg-scene-head h3{font-family:"Songti SC","STSong","Noto Serif CJK SC",serif;font-size:calc(15px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1px;color:var(--ink);line-height:1.3}
+.pg-scene-head p{margin-top:2px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .pg-scene-list{list-style:none;margin-top:9px;border-top:1px dashed rgba(168,80,58,.28);padding-top:1px}
 .pg-scene-list li a{
   display:grid;grid-template-columns:84px minmax(0,1fr) auto;align-items:center;gap:7px;

@@ -126,3 +126,9 @@ def test_people_guide_frontend_contract(client):
         assert token in css, token
     # 新手引导第三页聚光目标跟随新群像页
     assert "{ sel: '.pg-person-card', pad: 5, radius: 12 }" in app
+    # v0.101.16：页头不再重复「人物志」三个字（底栏已标识），只留一句标语；
+    # 处境卡标题收小到与区块标题协调
+    assert "<h2>人物志</h2>" not in app
+    assert '<p class="pg-slogan">看见一千种活法</p>' in people
+    assert ".pg-scene-head h3{font-family:\"Songti SC\",\"STSong\",\"Noto Serif CJK SC\",serif;font-size:calc(15px" in css
+    assert ".pg-slogan{font-size:calc(12.5px" in css
