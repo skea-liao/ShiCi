@@ -808,7 +808,9 @@ def test_web_discover_complete_verse_v0470(client):
     """v0.47.0 发现页诗句按整诗段落补全半句，与手账页一致。"""
     app = client.get("/app/app.js").text
     assert "const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';" in app
-    assert "completeVerse(rootFirst || root.title || '', root.paragraphs)" in app
+    # v0.104.6 起讨论卡片诗句退为一行轻标注，正文为主；整句补全仍用于树页/主题页/全诗弹层
+    assert "pa-line" in app and "shown = rootFirst || root.title || ''" in app
+    assert "completeVerse(" in app
     assert 'data-verse-id="${esc(root.verse_id || \'\')}"' in app
 
 
@@ -968,7 +970,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.5" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.6" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1096,7 +1098,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.5" in app
+    assert "./novel_xinqiji/index.html?v=0.104.6" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1155,7 +1157,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.5" in app
+    assert "./novel_xinqiji/index.html?v=0.104.6" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1525,7 +1527,7 @@ def test_comment_page_comment_only_and_valid_summary_cards_v01015(client):
     # 讨论广场帖子卡：诗句引文/标题/正文摘要，不再带诗句后续句预览
     feed = app[app.index("function plazaPostCard("):app.index("async function renderDiscoverPage(")]
     assert "nextLinesPreview(" not in feed and 'class="prev"' not in feed
-    assert "vquote" in feed and "p-foot" in feed
+    assert "p-anchor" in feed and "p-foot" in feed
 
     # 摘要卡整卡可点改走 data-card-href，卡内线索 chip 的 <a> 不再与整卡 <a> 嵌套
     assert "tag: 'a'" not in app
@@ -1592,8 +1594,8 @@ def test_discussions_plaza_v01040(client):
     # v0.104.2：讨论页顶部收敛——去掉副标题与红色胶囊按钮；诗句引文用站内正文无衬线字体
     assert "plaza-sub" not in app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
     assert '.plaza-write{' in styles and "background:var(--accent)" not in styles[styles.index(".plaza-write{"):styles.index(".plaza-bar{")]
-    vq = styles[styles.index(".vquote .vl{"):styles.index(".vquote .vs{")]
-    assert "font-family" not in vq
+    assert ".p-text{" in styles and ".p-anchor{" in styles
+    assert ".vquote" not in styles
 
     # 帖子详情：主帖 + 楼层 + 楼中楼 + 直接回帖
     post = app[app.index("function drawPost("):app.index("async function renderPost(")]
@@ -1609,8 +1611,13 @@ def test_discussions_plaza_v01040(client):
     assert "poem-title" in post and "byline" in post
     # v0.104.5：作者行移到正文之后（post-byline），不再占顶部空间
     assert 'class="p-head post-byline"' in post
-    assert post.index("post-poem-card") < post.index("post-byline")
+    assert post.index('class="pf-text"') < post.index('class="p-head post-byline"')
+    assert "</article>\n    ${verse}" in post
     assert ".post-full .post-byline{" in styles
+    # v0.104.6：帖子正文为主体，挂诗退为次要（列表一行轻标注，详情整首诗卡在正文之后）
+    plaza_card = app[app.index("function plazaPostCard("):app.index("function plazaListHtml(")]
+    assert "p-anchor" in plaza_card and "${title}${body}${verse}" in plaza_card
+    assert ".p-anchor .pa-lab{" in styles
     # 公开纯文字帖从 /tree 进入也走帖子详情
     tree_fn = app[app.index("async function renderTree("):app.index("function drawTree(")]
     assert "tree.visibility === 'public' && !(tree.root && tree.root.verse_id)" in tree_fn and "drawPost(tree);" in tree_fn

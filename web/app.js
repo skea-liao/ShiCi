@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.5';
-import { normalizeText } from './variants.js?v=0.104.5';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.5';
-import { openShareCard } from './share-card.js?v=0.104.5';
+import { T2S } from './t2s.js?v=0.104.6';
+import { normalizeText } from './variants.js?v=0.104.6';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.6';
+import { openShareCard } from './share-card.js?v=0.104.6';
 
 const API = '/api/v1';
 
@@ -2324,11 +2324,12 @@ function plazaPostCard(post) {
   const isText = post.kind === 'text';
   const priv = post.visibility === 'private';
   const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
-  const shown = isText ? '' : completeVerse(rootFirst || root.title || '', root.paragraphs);
-  const verse = isText ? '' : `<blockquote class="vquote">
-      <span class="vl">${disp(shown || '未题')}</span>
-      <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
-    </blockquote>`;
+  const shown = rootFirst || root.title || '';
+  const src = `${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}`;
+  // v0.104.6：以用户帖子内容为主体，诗句退为正文下方一行轻量挂靠信息（点开可看全诗）
+  const verse = isText ? '' : `<div class="p-anchor poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">
+      <span class="pa-lab">挂</span><span class="pa-line">${disp(shown || '未题')}</span>${src ? `<span class="pa-src">${src}</span>` : ''}
+    </div>`;
   const titleText = priv && isText ? '我的想法' : (post.title || '');
   const title = titleText ? `<div class="p-title">${disp(titleText)}</div>` : '';
   const body = post.body ? `<div class="p-text">${disp(post.body)}</div>` : '';
@@ -2345,7 +2346,7 @@ function plazaPostCard(post) {
       <b>${esc(nickname)}</b>${tags.join('')}
       <time>${fmtTime(main.created_at || post.created_at)}</time>
     </div>
-    ${title}${verse}${body}
+    ${title}${body}${verse}
     <div class="p-foot">
       <span class="p-rep">${count ? `${count} 条回复` : '来抢沙发'}</span>
       <span class="p-more">${count ? `最后回复 · ${fmtTime(post.last_active_at)}` : '还没有回复'}</span>
@@ -2608,7 +2609,6 @@ function drawPost(tree) {
     ${backRow}
     <article class="post-full${isText ? ' text-post' : ''}">
       ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
-      ${verse}
       <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
       <div class="p-head post-byline">
         <span class="p-ava${isText ? ' co' : ''}">${esc(initials(author))}</span>
@@ -2616,6 +2616,7 @@ function drawPost(tree) {
         <time>${fmtTime(main.created_at)}</time>
       </div>
     </article>
+    ${verse}
     <div class="sec-title"><span>全部回复 ${count}</span><em>按时间</em></div>
     <div class="replies-wrap">${repliesHtml}</div>
     ${canReply ? `<div class="post-reply-bar" id="post-reply-bar">
@@ -5433,7 +5434,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.5`),
+      fetch(`./chronicle_sushi.html?v=0.104.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5527,7 +5528,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.5`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.6`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

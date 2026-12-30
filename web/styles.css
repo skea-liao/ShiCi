@@ -2599,11 +2599,8 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-tag{flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1;padding:3px 6px;border-radius:5px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
 .p-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
 .p-tag.self{color:var(--gold);background:rgba(176,141,79,.13);border:1px solid rgba(176,141,79,.4)}
-.vquote{display:block;margin:9px 0 0;padding:8px 11px;background:var(--paper);border-left:2px solid var(--accent);border-radius:0 9px 9px 0}
-.vquote .vl{display:block;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.6px;line-height:1.55;color:var(--accent);word-break:break-word;white-space:pre-wrap}
-.vquote .vs{display:block;margin-top:3px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .p-title{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.55;color:var(--ink);margin:9px 0 0}
-.p-text{margin-top:7px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.68;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}
+.p-text{margin-top:8px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink);display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}
 .p-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
 .p-rep{color:var(--accent);font-weight:600}
 
@@ -2616,8 +2613,6 @@ body.post-open .tabbar{display:none}
 .post-full.text-post::before{background:linear-gradient(var(--co-soft),transparent)}
 .post-full .p-ava{width:34px;height:34px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale))}
 .pf-title{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.5;margin:11px 0 0;color:var(--ink);letter-spacing:.3px}
-.post-full .vquote{margin-top:11px;padding:10px 12px}
-.post-full .vquote .vl{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));line-height:1.65}
 .pf-text{margin-top:10px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));line-height:1.85;color:var(--ink);white-space:pre-wrap;word-break:break-word}
 .pf-from{margin-top:11px;padding-top:9px;border-top:1px dashed var(--line);font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .post-page .sec-title{margin:16px 2px 4px}
@@ -2666,7 +2661,7 @@ html[data-theme="dark"] .post-reply-bar{background:rgba(22,19,15,.96)}
 html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 
 /* v0.104.4：帖子详情挂诗卡——复用树页 poem-title/meta/root-poem 排版，微调间距 */
-.post-poem-card{margin:0 0 12px;padding:12px 12px 10px;text-align:center}
+.post-poem-card{margin:10px 0 12px;padding:12px 12px 10px;text-align:center}
 .post-poem-card .poem-title{margin-bottom:2px}
 .post-poem-card .meta{margin-top:2px}
 .post-poem-card .root-poem{margin-top:8px}
@@ -2675,3 +2670,9 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .post-full .post-byline{margin-top:12px;padding-top:9px;border-top:1px dashed var(--line)}
 .post-full .post-byline .p-ava{width:24px;height:24px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
 .post-full .pf-title{margin:0 0 2px}
+
+/* v0.104.6：帖子卡片挂诗行——退为正文下方的一行轻标注 */
+.p-anchor{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:calc(11px * var(--font-scale) * var(--viewport-scale));line-height:1.5;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-anchor .pa-lab{display:inline-block;margin-right:5px;padding:1px 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
+.p-anchor .pa-line{color:var(--ink-2)}
+.p-anchor .pa-src{margin-left:6px}
