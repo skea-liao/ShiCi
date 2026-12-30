@@ -1637,20 +1637,7 @@ a.me-item:active{background:var(--accent-soft)}
 .ver-head{margin-top:12px}
 .ver-changes{margin-bottom:2px}
 
-/* 评论页 · 参与引导与三处大标题 */
-.discover-invite{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  background:linear-gradient(135deg,#fffdf8,#fbece4);border:1px solid #e8c8b8;
-  border-radius:12px;padding:11px 13px;margin:2px 0 4px;
-}
-.discover-invite p{
-  margin:0;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));
-  color:var(--ink-2);line-height:1.55;
-}
-.invite-go{
-  flex:none;background:var(--accent);color:#fff;border:0;border-radius:999px;
-  padding:7px 12px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));font-weight:700;
-}
+/* 评论页 · 区块大标题 */
 .sec-strong{
   margin:16px 0 9px;font-size:calc(16px * var(--font-scale) * var(--viewport-scale));
   font-weight:700;color:var(--ink);letter-spacing:.5px;
@@ -1738,9 +1725,6 @@ html[data-theme="dark"] .pfeat-kind[data-kind="work"]{background:rgba(205,165,85
 html[data-theme="dark"] .pfeat-dot{background:rgba(220,210,195,.24)}
 html[data-theme="dark"] .tabbar{background:rgba(22,19,15,.96)}
 html[data-theme="dark"] .notif-bell{background:#2d251e;border-color:#453a2f}
-html[data-theme="dark"] .discover-invite{
-  background:linear-gradient(135deg,#221d18,#2c211a);border-color:#4d382d;
-}
 html[data-theme="dark"] .chronicle-entry{
   border-color:rgba(192,160,122,.45);
   background:linear-gradient(135deg,#241f18,#2b221a);

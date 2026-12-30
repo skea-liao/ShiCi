@@ -44,7 +44,7 @@ def test_onboarding_steps_contract(client):
         ".ftree",
         '.tabbar [data-tab="people"]',
         ".pg-person-card",
-        ".discover-invite .invite-go",
+        "#home-body .sec-strong:not([hidden]) .sec-cta",
     ):
         assert sel in steps
     assert "smallSel: '.ftree-seed'" in steps

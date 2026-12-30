@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.103.0';
-import { normalizeText } from './variants.js?v=0.103.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.103.0';
-import { openShareCard } from './share-card.js?v=0.103.0';
+import { T2S } from './t2s.js?v=0.103.1';
+import { normalizeText } from './variants.js?v=0.103.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.103.1';
+import { openShareCard } from './share-card.js?v=0.103.1';
 
 const API = '/api/v1';
 
@@ -460,7 +460,7 @@ const OB_STEPS = [
     quote: '我手写我口',
     title: '读到心里有触动，就写一句',
     icon: OB_ICONS.brush,
-    targets: [{ sel: '.discover-invite .invite-go', pad: 5, radius: 24 }],
+    targets: [{ sel: '#home-body .sec-strong:not([hidden]) .sec-cta', pad: 4, radius: 12 }],
   },
 ];
 
@@ -2309,10 +2309,6 @@ function pathClueChip(clue) {
 async function renderDiscoverPage(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page">
-    <div class="discover-invite">
-      <p>读一句，写下你的感受。<br>每一句诗，都等一个你的注解。</p>
-      <button type="button" class="invite-go" data-compose>写一句评论 ›</button>
-    </div>
     <div id="home-body"></div>
   </section>`;
   await renderDiscover(myEpoch);
@@ -5157,7 +5153,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.103.0`),
+      fetch(`./chronicle_sushi.html?v=0.103.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5251,7 +5247,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.103.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.103.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
