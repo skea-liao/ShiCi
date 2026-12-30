@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.12';
-import { normalizeText } from './variants.js?v=0.101.12';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.12';
-import { openShareCard } from './share-card.js?v=0.101.12';
+import { T2S } from './t2s.js?v=0.101.13';
+import { normalizeText } from './variants.js?v=0.101.13';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.13';
+import { openShareCard } from './share-card.js?v=0.101.13';
 
 const API = '/api/v1';
 
@@ -1841,7 +1841,7 @@ async function renderHome(myEpoch) {
     </section>
 
     <section class="hb" id="home-write-box" aria-label="写想法">
-      <div class="hb-head"><h2>写想法</h2></div>
+      <div class="hb-head"><h2>写想法</h2><span class="hb-tip">有想法就写，诗句自动匹配</span></div>
       <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
       <div class="write-match" id="home-write-match" hidden></div>
       <div class="write-foot">
@@ -5029,7 +5029,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.12`),
+      fetch(`./chronicle_sushi.html?v=0.101.13`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5123,7 +5123,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.12`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.13`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

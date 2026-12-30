@@ -59,10 +59,11 @@ def test_home_three_blocks_frontend_contract(client):
     assert 'class="pcard" href="#/author/${encodeURIComponent(p.author)}"' in home
     assert "<b>${fmtNumber(p.comment_count || 0)}</b><span>评论</span>" in home
     assert 'href="#/people"' in home and "全部人物志 ›" in home
-    # v0.101.12：首页提示语精简——写想法 / 读人物不再堆说明文案，排序说明与空态提示撤掉
-    assert "有想法就写，诗句自动匹配" not in home
+    # v0.101.12/0.101.13：写想法只留标题旁一句提示，排序说明与空态提示撤掉；热搜词收小
+    assert '<span class="hb-tip">有想法就写，诗句自动匹配</span>' in home
     assert "停笔即匹配" not in app and "write-hint" not in home
     assert "按知名度与评论数综合排序" not in home and "sort-note" not in home
+    assert ".hb .hot-searches button{background:var(--paper);border-radius:999px;padding:3px 9px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale))" in styles
     # 首页隐藏顶栏搜索，避免两个搜索框；其余页面仍保留
     assert "document.body.classList.toggle('on-home', path === '/' || path === '')" in app
     assert "body.on-home .search-zone{display:none}" in styles

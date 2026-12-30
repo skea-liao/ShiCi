@@ -2330,9 +2330,9 @@ body.on-home .app-header{padding:11px 14px 9px}
 .hb-head h2::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--accent);flex:none}
 .hb-tip{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);white-space:nowrap}
 .hb .search{margin:0}
-.hb .hot-searches{margin-top:9px;gap:6px;align-items:center}
-.hb .hot-searches .hot-lead{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-right:1px}
-.hb .hot-searches button{background:var(--paper);padding:5px 11px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.hb .hot-searches{margin-top:9px;gap:5px;align-items:center}
+.hb .hot-searches .hot-lead{font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-right:1px}
+.hb .hot-searches button{background:var(--paper);border-radius:999px;padding:3px 9px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.35}
 .write-input{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.6;color:var(--ink);resize:none;outline:none;display:block;min-height:58px;font-family:inherit}
 .write-input:focus{border-color:var(--accent)}
 .write-input::placeholder{color:var(--ink-3)}
