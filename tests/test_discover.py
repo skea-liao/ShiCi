@@ -67,10 +67,11 @@ def test_associate_imagery(client):
 
 
 def test_associate_no_hit_falls_back_to_classic(client):
-    """v0.54.0 意象词典没命中也要给经典候选，写作不被「必须挂诗」堵死。"""
+    """v0.102.0 意象词典没命中不再固定李白兜底：给推荐候选，用户不点就不挂诗。"""
     body = client.post("/api/v1/verses/associate", json={"text": "今天天气不错"}).json()
-    assert body["items"], "无意象命中也应兜底给可作线索的经典诗句"
-    assert all(item.get("reason_kind") == "classic" and "reason" in item for item in body["items"])
+    assert body["items"], "无命中仍给可点选的推荐候选"
+    assert all(item.get("reason_kind") == "recommend" and item.get("reason") for item in body["items"])
+    assert all(item.get("match") == "recommend" for item in body["items"])
 
 
 def test_associate_relationship_thought_hits_love_imagery(client):

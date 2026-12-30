@@ -237,6 +237,10 @@ def build_nodes(
             linked_tree = link_cache[linked_tree_id]
         else:
             linked_tree = None
+        try:
+            anchor_source = row["anchor_source"] or ""
+        except (IndexError, KeyError):
+            anchor_source = ""
         node = {
             "id": row["id"],
             "parent_id": display_parent[row["id"]],
@@ -247,6 +251,7 @@ def build_nodes(
             "clues": extract_clues(row["content"], clue_ctx),
             "verse_links": parse_verse_links(row),
             "anchor": _anchor_obj(conn, row["anchor_verse_id"]),
+            "anchor_source": anchor_source,
             "linked_tree": linked_tree,
             "via_hidden": via_hidden[row["id"]],
             "permissions": {

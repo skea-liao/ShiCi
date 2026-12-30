@@ -15,18 +15,35 @@ from scripts.poetry_search import VerseIndex, clean_title, fold_key
 
 # 意象词典：把白话里的常见词映射到诗句意象标签（与 server.themes 的 THEME_RULES 呼应）。
 # 命中后用标签作为检索词，命中结果带 reason，供前端解释「为什么想到这首」。
+# 只收完整词/短语，不做单字子串匹配：旧版「月/离/春/秋」会把「下个月」「距离」
+# 「离职」「春秋」误判成月亮/送别/季节，所有词条都必须是自然表达里成词的说法。
 IMAGERY_LEXICON: dict[str, str] = {
-    "月亮": "月", "月色": "月", "月光": "月", "明月": "月", "月": "月",
+    "月亮": "月", "月色": "月", "月光": "月", "明月": "月", "赏月": "月",
+    "望月": "月", "月圆": "月", "月夜": "月", "弯月": "月", "月下": "月",
     "想家": "思乡", "故乡": "思乡", "思乡": "思乡", "家乡": "思乡",
-    "离别": "送别", "送别": "送别", "告别": "送别", "分别": "送别", "离": "送别",
-    "相思": "相思", "想念": "相思", "思念": "相思", "想你": "相思",
-    "喝酒": "酒", "饮酒": "酒", "酒": "酒", "醉": "酒",
-    "春天": "春", "春": "春", "花开": "春", "春风": "春",
-    "秋天": "秋", "秋": "秋", "落叶": "秋",
-    "山水": "山水", "旅行": "山水", "远行": "山水",
-    "边塞": "边塞", "从军": "边塞",
-    "怀古": "怀古", "历史": "怀古",
-    "夫妻": "情", "相伴": "情", "相守": "情", "患难": "情", "一生": "情", "相处": "情",
+    "回家": "思乡", "归乡": "思乡", "乡愁": "思乡",
+    "离别": "送别", "送别": "送别", "告别": "送别", "分别": "送别",
+    "离开": "送别", "离愁": "送别", "挥手": "送别",
+    "相思": "相思", "想念": "相思", "思念": "相思", "想你": "相思", "牵挂": "相思",
+    "喝酒": "酒", "饮酒": "酒", "醉酒": "酒", "美酒": "酒", "举杯": "酒",
+    "对饮": "酒", "独酌": "酒", "借酒": "酒", "杯酒": "酒", "酒": "酒",
+    "春天": "春", "春日": "春", "春风": "春", "花开": "春", "春色": "春",
+    "春意": "春", "春暖": "春",
+    "秋天": "秋", "秋风": "秋", "秋叶": "秋", "落叶": "秋", "秋意": "秋", "深秋": "秋",
+    "山水": "山水", "旅行": "山水", "远行": "山水", "登高": "山水", "爬山": "山水", "看海": "山水",
+    "边塞": "边塞", "从军": "边塞", "大漠": "边塞", "塞外": "边塞",
+    "怀古": "怀古", "历史": "怀古", "古迹": "怀古", "古城": "怀古",
+    "夫妻": "情", "相伴": "情", "相守": "情", "患难": "情", "一生": "情",
+    "相处": "情", "陪伴": "情",
+    # v0.102.0：补齐高频处境/季节，避免「失业了」「下雪了」这类真实想法全部落空。
+    "下雪": "雪", "雪天": "雪", "白雪": "雪", "飞雪": "雪", "风雪": "雪",
+    "寒雪": "雪", "雪景": "雪", "初雪": "雪",
+    "失业": "失意", "失意": "失意", "失败": "失意", "挫折": "失意", "迷茫": "失意",
+    "低谷": "失意", "落魄": "失意", "难过": "失意", "伤心": "失意", "委屈": "失意",
+    "孤独": "孤独", "孤单": "孤独", "寂寞": "孤独", "一个人": "孤独", "独处": "孤独",
+    "豁达": "豁达", "释怀": "豁达", "看开": "豁达", "放下": "豁达",
+    "顺其自然": "豁达", "平和": "豁达",
+    "豪迈": "豪迈", "壮志": "豪迈", "热血": "豪迈", "梦想": "豪迈",
 }
 
 # 未订阅 / 匿名时的默认推荐（教材级名家，保证冷启动也有好内容）。
@@ -59,7 +76,22 @@ IMAGERY_ANCHORS: dict[str, list[str]] = {
     "山水": ["白日依山尽", "黄河入海流", "欲穷千里目", "飞流直下"],
     "怀古": ["大江东去", "千古江山", "念奴娇"],
     "情": ["在天愿作比翼鸟", "两情若是久长时", "愿得一心人", "曾经沧海难为水", "只愿君心似我心", "结发为夫妻"],
+    "雪": ["千山鸟飞绝", "晚来天欲雪", "忽如一夜春风来", "窗含西岭千秋雪"],
+    "失意": ["长风破浪会有时", "山重水复疑无路", "天生我材必有用", "莫愁前路无知己"],
+    "孤独": ["独在异乡为异客", "举杯邀明月", "无言独上西楼", "月落乌啼霜满天"],
+    "豁达": ["一蓑烟雨任平生", "也无风雨也无晴", "行到水穷处", "坐看云起时", "莫听穿林打叶声"],
+    "豪迈": ["大江东去", "老夫聊发少年狂", "会当凌绝顶", "晴空一鹤排云上", "长风破浪会有时"],
 }
+
+# 无命中时的推荐池（首句均为公认知名度种子，取自 VerseIndex._FAMOUS_BY_AUTHOR）。
+# 返回顺序按输入文本的稳定摘要轮换：同一输入结果稳定、不同输入不会永远同一首。
+RECOMMEND_SEEDS: list[str] = [
+    "花间一壶酒", "明月几时有", "好雨知时节", "空山新雨后", "春眠不觉晓",
+    "白日依山尽", "墙角数枝梅", "千山鸟飞绝", "清明时节雨纷纷", "锦瑟无端五十弦",
+    "对酒当歌", "结庐在人境", "醉里挑灯看剑", "寻寻觅觅", "大江东去",
+    "莫笑农家腊酒浑", "浔阳江头夜送客", "君自故乡来", "岱宗夫如何", "独在异乡为异客",
+    "离离原上草", "春江潮水连海平", "床前明月光", "竹外桃花三两枝", "山光忽西落",
+]
 
 
 def detect_imagery(text: str) -> list[str]:
@@ -520,64 +552,219 @@ def _anchored_verses(
     return out
 
 
+def _poem_info(index: VerseIndex, poem_id: str, cache: dict) -> tuple[list, dict | None]:
+    """按 poem_id 缓存整诗段落与元数据（同一次联想里多句命中同诗只查一次）。"""
+    if poem_id not in cache:
+        poem = index.get_poem(poem_id) if poem_id else None
+        paras = poem.get("paragraphs") if poem and isinstance(poem.get("paragraphs"), list) else []
+        cache[poem_id] = (paras, poem)
+    return cache[poem_id]
+
+
+def _is_famous_poem(index: VerseIndex, poem_id: str, author: str, cache: dict) -> bool:
+    """命中诗句是否出自公认知名度名篇（首句在 _FAMOUS_BY_AUTHOR 榜内）。
+
+    detect 对 4–14 字做全等查库，四字成语/常见短语会命中冷门诗词
+    （如「云淡风轻」→ 虞集《苏武慢》、「海阔天空」→ 黄钧宰《浪淘沙》）。
+    自动匹配要把「识别到诗句」当作可信结果，必须只取名篇，冷门句宁可走推荐。
+    """
+    if not poem_id:
+        return False
+    paras, _ = _poem_info(index, poem_id, cache)
+    first = paras[0] if paras else ""
+    if not first:
+        return False
+    rank = VerseIndex._famous_rank(first, author or "")
+    return rank != VerseIndex._FAMOUS_RANK_MISS
+
+
+def _row_item(row, match: str, reason: str, score: int) -> dict:
+    return {
+        "verse_id": row["id"],
+        "poem_id": row["poem_id"],
+        "dynasty": row["dynasty"],
+        "author": row["author"],
+        "title": clean_title(row["title"]),
+        "line_no": row["line_no"],
+        "content": row["content"],
+        "content_simple": row["content_simple"],
+        "normalized_simple": row["normalized_simple"],
+        "fame": row["fame"] or 0.0,
+        "score": score,
+        "match": match,
+        "reason": reason,
+        "reason_kind": match,
+    }
+
+
+def _detected_candidates(
+    index: VerseIndex, text: str, limit: int, poem_cache: dict
+) -> list[dict]:
+    """输入里引用了整句/半句诗（≥5 字、名篇）→ 精确识别为「识别到诗句」。"""
+    out: list[dict] = []
+    seen_poems: set[str] = set()
+    for hit in index.detect(text, limit=30):
+        # 4 字片段歧义太大（大量成语与冷门诗句同形），交给短片段/词典/推荐。
+        if len(fold_key(hit.get("text") or "")) < 5:
+            continue
+        pid = hit.get("poem_id") or ""
+        if not pid or pid in seen_poems:
+            continue
+        if not _is_famous_poem(index, pid, hit.get("author") or "", poem_cache):
+            continue
+        row = index.conn.execute(
+            "SELECT id, poem_id, dynasty, author, title, line_no, content, "
+            "content_simple, normalized_simple, fame FROM verse WHERE id = ?",
+            (hit.get("verse_id"),),
+        ).fetchone()
+        if row is None:
+            continue
+        seen_poems.add(pid)
+        out.append(_row_item(row, "detect", "识别到诗句", 1000))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _snippet_candidates(
+    index: VerseIndex, text: str, limit: int, poem_cache: dict
+) -> list[dict]:
+    """3–6 字诗句片段（如「寒江雪」）→ 在名句池里包含匹配，只取名篇。"""
+    from scripts.poetry_search import like_escape
+
+    q = fold_key(text)
+    if not (3 <= len(q) <= 6):
+        return []
+    table = index._pick_table or "verse"
+    esc = like_escape(q)
+    rows = index.conn.execute(
+        f"SELECT id, poem_id, dynasty, author, title, line_no, content, "
+        f"content_simple, normalized_simple, fame FROM {table} "
+        f"WHERE normalized_simple LIKE ? ESCAPE '\\' LIMIT 400",
+        (f"%{esc}%",),
+    ).fetchall()
+    if not rows:
+        return []
+    out: list[dict] = []
+    seen_poems: set[str] = set()
+    for row in sorted(rows, key=VerseIndex._fame_key):
+        pid = row["poem_id"]
+        if pid in seen_poems:
+            continue
+        if not _is_famous_poem(index, pid, row["author"] or "", poem_cache):
+            continue
+        seen_poems.add(pid)
+        out.append(_row_item(row, "snippet", "短句匹配", 980))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _recommend_candidates(
+    index: VerseIndex, text: str, limit: int, poem_cache: dict
+) -> list[dict]:
+    """无命中时的推荐：按文本稳定摘要轮换经典名句池，不再所有人固定同一首。"""
+    import hashlib
+
+    out: list[dict] = []
+    seen_poems: set[str] = set()
+    digest = hashlib.sha1((text or "").strip().encode("utf-8")).hexdigest()
+    start = int(digest[:8], 16) % len(RECOMMEND_SEEDS)
+    for offset in range(len(RECOMMEND_SEEDS)):
+        seed = RECOMMEND_SEEDS[(start + offset) % len(RECOMMEND_SEEDS)]
+        row = index.famous_seed_row(seed)
+        if row is None:
+            continue
+        pid = row["poem_id"]
+        if pid in seen_poems:
+            continue
+        seen_poems.add(pid)
+        out.append(_row_item(row, "recommend", "推荐", 500))
+        if len(out) >= limit:
+            break
+    if out:
+        return out
+    # 小库 / 夹具库可能没有名篇种子：退回按热度取句，保证仍有可点的推荐。
+    for top in index.top_verses(limit):
+        row = index.conn.execute(
+            "SELECT id, poem_id, dynasty, author, title, line_no, content, "
+            "content_simple, normalized_simple, fame FROM verse WHERE id = ?",
+            (top.get("verse_id"),),
+        ).fetchone()
+        if row is None or row["poem_id"] in seen_poems:
+            continue
+        seen_poems.add(row["poem_id"])
+        out.append(_row_item(row, "recommend", "推荐", 500))
+        if len(out) >= limit:
+            break
+    return out
+
+
 def associate_text(db_path: str, text: str, limit: int = 6) -> dict:
-    """一段想法（未含诗句）→ 联想到的诗句。经典锚点优先，再补意象泛匹配。"""
+    """一段输入 → 匹配/推荐的诗句。
+
+    意图分流（v0.102.0）：
+    1. 引用整句/半句诗（≥5 字、名篇）→ 精确识别，`match=detect`；
+    2. 3–6 字诗句片段（如「寒江雪」）→ 名句池热门名篇匹配，`match=snippet`；
+    3. 白话里的意象/处境词 → 经典锚点 + 意象泛匹配，`match=imagery`；
+    4. 都不命中 → 按文本摘要轮换推荐（`match=recommend`），不再固定李白。
+    推荐不是命中：前端只展示供点选，用户不点就不挂诗（无主诗提交）。
+    """
+    text = (text or "").strip()
+    limit = max(1, min(int(limit), 12))
     index = VerseIndex(db_path)
     try:
         tags = detect_imagery(text)
-        items = _anchored_verses(index, tags, limit)
-        if len(items) < limit:
-            more = index.associate(text, tags, limit=limit - len(items))
-            seen = {item["verse_id"] for item in items}
-            for item in more:
-                if item["verse_id"] not in seen:
-                    items.append(item)
-                    seen.add(item["verse_id"])
-                if len(items) >= limit:
-                    break
-        # 繁简同句去重：disp() 转简后同一句的两个刻本版本会显示成同一行。
+        poem_cache: dict = {}
+        items: list[dict] = []
+        if text:
+            items = _detected_candidates(index, text, limit, poem_cache)
+            if not items:
+                items = _snippet_candidates(index, text, limit, poem_cache)
+        if not items and tags:
+            items = _anchored_verses(index, tags, limit)
+            if len(items) < limit and text:
+                more = index.associate(text, tags, limit=limit - len(items))
+                seen = {item["verse_id"] for item in items}
+                for item in more:
+                    if item["verse_id"] not in seen:
+                        items.append(item)
+                        seen.add(item["verse_id"])
+                    if len(items) >= limit:
+                        break
+        if not items:
+            items = _recommend_candidates(index, text, limit, poem_cache)
+
+        # 规范来源字段，并按繁简同句开头去重（同句两个刻本只留一条）。
         deduped: list[dict] = []
         seen_open: set[str] = set()
         for item in items:
+            match = item.get("match") or "imagery"
+            if match not in {"detect", "snippet", "imagery", "recommend"}:
+                match = "imagery"
+            item["match"] = match
+            item["reason_kind"] = match
+            if not item.get("reason"):
+                item["reason"] = {
+                    "detect": "识别到诗句",
+                    "snippet": "短句匹配",
+                    "imagery": "意象",
+                    "recommend": "推荐",
+                }[match]
             opening = fold_key(item.get("content", ""))[:14]
             if opening and opening in seen_open:
                 continue
             if opening:
                 seen_open.add(opening)
-            item["reason_kind"] = "imagery"
             deduped.append(item)
-        # 兜底：意象词典没命中（如「夫妻相处」这类白话）也不能让写作无诗可挂，
-        # 退回默认名家名篇，保证任何想法都至少联想到一句可作线索的诗。
-        if not deduped:
-            seen_poems = {item.get("poem_id") for item in deduped}
-            for poet in DEFAULT_POETS[:3]:
-                for row in _author_verse(index, poet)[:1]:
-                    if row["poem_id"] not in seen_poems:
-                        row["reason_kind"] = "classic"
-                        row["reason"] = "经典"
-                        deduped.append(row)
-                        seen_poems.add(row["poem_id"])
-                    if len(deduped) >= min(limit, 2):
-                        break
-                if len(deduped) >= min(limit, 2):
-                    break
-        if not deduped:
-            for row in index.top_verses(min(limit, 2)):
-                row["reason_kind"] = "classic"
-                row["reason"] = "经典"
-                deduped.append(row)
-        # 附全诗段落：verse.content 是按逗号切分的半句，前端据此补全为完整语义句，
-        # 避免出现「国破山河在，」这类半句卡片。按 poem_id 缓存，代价可忽略。
+
         out = deduped[:limit]
-        para_cache: dict[str, list[str]] = {}
         for item in out:
             pid = item.get("poem_id")
             if not pid:
                 continue
-            if pid not in para_cache:
-                poem = index.get_poem(pid)
-                para_cache[pid] = poem["paragraphs"] if poem else []
-            item["paragraphs"] = para_cache[pid]
+            paras, _ = _poem_info(index, pid, poem_cache)
+            item["paragraphs"] = paras
         return {"items": out, "imagery": tags}
     finally:
         index.close()

@@ -265,6 +265,7 @@ class NodeCreateBody(BaseModel):
     type: Literal["note", "reference"]
     content: str = ""
     anchor_verse_id: str | None = None
+    anchor_source: str | None = None
     verse_links: list[dict] = Field(default_factory=list)
     client_token: str | None = None
 
@@ -1787,6 +1788,37 @@ def create_tree(
     return data
 
 
+@app.post("/api/v1/trees/free")
+def get_or_create_free_tree(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """v0.102.0：不挂诗的个人想法树。
+
+    无命中且用户不选推荐时，想法不再强行挂到某首诗下；每个用户复用一棵
+    私密空根树（root_verse_id=''、poem_key=''），节点 anchor 为空。
+    私密且无诗，不进入公共树流、诗页统计与人物志。
+    """
+    existing = conn.execute(
+        "SELECT * FROM tree WHERE owner_id = ? AND visibility = 'private' "
+        "AND root_verse_id = '' AND poem_key = '' ORDER BY created_at, id LIMIT 1",
+        (user["id"],),
+    ).fetchone()
+    if existing is None:
+        tree_id = new_id("tre_")
+        timestamp = now_iso()
+        conn.execute(
+            "INSERT INTO tree (id, owner_id, root_verse_id, poem_key, visibility, "
+            "created_at, updated_at) VALUES (?, ?, '', '', 'private', ?, ?)",
+            (tree_id, user["id"], timestamp, timestamp),
+        )
+        conn.commit()
+        existing = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+    data = serialize_tree(conn, existing, user["id"])
+    data["nodes"] = []
+    return data
+
+
 @app.get("/api/v1/trees/{tree_id}")
 def get_tree(
     tree_id: str,
@@ -1939,10 +1971,12 @@ def create_node(
         if parent["status"] == "deleted":
             raise ApiError("VALIDATION_ERROR", 400, "parent_id 已删除")
 
-    anchor_verse_id = body.anchor_verse_id or (
-        parent["anchor_verse_id"] if parent else tree["root_verse_id"]
-    )
-    if body.anchor_verse_id:
+    # v0.102.0：显式传空串 = 不挂诗；未传（None）才沿用父节点/树根。
+    if body.anchor_verse_id is not None:
+        anchor_verse_id = body.anchor_verse_id
+    else:
+        anchor_verse_id = parent["anchor_verse_id"] if parent else tree["root_verse_id"]
+    if anchor_verse_id:
         anchor = conn.execute(
             "SELECT 1 FROM verse WHERE id = ?", (anchor_verse_id,)
         ).fetchone()
@@ -1971,11 +2005,13 @@ def create_node(
     node_id = new_id("nod_")
     timestamp = now_iso()
     verse_links = sanitize_verse_links(conn, body.verse_links, content)
+    anchor_source = (body.anchor_source or "").strip()[:20]
     conn.execute(
         """
         INSERT INTO node (id, tree_id, parent_id, author_id, anchor_verse_id,
-                          type, content, verse_links, status, client_token, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
+                          anchor_source, type, content, verse_links, status,
+                          client_token, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'visible', ?, ?)
         """,
         (
             node_id,
@@ -1983,6 +2019,7 @@ def create_node(
             body.parent_id,
             user["id"],
             anchor_verse_id,
+            anchor_source,
             body.type,
             content,
             json.dumps(verse_links, ensure_ascii=False),
@@ -2199,6 +2236,8 @@ def update_tree(
     tree = tree_or_404(conn, tree_id)
     if user["id"] != tree["owner_id"]:
         raise ApiError("FORBIDDEN", 403, "仅树主可切换可见性")
+    if not tree["root_verse_id"] and body.visibility == "public":
+        raise ApiError("VALIDATION_ERROR", 400, "不挂诗的想法不能公开")
     conn.execute(
         "UPDATE tree SET visibility = ?, updated_at = ? WHERE id = ?",
         (body.visibility, now_iso(), tree_id),

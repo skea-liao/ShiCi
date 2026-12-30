@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS node (
     parent_id        TEXT,
     author_id        TEXT NOT NULL,
     anchor_verse_id  TEXT NOT NULL,
+    anchor_source    TEXT NOT NULL DEFAULT '',
     type             TEXT NOT NULL DEFAULT 'note',
     content          TEXT NOT NULL DEFAULT '',
     verse_links      TEXT NOT NULL DEFAULT '[]',
@@ -200,6 +201,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE node ADD COLUMN verse_links TEXT NOT NULL DEFAULT '[]'")
     if "linked_tree_id" not in columns:
         conn.execute("ALTER TABLE node ADD COLUMN linked_tree_id TEXT")
+    if "anchor_source" not in columns:
+        conn.execute("ALTER TABLE node ADD COLUMN anchor_source TEXT NOT NULL DEFAULT ''")
     tree_columns = {row["name"] for row in conn.execute("PRAGMA table_info(tree)")}
     if "source_tree_id" not in tree_columns:
         conn.execute("ALTER TABLE tree ADD COLUMN source_tree_id TEXT")

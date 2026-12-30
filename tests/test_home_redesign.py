@@ -37,10 +37,15 @@ def test_home_three_blocks_frontend_contract(client):
     assert "globalQ.value = q;" in home
     # ② 写想法：停笔自动匹配诗句，写下来带着文本与预匹配诗句开写作弹层
     assert 'id="home-write-input"' in home and 'id="home-write-match"' in home
-    assert "api('/verses/associate', { method: 'POST', body: { text, limit: 2 } })" in home
+    assert "api('/verses/associate', { method: 'POST', body: { text, limit: 3 } })" in home
     assert "setTimeout(() => fetchHomeMatch(text), 420)" in home
-    assert "openWriteSheet({ mode: 'free', presetText: text, presetVerse: item })" in home
-    assert "<span class=\"wm-tag\">自动匹配</span>" in home
+    assert "presetText: text," in home and "presetVerse: item," in home
+    assert "presetSuggestions: fresh ? homeMatch.items : []" in home
+    # v0.102.0：匹配条按来源区分文案，无命中为「推荐」且不默认选中（点选才挂）
+    assert "const homeMatchTag = (it) =>" in home and "homeMatchStrong" in home
+    assert "return '推荐';" in home and "return '识别到诗句';" in home
+    assert "selected: homeMatchStrong(items[0])" in home
+    assert '<span class="wm-pick">' in home and 'data-wm-cycle' in home
     # ③ 读人物：综合排序接口、9 人一屏、换一批 / 接着读、卡片只有人名与评论数
     assert "HOME_PEOPLE_BATCH = 9" in app
     assert "api('/people/board', { token: '' })" in home
@@ -192,12 +197,12 @@ def test_write_sheet_preset_verse_contract(client):
     """首页匹配的诗句作为写作弹层主诗；游客写完登录后仍保留预填文本与匹配诗句。"""
     app = client.get("/app/app.js").text
 
-    assert "function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, onDone, editNode = null, presetText = '' } = {})" in app
+    assert "function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, presetSuggestions = null, onDone, editNode = null, presetText = '' } = {})" in app
     assert "presetVerse: pickPendingVerse(options.presetVerse)," in app
     assert "stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetVerse, presetText });" in app
     assert "presetVerse: pending.presetVerse || null," in app
     assert "explicit: pickedAnchor || (mode === 'verse' && verseAnchor ? verseAnchor : null) || presetAnchor," in app
-    assert "fromPreset ? '自动匹配' : '所选句'" in app
+    assert "const label = st.explicit ? (st.explicitAuto ? matchLabel(st.explicitSource) : '所选句') : '承接';" in app
     assert "placeholder=\"此刻想法，或接一句诗…\">${editNode ? esc(editNode.content || '') : esc(presetText || '')}" in app
     # 首页空写不提交
     assert "先写点想法吧" in app

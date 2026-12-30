@@ -624,11 +624,12 @@ def test_web_write_first_refactor(client):
     assert "mode === 'reply'" in app
     assert "openReplySheet" in app  # 兼容旧入口
 
-    # 挂诗机制：识别不到→联想推荐→自动匹配兜底；主诗作 anchor，其余作 verse_links
+    # 挂诗机制：识别到位→主诗；不挂诗写入个人自由想法树（v0.102.0）
     assert "'/verses/associate'" in app
     assert "renderSuggest" in app and "data-suggest-idx" in app
     assert "autoMatched" in app
-    assert "anchor_verse_id: primary ? primary.verse_id" in app
+    assert "anchor_verse_id: primary ? primary.verse_id : (freeTree ? '' : null)" in app
+    assert "anchor_source: primary ? primarySource : ''" in app
     # v0.44.0 起主诗也保留进 verse_links，保证正文里提到的诗句能标红可点开。
     assert "const links = st.links;" in app
 
@@ -855,11 +856,14 @@ def test_web_tree_source_in_header_and_branch_comment_v0520(client):
 
 
 def test_web_write_never_blocked_v0540(client):
-    """v0.54.0 无意象命中时联想兜底经典、提交现场兜底，写作不再被「必须挂诗」堵死。"""
+    """v0.102.0 无命中给推荐但不自动挂诗；提交前补识别，没选推荐则写入自由想法树。"""
     app = client.get("/app/app.js").text
-    # 提交时若联想尚未返回，现场再拉一次联想取首句作线索，而非直接拦下
-    assert "body: { text: note || '此刻', limit: 2 }" in app
-    assert "autoMatched = true;" in app
+    # 提交前若防抖识别还没回来，现场补一次（超时不阻塞）；不再自动取推荐第一首。
+    assert "detect.runNow()" in app
+    assert "new Promise((resolve) => setTimeout(resolve, 700))" in app
+    # 推荐候选只展示供点选，不选就不挂诗（不再自动取 suggestions[0]）
+    assert "不点则不挂诗" in app and "不挂诗，只写下想法" in app
+    assert "api('/trees/free', { method: 'POST', body: {} })" in app
     assert "还没找到可以依托的诗句" not in app
     # 联想候选文案保持「点一句作为线索」
     assert "点一句作为这首诗的线索" in app
@@ -945,7 +949,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.101.18" in chronicle
+    assert "./chronicle_sushi.html?v=0.102.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1073,7 +1077,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.101.18" in app
+    assert "./novel_xinqiji/index.html?v=0.102.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1132,7 +1136,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.101.18" in app
+    assert "./novel_xinqiji/index.html?v=0.102.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1189,7 +1193,7 @@ def test_web_one_poem_one_tree_v0870(client):
     # 选句写评论留在原树，文案不再提新树
     assert "已接到树上" in app and "新树已挂到原树" not in app
     assert "以此句入树" in app and "以此起树" not in app
-    assert "const label = st.explicit ? (fromPreset ? '自动匹配' : '所选句') : '承接';" in app
+    assert "const label = st.explicit ? (st.explicitAuto ? matchLabel(st.explicitSource) : '所选句') : '承接';" in app
     assert "mode === 'branch' ? '写下并挂回原树'" not in app
     # 树卡：默认高亮最近一条接力的锚点句，点某条接力时切到该句
     assert "// 一诗一树：默认高亮最近一次接力所锚的诗句" in app
@@ -1527,3 +1531,14 @@ def test_comment_page_comment_only_and_valid_summary_cards_v01015(client):
     seed = styles[styles.index(".ftree-seed{"):styles.index(".ftree-meta{")]
     assert "font-size:calc(15px * var(--font-scale) * var(--viewport-scale));" in seed
     assert "letter-spacing:.6px;" in seed
+
+
+def test_tree_action_binding_not_accumulated_v01020(client):
+    """v0.102.0：viewEl 跨路由复用，评论/接力动作只能保留一份监听；否则点一次会弹出多张旧树的弹层。"""
+    app = client.get("/app/app.js").text
+    start = app.index("function bindCommentMenu(")
+    block = app[start:start + 400]
+    assert "container.__cmtOnAct = onAct;" in block
+    assert "if (container.__cmtBound) return;" in block
+    assert "container.__cmtBound = true;" in block
+    assert "viewEl.__cmtOnAct = null;" in app

@@ -285,6 +285,7 @@
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（必须挂诗） |
+| 7a | POST | `/api/v1/trees/free` | v0.102.0：获取/复用当前用户的个人自由想法树（不挂诗，私密） |
 | 8 | GET | `/api/v1/trees/{tree_id}` | 树页（含可见祖先链） |
 | 9 | PATCH | `/api/v1/trees/{tree_id}` | 公开 / 私密切换 |
 | 10 | GET | `/api/v1/me/trees` | 手账：我的所有树 |
@@ -742,7 +743,18 @@ v0.23.0 新增。**意念匹配**：输入一段想法（可以完全不含诗�
 }
 ```
 
-命中意象优先取教材级经典锚点（如 月→「明月几时有」「举杯邀明月」），再按意象标签做泛匹配补全；`reason` 是命中的意象，`reason_kind` 恒为 `imagery`。无命中意象时 `items` 为空数组。
+v0.102.0 起按来源分四路，`match` 与 `reason_kind` 同值，前端据此展示来源并决定是否自动挂诗：
+
+| `match` | 触发条件 | `reason` | 是否自动挂诗 |
+| --- | --- | --- | --- |
+| `detect` | 文本含 ≥5 字且属于名篇的诗句（`detect` 命中并经名篇过滤） | `识别到诗句` | 是（默认选中） |
+| `snippet` | 整段文本为 3–6 字短片段，且在名篇中匹配到 | `短句匹配` | 是（默认选中） |
+| `imagery` | 命中意象词典标签，再取经典锚点 + 泛匹配补全 | 命中的意象（如 `月`、`失意`） | 是（默认选中） |
+| `recommend` | 以上均未命中：按文本摘要稳定轮换经典名篇池 | `推荐` | 否，仅展示候选供点选，不点则不挂诗 |
+
+- 每项还带 `paragraphs`（该诗全文分段），供前端展示与归属判断。
+- 按 `poem_id` 每诗一条、按正文前 14 字去重；`items` 最多 `limit` 条（默认 3）。
+- 无命中时不再固定回退李白《月下独酌》，`imagery` 命中但无诗句时同样落到 `recommend`。
 
 #### GET `/api/v1/discover`
 
@@ -795,6 +807,12 @@ v0.69.0 新增，共读视图（匿名可用）。参数 `poem_id`（必填）�
 - 按 `poem_id` 聚合所有公共树（`visibility='public'`）中 `status='visible'` 的节点，关联判定为「节点 anchor 属于该诗 / 节点所属树根属于该诗 / 节点 `verse_links` 含该诗任一 verse_id」，按时间升序。不同用户、不同树对同一首词的解读由此聚到一起。
 - 实现见 `server/readings.py`；人物志公开划线评论（长文 / 公开共建作品 / 年谱小说素材）提到该诗时也汇入共读池，私密作品与回收站作品评论排除。前端引诗卡「共读」入口打开共读弹层，锚点诗句可点开全诗、可进整棵树，「我也写一句」复用 `openWriteSheet({ mode: 'verse', verse })` 以该词为根建公开树并汇入共读。`tests/test_readings.py` 覆盖跨树跨用户聚合、可见性过滤与前端契约。
 
+#### POST `/api/v1/trees/free`
+
+v0.102.0 新增。获取或复用当前用户的个人「自由想法树」（不挂诗），需登录。每个用户只有一棵：`root_verse_id=''`、`visibility='private'`，只承载 `anchor_verse_id=''` 的想法，不出现在公开树列表/排行，也不能切换为公开（`PATCH` 返回 `400`）。请求体为空 `{}`。
+
+响应 `200`：`Tree`（`root.verse_id` 为空串、`nodes` 为空数组；树内节点另走 `POST /trees/{tree_id}/nodes`，提交 `anchor_verse_id: ""`）。
+
 #### POST `/api/v1/trees`
 
 请求：
@@ -841,7 +859,7 @@ v0.69.0 新增，共读视图（匿名可用）。参数 `poem_id`（必填）�
 { "visibility": "private" }
 ```
 
-`200` 返回更新后的 `Tree`；非树主 `403`。切换不改变任何节点 `status`，仅影响展示（见 3.1）。
+`200` 返回更新后的 `Tree`；非树主 `403`。切换不改变任何节点 `status`，仅影响展示（见 3.1）。v0.102.0：自由想法树（`root_verse_id=''`）不能设为 `public`，返回 `400 VALIDATION_ERROR`。
 
 #### GET `/api/v1/me/trees`
 
@@ -949,7 +967,8 @@ v0.57.0 起「接力」与「起树」合并为「我写了多少句」（`stats
 | `parent_id` | 否 | 为空表示直接挂在诗根下 |
 | `type` | 是 | `note` / `reference` |
 | `content` | note 必填 | 1–2000 字；`reference` 可为空 |
-| `anchor_verse_id` | 否 | 缺省继承父节点锚点，父为空则继承树根诗句 |
+| `anchor_verse_id` | 否 | 缺省继承父节点锚点，父为空则继承树根诗句；v0.102.0 起显式传 `""` 表示不挂诗（仅自由想法树可承接），传 `null` 才继承 |
+| `anchor_source` | 否 | v0.102.0：主诗来源（`detect`/`snippet`/`imagery`/`recommend`/`manual`），最长 20 字，用于审计与界面标签；缺省 `""` |
 | `verse_links` | 否 | v0.21.0：文字内诗句关联注释数组，来自 `detect`；缺省 `[]`，旧节点兼容 |
 | `client_token` | 否 | 客户端生成的幂等键，同一树内唯一 |
 
@@ -1132,7 +1151,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 | --- | --- | --- |
 | `user` | `id`, `nickname`, `created_at` | MVP 单表即可 |
 | `tree` | `id`, `owner_id`, `root_verse_id`, `visibility`, `created_at`, `updated_at` | `root_verse_id` 不设外键，避免诗库重建冲突 |
-| `node` | `id`, `tree_id`, `parent_id`, `author_id`, `anchor_verse_id`, `type`, `content`, `verse_links`, `status`, `created_at` | 不存 `depth`/`display_parent`，展示时算；`verse_links` 为 JSON 文本，缺省 `[]` |
+| `node` | `id`, `tree_id`, `parent_id`, `author_id`, `anchor_verse_id`, `anchor_source`, `type`, `content`, `verse_links`, `status`, `created_at` | 不存 `depth`/`display_parent`，展示时算；`verse_links` 为 JSON 文本，缺省 `[]`；`anchor_verse_id` 为空串表示不挂诗，`anchor_source` 记录主诗来源（v0.102.0） |
 | `theme` | `id`, `name`, `imagery_tags`, `date`, `status` | 离线生成 |
 | `theme_tree` | `theme_id`, `tree_id`, `weight` | 多对多 |
 | `daily_rank` | `date`, `theme_id`, `replies`, `participants`, `score`, `rank` | 每日快照 |
@@ -1152,6 +1171,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.102.0`：POST /verses/associate 返回项新增 match/reason_kind，匹配分流 detect/snippet/imagery/recommend；新增 POST /trees/free 个人自由想法树；node 允许 anchor_verse_id 空串并新增 anchor_source；自由树不可设为 public
 - `0.101.18`：新增 scripts/fix_poem_texts.py 与 scripts/poem_text_fixes.py；线上入库需执行一次修订脚本
 - `0.101.17`：桌面端布局重做：导航移到左侧竖排侧栏（新增 .app-main 包裹层），修复桌面首页被 sticky 导航遮挡、底部留白的问题；接口不变
 - `0.101.16`：人物志群像页去掉页头「人物志」标题；处境卡标题字号 18→15（接口不变）
