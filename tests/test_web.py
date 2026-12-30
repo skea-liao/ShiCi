@@ -970,7 +970,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.15" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.16" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1098,7 +1098,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.15" in app
+    assert "./novel_xinqiji/index.html?v=0.104.16" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1157,7 +1157,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.15" in app
+    assert "./novel_xinqiji/index.html?v=0.104.16" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1729,3 +1729,14 @@ def test_bottom_safe_area_v010415(client):
     assert "padding:8px 12px max(16px,env(safe-area-inset-bottom,0px))" in bar
     assert "padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))" in styles
     assert ".page.post-page{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}" in styles
+
+
+def test_desktop_home_layout_v010416(client):
+    """v0.104.16：桌面首页收成居中窄栏，人物志网格不再被拉伸成大片空白。"""
+    styles = client.get("/app/styles.css").text
+    rule = styles[styles.index("v0.104.16"):]
+    assert "body.on-home .home-page{width:100%;max-width:760px;margin:0 auto;padding:16px 0 32px}" in rule
+    assert "body.on-home #home-people-box{flex:none}" in rule
+    assert "body.on-home #home-people-box .people-grid{flex:none;grid-auto-rows:auto}" in rule
+    # 手机端不受影响：规则都在桌面断点内
+    assert rule.index("@media(min-width:820px)") < rule.index("body.on-home .home-page{")

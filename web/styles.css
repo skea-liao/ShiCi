@@ -2683,3 +2683,14 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .pitem-src{margin-top:5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));line-height:1.5;color:var(--ink-3)}
 .pitem-src b{font-weight:600;color:var(--ink-2)}
 .plaza-box .empty-box{border:none;background:none;padding:22px 0 26px}
+
+/* v0.104.16：桌面首页——收成居中窄栏（与手机版同比例），人物志网格不再被拉高 */
+@media(min-width:820px){
+  body.on-home .home-page{width:100%;max-width:760px;margin:0 auto;padding:16px 0 32px}
+  body.on-home #home-people-box{flex:none}
+  body.on-home #home-people-box .people-grid{flex:none;grid-auto-rows:auto}
+  body.on-home .home-page .hb{padding:14px 16px}
+  body.on-home .home-page .hb + .hb{margin-top:12px}
+  body.on-home .home-page .hb-head{margin-bottom:10px}
+  body.on-home .home-page .people-grid .pcard{min-height:64px}
+}
