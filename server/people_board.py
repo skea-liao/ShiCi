@@ -8,7 +8,7 @@
   4) 公开评论正文里明确提到的诗人（与评论归属同一套作者词表；私密树、隐藏评论、
      私密人物志划线不参与）。
 - 知名度：公开名篇种子表（VerseIndex._FAMOUS_BY_AUTHOR）里的名篇数 + 教材必背
-  入选篇数（毛泽东按 10 篇计），属库内可复核的静态数据。
+  入选篇数，属库内可复核的静态数据（毛泽东的名篇已进种子表，不再单独加分）。
 - 评论数：与作者页「关于 X 诗词的评论」完全同口径——公开树节点 + 公开人物志
   划线评论（长文 / 共建作品 / 年谱小说素材），按正文提到的作者 / 引用诗句作者 /
   锚点诗作者归属，同评论者同正文去重。
@@ -37,9 +37,6 @@ BOARD_PEOPLE: list[str] = [
     "岑参", "张若虚", "纳兰性德", "岳飞", "曹植", "谢灵运", "孟浩然", "王安石", "刘禹锡",
     "毛泽东",
 ]
-
-# 名篇表未收、但须计入知名度的特例（毛泽东旧体诗词多为近现代名篇，不在古诗种子表）。
-BOARD_EXTRA_FAME: dict[str, int] = {"毛泽东": 10}
 
 # 教材必背诗单（贡献知名度）与三大选本（只贡献人物池，不重复加权）。
 TEXTBOOK_COLLECTION_IDS = ("primary", "middle", "high")
@@ -135,7 +132,7 @@ def _canon_pool(
             continue
         seen.add(canonical)
         fame = len(VerseIndex._FAMOUS_BY_AUTHOR.get(canonical, []))
-        fame += textbook.get(canonical, 0) + BOARD_EXTRA_FAME.get(canonical, 0)
+        fame += textbook.get(canonical, 0)
         out.append({
             "author": canonical,
             "dynasty": row["dynasty"] or "",

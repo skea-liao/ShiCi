@@ -134,8 +134,12 @@ def test_people_board_pool_sources_textbook_and_mao(client, db_file):
     assert "丘为" in authors  # 唐诗三百首选本作者
     assert "无名氏" not in authors
     by_name = {it["author"]: it for it in items}
-    # 毛泽东按 10 篇知名度计，进入综合排序前列
-    assert by_name["毛泽东"]["fame"] == 10
+    # 毛泽东：名篇种子 + 教材入选篇数（已进名篇表，不再单独加分），进入综合排序前列
+    from scripts.poetry_search import VerseIndex
+    assert by_name["毛泽东"]["fame"] == (
+        len(VerseIndex._FAMOUS_BY_AUTHOR["毛泽东"]) + _textbook_picks("毛泽东")
+    )
+    assert by_name["毛泽东"]["fame"] >= 20
     assert by_name["毛泽东"]["dynasty"] == "近现代"
     assert by_name["曾几"]["fame"] >= 1  # 教材入选贡献知名度
     assert authors.index("毛泽东") < authors.index("曾几")
