@@ -2613,7 +2613,7 @@ body.post-open .tabbar{display:none}
 .post-full.text-post::before{background:linear-gradient(var(--co-soft),transparent)}
 .post-full .p-ava{width:34px;height:34px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale))}
 .pf-title{font-size:calc(16px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.5;margin:11px 0 0;color:var(--ink);letter-spacing:.3px}
-.pf-text{margin-top:10px;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));line-height:1.85;color:var(--ink);white-space:pre-wrap;word-break:break-word}
+.pf-text{margin-top:10px;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));line-height:1.78;color:var(--ink);white-space:pre-wrap;word-break:break-word}
 .pf-from{margin-top:11px;padding-top:9px;border-top:1px dashed var(--line);font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .post-page .sec-title{margin:16px 2px 4px}
 .replies-wrap{padding:0 2px}
