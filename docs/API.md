@@ -1145,6 +1145,47 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 }
 ```
 
+### 5.7 意见反馈与管理后台（v0.104.19）
+
+#### POST `/api/v1/feedback`
+
+提交意见反馈（匿名可提交；带登录 token 时自动关联用户）。请求体 `{ content, contact?, page? }`：`content` 1–1000 字、`contact` ≤60 字、`page` ≤120 字（当前页面 hash）。成功 `200 { ok:true, id, created_at }`；空内容/超长 `400 VALIDATION_ERROR`；同一 IP 5 分钟内最多 6 条，超出 `429 RATE_LIMITED`。数据写入 `feedback` 表（`id, user_id, nickname, phone, contact, content, page, status='new'|'read', created_at, handled_at`）。
+
+#### POST `/api/v1/me/ping`
+
+已登录用户打开应用时上报活跃（需登录，匿名 `401`），按北京时间日期在 `user_activity(day, user_id, last_at)` 去重，并刷新 `user.last_seen_at`（`user` 表新增列，自动迁移）。返回 `{ ok:true }`。登录/注册成功时也会自动记录一次。
+
+#### POST `/api/v1/admin/login`
+
+管理口令登录。口令来自服务器环境变量 `SHICI_ADMIN_PASSWORD`（不进仓库；未配置时 `403 FORBIDDEN`「管理后台未开启」）。请求体 `{ password }`。成功返回 `{ token, expires_at }`：12 小时有效的管理令牌 `a1.<exp>.<HMAC 签名>`，放在后续管理请求的 `X-Admin-Token` 头；口令错误 `401 UNAUTHORIZED`，同一 IP 10 分钟内失败 5 次后 `429 RATE_LIMITED`（锁 5 分钟）。
+
+#### GET `/api/v1/admin/overview`
+
+需 `X-Admin-Token`（缺失/无效 `401`）。返回统计（北京时间口径）：
+
+```json
+{
+  "today": "2026-12-30",
+  "server_time": "2026-12-30T09:20:00.000000Z",
+  "users":  { "total": 120, "today": 3, "week": 15 },
+  "active": { "today": 18, "week": 64 },
+  "content": { "posts": 88, "posts_today": 4, "replies": 420, "replies_today": 12, "notes": 130, "notes_today": 3 },
+  "feedback": { "total": 9, "new": 2 }
+}
+```
+
+#### GET `/api/v1/admin/users`
+
+需 `X-Admin-Token`。参数 `q`（昵称/手机号模糊搜索）、`limit`（1–100，默认 30）、`offset`。返回 `{ items,total,offset,limit }`，每条含 `id, nickname, phone, created_at, last_seen_at, posts, replies, notes, subs`，按「最后活跃/注册时间」倒序。
+
+#### GET `/api/v1/admin/feedback`
+
+需 `X-Admin-Token`。参数 `limit`/`offset`。返回 `{ items, total, unread, offset, limit }`，最新在前；每条含 `id, user_id, nickname, phone, contact, content, page, status, created_at, handled_at`。
+
+#### POST `/api/v1/admin/feedback/{feedback_id}/status`
+
+需 `X-Admin-Token`。请求体 `{ read: true|false }`，将反馈标记为已读/未读并写 `handled_at`。成功 `{ ok:true, id, status }`；不存在 `404 NOT_FOUND`。
+
 ## 6. 页面 → 接口映射
 
 | 页面 / 流程 | 主要接口 |
@@ -1188,6 +1229,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.104.19`：新增 POST /feedback、POST /me/ping、POST /admin/login、GET /admin/overview|users|feedback、POST /admin/feedback/{id}/status；新增 feedback / user_activity 表与 user.last_seen_at 列；管理口令来自环境变量 SHICI_ADMIN_PASSWORD
 - `0.104.18`：仅首页样式微调：压缩留白使 12 人四行与全部人物志完整落在一屏内
 - `0.104.17`：首页读人物展示数量由 9 调整为 12（3 列 4 行）
 - `0.104.16`：仅桌面端首页样式调整：窄栏居中 + 人物志网格高度修复

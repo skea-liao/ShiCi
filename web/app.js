@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.18';
-import { normalizeText } from './variants.js?v=0.104.18';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.18';
-import { openShareCard } from './share-card.js?v=0.104.18';
+import { T2S } from './t2s.js?v=0.104.19';
+import { normalizeText } from './variants.js?v=0.104.19';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.19';
+import { openShareCard } from './share-card.js?v=0.104.19';
 
 const API = '/api/v1';
 
@@ -49,6 +49,8 @@ const session = {
   script: localStorage.getItem('shici.script') || 'simplified', // simplified | traditional
   theme: localStorage.getItem('shici.theme') === 'dark' ? 'dark' : 'light', // light | dark
   fontStep: initialFontStep(),
+  // 管理后台令牌仅存 sessionStorage：关掉页面即失效，不污染普通登录态
+  adminToken: (() => { try { return sessionStorage.getItem('shici.adminToken') || ''; } catch (_) { return ''; } })(),
 };
 
 function applyFontScale() {
@@ -1172,13 +1174,13 @@ function memoWrite(path, data) {
   apiMemo.set(path, { at: Date.now(), json: JSON.stringify(data) });
 }
 
-async function api(path, { method = 'GET', body, token = session.token, timeout = 8000 } = {}) {
+async function api(path, { method = 'GET', body, token = session.token, timeout = 8000, headers: extraHeaders = null } = {}) {
   const memoKey = method === 'GET' && MEMO_PATH.test(path) ? path : null;
   if (memoKey) {
     const cached = memoRead(memoKey);
     if (cached !== undefined) return JSON.parse(cached);
   }
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: 'application/json', ...(extraHeaders || {}) };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -1524,7 +1526,7 @@ function setActiveTab(path) {
         ? 'library'
         : path === '/discover' || path === '/discover/mine' || path.startsWith('/post/') || path.startsWith('/theme/')
           ? 'discover'
-          : path === '/me' || path === '/changelog' || path === '/recycle'
+          : path === '/me' || path === '/admin' || path === '/changelog' || path === '/recycle'
             ? 'me'
             : '';
   $$('.tab').forEach((el) => {
@@ -1779,6 +1781,8 @@ async function route(options = {}) {
       await renderRecycle(myEpoch);
     } else if (path === '/me') {
       await renderMe(myEpoch);
+    } else if (path === '/admin') {
+      await renderAdmin(myEpoch);
     } else if (path === '/changelog') {
       await renderChangelog(myEpoch);
     } else {
@@ -5441,7 +5445,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.18`),
+      fetch(`./chronicle_sushi.html?v=0.104.19`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5535,7 +5539,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.18`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.19`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7343,7 +7347,28 @@ const ME_ICONS = {
   font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"></path><path d="M10 11v6M14 11v6"></path></svg>',
   guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 3 14 3-7h5"></path></svg>',
+  feedback: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5z"></path><path d="M8 8h8M8 11h5"></path></svg>',
+  admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"></path><path d="m9 12 2 2 4-4"></path></svg>',
 };
+
+// 意见反馈与管理后台入口（「我的」页，两条分支共用）
+function feedbackRow() {
+  return `<button type="button" class="me-item me-item-link me-btn-row" id="feedback-entry">
+    <span class="me-ico">${ME_ICONS.feedback}</span>
+    <span class="me-label">意见反馈</span>
+    <span class="me-value">哪里不顺手，告诉我们</span>
+    <span class="me-arrow">›</span>
+  </button>`;
+}
+
+function adminEntryRow() {
+  return `<a class="me-item me-item-link" href="#/admin">
+    <span class="me-ico">${ME_ICONS.admin}</span>
+    <span class="me-label">管理后台</span>
+    <span class="me-value">站长专用</span>
+    <span class="me-arrow">›</span>
+  </a>`;
+}
 
 function guideReplayRow() {
   return `<button type="button" class="me-item me-item-link me-btn-row" data-onboarding-replay>
@@ -7399,6 +7424,8 @@ async function renderMe(myEpoch, focus = '') {
       <div style="margin-top:14px">${meToolsRow()}</div>
       <div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>
       <div class="me-group" style="margin-top:14px">${guideReplayRow()}</div>
+      <div class="me-group" style="margin-top:14px">${feedbackRow()}</div>
+      <div class="me-group" style="margin-top:14px">${adminEntryRow()}</div>
       <div class="me-group" style="margin-top:14px">
         <div class="me-item" id="update-card">${loading('检查更新…')}</div>
       </div>
@@ -7476,6 +7503,10 @@ async function renderMe(myEpoch, focus = '') {
         <span class="me-arrow">›</span>
       </div>
     </div>
+
+    <div class="me-group">${feedbackRow()}</div>
+
+    <div class="me-group">${adminEntryRow()}</div>
 
     <div class="me-group">${installEntryCard()}</div>
 
@@ -7919,6 +7950,7 @@ function saveSession(data) {
   localStorage.setItem('shici.token', data.token);
   localStorage.setItem('shici.user', JSON.stringify(data.user));
   syncHeader();
+  pingActivity();
 }
 
 function bindLoginForm(onSuccess) {
@@ -7976,6 +8008,394 @@ function bindLoginForm(onSuccess) {
   [phoneInput, passwordInput, nicknameInput].forEach((el) => {
     if (el) el.addEventListener('keydown', (event) => { if (event.key === 'Enter') run(); });
   });
+}
+
+/* ---------- 意见反馈与管理后台（v0.104.19） ---------- */
+
+// 活跃上报：已登录用户每次打开应用报一次（按北京时间日去重），供后台统计日活。
+function pingActivity() {
+  if (!session.token) return;
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  try {
+    if (sessionStorage.getItem('shici.pingDay') === today) return;
+    sessionStorage.setItem('shici.pingDay', today);
+  } catch (_) { /* 隐私模式忽略 */ }
+  api('/me/ping', { method: 'POST', body: {}, timeout: 5000 }).catch(() => {});
+}
+
+// 意见反馈弹层：登录/未登录都能提交，登录用户由后端自动带上昵称与手机号。
+function openFeedbackSheet() {
+  const sheet = openSheet(`
+    <div class="sheet-head"><b>意见反馈</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <p class="fb-tip">用着哪里不顺手、遇到什么问题、想要什么新功能，都可以写在这里。每一条我们都会认真看。</p>
+    <textarea id="fb-content" class="fb-input" maxlength="500" rows="5" placeholder="写下你的想法…"></textarea>
+    <input id="fb-contact" class="fb-input fb-contact" maxlength="60" placeholder="联系方式（选填，手机号或微信号）">
+    <div class="fb-foot">
+      <span class="fb-count" id="fb-count">0 / 500</span>
+      <button class="write-go" id="fb-submit" type="button">提交反馈</button>
+    </div>
+    <div class="anchor-note" id="fb-note"></div>
+  `);
+  const el = sheet.el;
+  const contentEl = $('#fb-content', el);
+  const contactEl = $('#fb-contact', el);
+  const countEl = $('#fb-count', el);
+  const submit = $('#fb-submit', el);
+  const note = $('#fb-note', el);
+  if (contentEl && countEl) {
+    contentEl.addEventListener('input', () => { countEl.textContent = `${contentEl.value.length} / 500`; });
+  }
+  if (!submit) return;
+  submit.onclick = async () => {
+    const content = contentEl ? contentEl.value.trim() : '';
+    if (!content) {
+      note.textContent = '先写点什么再提交';
+      if (contentEl) contentEl.focus();
+      return;
+    }
+    submit.disabled = true;
+    submit.textContent = '提交中…';
+    note.textContent = '';
+    try {
+      await api('/feedback', {
+        method: 'POST',
+        body: {
+          content,
+          contact: contactEl ? contactEl.value.trim() : '',
+          page: (location.hash || '').slice(0, 120),
+        },
+        token: session.token || '',
+      });
+      sheet.close();
+      toast('已经收到，谢谢你');
+    } catch (error) {
+      note.textContent = error.message || '提交失败，稍后再试';
+      submit.disabled = false;
+      submit.textContent = '提交反馈';
+    }
+  };
+}
+
+// 管理后台：口令登录后查看用户与使用统计、反馈列表；令牌只存 sessionStorage。
+const ADMIN_TOKEN_KEY = 'shici.adminToken';
+let adminState = {
+  tab: 'users',
+  q: '',
+  users: [],
+  usersTotal: 0,
+  usersOffset: 0,
+  feedback: [],
+  feedbackTotal: 0,
+  feedbackOffset: 0,
+  overview: null,
+  unread: 0,
+};
+
+function adminToken() {
+  return session.adminToken || '';
+}
+
+function setAdminToken(token) {
+  session.adminToken = token || '';
+  try {
+    if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+    else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+  } catch (_) { /* 隐私模式忽略 */ }
+}
+
+function adminApi(path, { method = 'GET', body } = {}) {
+  return api(path, { method, body, token: '', headers: { 'X-Admin-Token': adminToken() } });
+}
+
+function adminAuthLost(myEpoch, error) {
+  setAdminToken('');
+  drawAdminLogin(myEpoch, error && error.status === 403
+    ? (error.message || '管理后台未开启')
+    : '口令已过期，请重新输入');
+}
+
+async function renderAdmin(myEpoch) {
+  if (!adminToken()) {
+    drawAdminLogin(myEpoch, '');
+    return;
+  }
+  await openAdminHome(myEpoch);
+}
+
+function drawAdminLogin(myEpoch, message = '') {
+  viewEl.onclick = null;
+  viewEl.innerHTML = `<section class="page admin-page">
+    <div class="back-row"><button class="back" type="button" data-back data-back-to="/me">‹ 我的</button></div>
+    <div class="admin-login hb">
+      <div class="hb-head"><h2>管理后台</h2></div>
+      <p class="admin-tip">仅站长可见。输入管理口令后查看用户、使用情况和反馈。</p>
+      <input id="admin-pw" class="admin-input" type="password" autocomplete="current-password" placeholder="管理口令">
+      <button id="admin-go" class="write-go" type="button">进入</button>
+      <p class="admin-err" id="admin-err">${esc(message)}</p>
+    </div>
+  </section>`;
+  const pw = $('#admin-pw');
+  const go = $('#admin-go');
+  const err = $('#admin-err');
+  if (!pw || !go) return;
+  const submit = async () => {
+    const password = pw.value;
+    if (!password) {
+      err.textContent = '请输入管理口令';
+      return;
+    }
+    go.disabled = true;
+    err.textContent = '';
+    try {
+      const data = await api('/admin/login', { method: 'POST', body: { password }, token: '' });
+      setAdminToken(data.token || '');
+      await openAdminHome(myEpoch);
+    } catch (error) {
+      err.textContent = error.message || '进入失败';
+    } finally {
+      go.disabled = false;
+    }
+  };
+  go.onclick = submit;
+  pw.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') submit();
+  });
+}
+
+async function openAdminHome(myEpoch) {
+  adminState.tab = 'users';
+  adminState.q = '';
+  adminState.users = [];
+  adminState.feedback = [];
+  adminState.overview = null;
+  viewEl.innerHTML = `<section class="page admin-page">
+    <div class="back-row">
+      <button class="back" type="button" data-back data-back-to="/me">‹ 我的</button>
+      <button class="admin-lock" type="button" id="admin-lock">退出管理</button>
+    </div>
+    <div class="hb-head admin-head"><h2>管理后台</h2></div>
+    <div class="admin-stats" id="admin-stats">${loading('统计中…')}</div>
+    <div class="admin-tabs">
+      <button class="admin-tab on" type="button" data-admin-tab="users">用户</button>
+      <button class="admin-tab" type="button" data-admin-tab="feedback" id="admin-fb-tab">反馈</button>
+    </div>
+    <div class="admin-panel" id="admin-panel">${loading('载入中…')}</div>
+  </section>`;
+
+  const lock = $('#admin-lock');
+  if (lock) lock.onclick = () => {
+    setAdminToken('');
+    drawAdminLogin(myEpoch, '已退出管理后台');
+  };
+
+  viewEl.onclick = async (event) => {
+    const tabBtn = event.target.closest('[data-admin-tab]');
+    if (tabBtn) {
+      adminState.tab = tabBtn.dataset.adminTab === 'feedback' ? 'feedback' : 'users';
+      $$('[data-admin-tab]', viewEl).forEach((b) => b.classList.toggle('on', b === tabBtn));
+      drawAdminPanel(myEpoch);
+      return;
+    }
+    const searchGo = event.target.closest('#admin-search-go');
+    if (searchGo) {
+      const qEl = $('#admin-q');
+      adminState.q = qEl ? qEl.value.trim() : '';
+      drawAdminPanel(myEpoch);
+      return;
+    }
+    const more = event.target.closest('#admin-more');
+    if (more) {
+      more.disabled = true;
+      await adminLoadMore(myEpoch);
+      return;
+    }
+    const readBtn = event.target.closest('[data-fb-read]');
+    if (readBtn) {
+      readBtn.disabled = true;
+      try {
+        await adminApi(`/admin/feedback/${encodeURIComponent(readBtn.dataset.fbRead)}/status`, {
+          method: 'POST',
+          body: { read: true },
+        });
+        await refreshAdminOverview();
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) {
+          adminAuthLost(myEpoch, error);
+          return;
+        }
+        toast(error.message || '操作失败');
+      }
+      await loadFeedbackPanel(myEpoch);
+    }
+  };
+
+  const results = await Promise.all([
+    refreshAdminOverview().catch((error) => error),
+    drawAdminPanel(myEpoch),
+  ]);
+  if (results[0] && (results[0].status === 401 || results[0].status === 403)) {
+    adminAuthLost(myEpoch, results[0]);
+  }
+}
+
+async function refreshAdminOverview() {
+  const data = await adminApi('/admin/overview');
+  adminState.overview = data;
+  adminState.unread = Number((data.feedback || {}).new || 0);
+  drawAdminStats();
+  const fbTab = $('#admin-fb-tab');
+  if (fbTab) fbTab.textContent = adminState.unread ? `反馈 · ${adminState.unread} 未读` : '反馈';
+}
+
+function drawAdminStats() {
+  const box = $('#admin-stats');
+  const data = adminState.overview;
+  if (!box || !data) return;
+  const u = data.users || {};
+  const a = data.active || {};
+  const c = data.content || {};
+  const f = data.feedback || {};
+  const cell = (num, label, sub = '') => `<div class="ad-stat"><b>${fmtNumber(num)}</b><span>${esc(label)}</span>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`;
+  box.innerHTML = [
+    cell(u.total, '总用户', `今日 +${fmtNumber(u.today)}`),
+    cell(u.week, '近 7 天新注册'),
+    cell(a.today, '今日活跃'),
+    cell(a.week, '近 7 天活跃'),
+    cell(c.posts, '帖子', `今日 +${fmtNumber(c.posts_today)}`),
+    cell(c.replies, '回复', `今日 +${fmtNumber(c.replies_today)}`),
+    cell(c.notes, '划线共评', `今日 +${fmtNumber(c.notes_today)}`),
+    cell(f.new, '未读反馈', `共 ${fmtNumber(f.total)} 条`),
+  ].join('');
+}
+
+async function drawAdminPanel(myEpoch) {
+  const panel = $('#admin-panel');
+  if (!panel) return;
+  if (adminState.tab === 'feedback') {
+    await loadFeedbackPanel(myEpoch);
+    return;
+  }
+  panel.innerHTML = `<div class="admin-search">
+      <input id="admin-q" type="search" autocomplete="off" placeholder="搜昵称或手机号" value="${esc(adminState.q)}">
+      <button id="admin-search-go" type="button">搜索</button>
+    </div>
+    <div id="admin-list">${loading('读取用户…')}</div>`;
+  const qEl = $('#admin-q', panel);
+  if (qEl) {
+    qEl.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        adminState.q = qEl.value.trim();
+        drawAdminPanel(myEpoch);
+      }
+    });
+  }
+  try {
+    const data = await adminApi(`/admin/users?limit=30&offset=0&q=${encodeURIComponent(adminState.q)}`);
+    if (myEpoch !== epoch) return;
+    adminState.users = data.items || [];
+    adminState.usersTotal = Number(data.total || 0);
+    adminState.usersOffset = adminState.users.length;
+    renderUsersList();
+  } catch (error) {
+    if (myEpoch !== epoch) return;
+    if (error.status === 401 || error.status === 403) {
+      adminAuthLost(myEpoch, error);
+      return;
+    }
+    const list = $('#admin-list');
+    if (list) list.innerHTML = `<div class="admin-empty">${esc(error.message || '读取失败')}</div>`;
+  }
+}
+
+function renderUsersList() {
+  const box = $('#admin-list');
+  if (!box) return;
+  const total = adminState.usersTotal;
+  const rows = adminState.users.map((u) => `<div class="ad-user">
+      <div class="ad-u-head"><b>${disp(u.nickname)}</b><span class="ad-phone">${u.phone ? esc(u.phone) : '未绑定手机号'}</span></div>
+      <div class="ad-u-meta">注册 ${fmtTime(u.created_at)} · 最后活跃 ${u.last_seen_at ? fmtTime(u.last_seen_at) : '—'}</div>
+      <div class="ad-u-counts">帖 ${fmtNumber(u.posts)} · 回复 ${fmtNumber(u.replies)} · 划线 ${fmtNumber(u.notes)} · 订阅 ${fmtNumber(u.subs)}</div>
+    </div>`).join('');
+  box.innerHTML = `<div class="admin-meta">${adminState.q ? `“${esc(adminState.q)}” 匹配 ${fmtNumber(total)} 位用户` : `共 ${fmtNumber(total)} 位用户`}</div>
+    <div class="ad-list">${rows || '<div class="admin-empty">没有匹配的用户</div>'}</div>
+    ${adminState.users.length < total ? '<button class="admin-more" id="admin-more" type="button">加载更多</button>' : ''}`;
+}
+
+async function loadFeedbackPanel(myEpoch) {
+  const panel = $('#admin-panel');
+  if (!panel) return;
+  panel.innerHTML = loading('读取反馈…');
+  try {
+    const data = await adminApi('/admin/feedback?limit=30&offset=0');
+    if (myEpoch !== epoch) return;
+    adminState.feedback = data.items || [];
+    adminState.feedbackTotal = Number(data.total || 0);
+    adminState.unread = Number(data.unread || 0);
+    adminState.feedbackOffset = adminState.feedback.length;
+    renderFeedbackList();
+    const fbTab = $('#admin-fb-tab');
+    if (fbTab) fbTab.textContent = adminState.unread ? `反馈 · ${adminState.unread} 未读` : '反馈';
+  } catch (error) {
+    if (myEpoch !== epoch) return;
+    if (error.status === 401 || error.status === 403) {
+      adminAuthLost(myEpoch, error);
+      return;
+    }
+    panel.innerHTML = `<div class="admin-empty">${esc(error.message || '读取失败')}</div>`;
+  }
+}
+
+function renderFeedbackList() {
+  const box = $('#admin-panel');
+  if (!box) return;
+  const total = adminState.feedbackTotal;
+  const rows = adminState.feedback.map((f) => `<div class="ad-fb${f.status === 'new' ? ' is-new' : ''}">
+      <div class="ad-fb-head">
+        <b>${esc(f.nickname || '未登录用户')}</b>
+        ${f.status === 'new' ? '<i class="ad-fb-tag">未读</i>' : ''}
+        <span class="ad-fb-time">${fmtTime(f.created_at)}</span>
+      </div>
+      <div class="ad-fb-content">${disp(f.content)}</div>
+      <div class="ad-fb-foot">
+        <span class="ad-fb-contact">${f.contact ? `联系：${esc(f.contact)}` : (f.phone ? `手机：${esc(f.phone)}` : '未留联系方式')}</span>
+        ${f.status === 'new'
+          ? `<button class="ad-fb-btn" type="button" data-fb-read="${esc(f.id)}">标为已读</button>`
+          : '<span class="ad-fb-read">已读</span>'}
+      </div>
+    </div>`).join('');
+  box.innerHTML = `<div class="admin-meta">共 ${fmtNumber(total)} 条反馈${adminState.unread ? `，未读 ${adminState.unread} 条` : ''}</div>
+    <div class="ad-list">${rows || '<div class="admin-empty">还没有收到反馈</div>'}</div>
+    ${adminState.feedback.length < total ? '<button class="admin-more" id="admin-more" type="button">加载更多</button>' : ''}`;
+}
+
+async function adminLoadMore(myEpoch) {
+  try {
+    if (adminState.tab === 'feedback') {
+      const data = await adminApi(`/admin/feedback?limit=30&offset=${adminState.feedbackOffset}`);
+      if (myEpoch !== epoch) return;
+      adminState.feedback = adminState.feedback.concat(data.items || []);
+      adminState.feedbackTotal = Number(data.total || 0);
+      adminState.unread = Number(data.unread || 0);
+      adminState.feedbackOffset = adminState.feedback.length;
+      renderFeedbackList();
+    } else {
+      const data = await adminApi(`/admin/users?limit=30&offset=${adminState.usersOffset}&q=${encodeURIComponent(adminState.q)}`);
+      if (myEpoch !== epoch) return;
+      adminState.users = adminState.users.concat(data.items || []);
+      adminState.usersTotal = Number(data.total || 0);
+      adminState.usersOffset = adminState.users.length;
+      renderUsersList();
+    }
+  } catch (error) {
+    if (myEpoch !== epoch) return;
+    if (error.status === 401 || error.status === 403) {
+      adminAuthLost(myEpoch, error);
+      return;
+    }
+    toast(error.message || '加载失败');
+    const btn = $('#admin-more');
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ---------- 浮层 ---------- */
@@ -9039,6 +9459,11 @@ document.addEventListener('click', (event) => {
     openOnboarding({ auto: false });
     return;
   }
+  if (event.target.closest('#feedback-entry')) {
+    event.preventDefault();
+    openFeedbackSheet();
+    return;
+  }
   if (event.target.closest('#script-chip')) toggleScript();
   if (event.target.closest('#theme-chip')) toggleTheme();
   if (event.target.closest('#notif-bell')) openNotificationSheet();
@@ -9047,5 +9472,6 @@ initPWA();
 syncScript();
 syncTheme();
 route();
+pingActivity();
 maybeAutoShowOnboarding();
 promptNewVersionOnLaunch();

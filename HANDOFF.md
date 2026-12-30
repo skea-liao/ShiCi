@@ -3,7 +3,7 @@
 ## 新会话开场指令（整段复制给新会话即可）
 
 ```text
-继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md（含末尾「云端部署」章节）、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.104.18，主分支 main，测试 407 例通过、9 例需真实全量诗词库跳过，自带临时数据夹具，跑测试不需要重建诗词库。云端已部署到腾讯云轻量服务器 101.34.205.36（详见 HANDOFF 末尾云端部署章节）；域名 laoliao.net.cn 已注册并解析，ICP 备案审核中，域名入口暂为 503 提示页，临时入口 http://101.34.205.36:8100/app/。读完简要汇报项目现状，然后等我派活。
+继续 ShiCi 项目开发。代码在公开 GitHub 仓库 https://github.com/skea-liao/ShiCi ，第一步先执行 git clone 到当前工作目录并 cd 进去（不需要任何授权，也不要去坚果云/网盘/资料库找代码或凭据——本项目与那些无关）。然后按顺序读 RULES.md、HANDOFF.md（含末尾「云端部署」章节）、docs/API.md，按 HANDOFF 的「新会话恢复步骤」搭环境。当前版本 v0.104.19，主分支 main，测试 416 例通过、9 例需真实全量诗词库跳过，自带临时数据夹具，跑测试不需要重建诗词库。云端已部署到腾讯云轻量服务器 101.34.205.36（详见 HANDOFF 末尾云端部署章节）；域名 laoliao.net.cn 已注册并解析，ICP 备案审核中，域名入口暂为 503 提示页，临时入口 http://101.34.205.36:8100/app/。读完简要汇报项目现状，然后等我派活。
 ```
 
 > ⚠️ **代码只在这一个 GitHub 仓库**。本项目里「工作区」特指该仓库的本地副本，**不是**坚果云/网盘/资料库里的「工作区」文件夹，也**不需要** rclone 同步或去资料库找凭据。若当前目录没有代码，先 `git clone`，不要去别处找。
@@ -25,7 +25,7 @@
 
 ## 当前阶段
 
-**当前版本：`0.104.18`**（2026-12-30，线上已同步；测试 392 passed / 9 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
+**当前版本：`0.104.19`**（2026-12-30，线上已同步；测试 392 passed / 9 skipped；临时入口 `http://101.34.205.36:8100/app/`）。
 
 ### 近期进展（v0.88.0 – v0.102.0）
 
@@ -122,6 +122,7 @@
 - **v0.104.16** 桌面首页布局适配
 - **v0.104.17** 首页读人物改为四行
 - **v0.104.18** 首页刚好一屏
+- **v0.104.19** 意见反馈与管理后台
 ### 历史阶段（v0.7.1 – v0.87.0）
 
 页面原型与视觉重做 → 诗词库扩至 93.2 万首 / 992.7 万句与 FTS5 全文检索 → 一段话逐句关联全诗 → 朝代/作者/意象索引与内容线索 → 苏轼长文共建批注与年谱/小说收录 → 人物志前置与诗库两栏目重构 → 一首诗 = 一棵树（v0.87.0，详见下）。逐版记录见 `server/changelog_data.py` 与下方版本小节。
@@ -1309,6 +1310,7 @@ curl http://127.0.0.1:8000/api/v1/health
 **诗词服务**：
 - 代码 `/opt/shici`（v0.100.41，增量同步上传；2026-12-29 核验 `/opt/shici/.deployed_sha` 与本地 `HEAD` 一致）；venv `/opt/shici/.venv`；系统用户 `shici`（uid 996）。
 - systemd：`shici.service`（enabled；`uvicorn server.main:app --host 0.0.0.0 --port 8100 --workers 1`；MemoryHigh=512M / MemoryMax=768M；ProtectSystem=strict，ReadWritePaths=/opt/shici/data）。重启：`systemctl restart shici`，日志 `journalctl -u shici`。
+- **管理后台口令**：systemd drop-in `/etc/systemd/system/shici.service.d/admin.conf` 引入 `/etc/shici-admin.env`（0600，`SHICI_ADMIN_PASSWORD=...`，不进仓库）；未配置时后台拒绝登录。入口在「我的 → 设置 → 管理后台」，口令换取 12 小时 `X-Admin-Token`。改口令：改该文件后 `systemctl restart shici`。
 - 库 `/opt/shici/data/poetry.db`（2026-12-29 线上 `/api/v1/health`：932029 首 / 9928207 句，《如梦令》合并重复记录清理后）；`token_secret` 自动生成于 data/（0600，随库备份）；**生产不设 `DEV_AUTH`**。
 - 自动备份：`/etc/cron.d/shici-backup`，每日 03:00 `scripts/backup_db.py --keep 2` → `/opt/shici/data/backups/`；03:05 备份 `token_secret`。日志 `/opt/shici/data/backups/cron.log`。
 - 临时入口：`http://101.34.205.36:8100/app/`（ufw 已 allow 8100；轻量防火墙已加 TCP 8100 规则）。实测 health 69ms / 搜索 174ms / 静态 30~140ms。

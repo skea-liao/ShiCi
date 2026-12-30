@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS user (
     created_at     TEXT NOT NULL,
     phone          TEXT,
     password_hash  TEXT,
-    password_salt  TEXT
+    password_salt  TEXT,
+    last_seen_at   TEXT
 );
 
 CREATE TABLE IF NOT EXISTS tree (
@@ -165,6 +166,29 @@ CREATE TABLE IF NOT EXISTS search_hot (
     PRIMARY KEY (word, day)
 );
 CREATE INDEX IF NOT EXISTS idx_search_hot_day ON search_hot(day, hits);
+
+-- 用户反馈：应用内「意见反馈」提交的内容，后台查看与标记已读；登录/未登录均可提交。
+CREATE TABLE IF NOT EXISTS feedback (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL DEFAULT '',
+    nickname    TEXT NOT NULL DEFAULT '',
+    phone       TEXT NOT NULL DEFAULT '',
+    contact     TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL,
+    page        TEXT NOT NULL DEFAULT '',
+    status      TEXT NOT NULL DEFAULT 'new',
+    created_at  TEXT NOT NULL,
+    handled_at  TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
+
+-- 每日活跃：用户每次打开应用/登录上报一次，按（北京时间日期, 用户）去重。
+CREATE TABLE IF NOT EXISTS user_activity (
+    day      TEXT NOT NULL,
+    user_id  TEXT NOT NULL,
+    last_at  TEXT NOT NULL,
+    PRIMARY KEY (day, user_id)
+);
 """
 
 
@@ -218,7 +242,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE daily_rank ADD COLUMN settled_at TEXT")
     # 账号体系：旧库 user 表补列（CREATE TABLE IF NOT EXISTS 不会改已有表）
     user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(user)")}
-    for column in ("phone", "password_hash", "password_salt"):
+    for column in ("phone", "password_hash", "password_salt", "last_seen_at"):
         if column not in user_columns:
             conn.execute(f"ALTER TABLE user ADD COLUMN {column} TEXT")
     conn.execute(

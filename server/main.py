@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import os
@@ -17,7 +18,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, Query
+from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -28,6 +29,7 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from scripts.poetry_search import VerseIndex, clean_title, fold_key, prologue_for
 from server import accounts
+from server import admin as admin_mod
 from server.clues import (
     build_context,
     clue_overview,
@@ -251,6 +253,20 @@ class BindPhoneBody(BaseModel):
     password: str
 
 
+class FeedbackBody(BaseModel):
+    content: str
+    contact: str = ""
+    page: str = ""
+
+
+class AdminLoginBody(BaseModel):
+    password: str
+
+
+class FeedbackStatusBody(BaseModel):
+    read: bool = True
+
+
 class TreeCreateBody(BaseModel):
     root_verse_id: str
     visibility: Literal["public", "private"] = "public"
@@ -439,6 +455,7 @@ def login(body: LoginBody, conn=Depends(get_db)):
         (user_id, nickname, now_iso()),
     )
     conn.commit()
+    admin_mod.touch_activity(conn, user_id)
     return {"token": _token_for(user_id), "user": {"id": user_id, "nickname": nickname}}
 
 
@@ -464,6 +481,7 @@ def register(body: RegisterBody, conn=Depends(get_db)):
     user_id = new_id("usr_")
     salt, digest = accounts.hash_password(password)
     insert_account(conn, user_id, nickname, phone, digest, salt, now_iso())
+    admin_mod.touch_activity(conn, user_id)
     user = {"id": user_id, "nickname": nickname, "phone": phone}
     return {"token": _token_for(user_id), "user": user}
 
@@ -480,6 +498,7 @@ def login_password(body: PasswordLoginBody, conn=Depends(get_db)):
         raise ApiError("UNAUTHORIZED", 401, "手机号或密码错误")
     if not accounts.verify_password(body.password or "", row["password_salt"], row["password_hash"]):
         raise ApiError("UNAUTHORIZED", 401, "手机号或密码错误")
+    admin_mod.touch_activity(conn, row["id"])
     user = {"id": row["id"], "nickname": row["nickname"], "phone": phone}
     return {"token": _token_for(row["id"]), "user": user}
 
@@ -2540,3 +2559,109 @@ def daily_rank(
         "items": items,
         "next_cursor": next_cursor,
     }
+
+
+# ---------- 用户反馈与管理后台 ----------
+
+
+def client_ip(request: Request) -> str:
+    """取客户端 IP 做限速：经反代时优先 X-Forwarded-For 第一段，直连时用对端地址。"""
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if forwarded:
+        return forwarded
+    return request.client.host if request.client else ""
+
+
+def require_admin(x_admin_token: str | None = Header(default=None, alias="X-Admin-Token")) -> None:
+    """管理接口统一校验：必须先配置管理口令，并带有效的管理令牌。"""
+    if not admin_mod.admin_enabled():
+        raise ApiError("FORBIDDEN", 403, "管理后台未开启（未配置管理口令）")
+    if not admin_mod.verify_admin_token(x_admin_token):
+        raise ApiError("UNAUTHORIZED", 401, "管理口令无效或已过期")
+
+
+@app.post("/api/v1/feedback")
+def submit_feedback(
+    body: FeedbackBody,
+    request: Request,
+    user: dict | None = Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """用户反馈：登录与未登录都可提交；登录用户自动带上昵称与手机号。"""
+    ip = client_ip(request)
+    wait = admin_mod.feedback_wait_seconds(ip)
+    if wait:
+        raise ApiError("RATE_LIMITED", 429, f"提交太频繁，请 {wait} 秒后再试")
+    try:
+        saved = admin_mod.create_feedback(conn, user, body.content, body.contact, body.page)
+    except ValueError as exc:
+        raise ApiError("VALIDATION_ERROR", 400, str(exc))
+    admin_mod.record_feedback_hit(ip)
+    return {"ok": True, **saved}
+
+
+@app.post("/api/v1/me/ping")
+def me_ping(user: dict = Depends(require_user), conn=Depends(get_db)):
+    """应用打开时上报活跃（每日去重），并刷新最后活跃时间。"""
+    admin_mod.touch_activity(conn, user["id"])
+    return {"ok": True}
+
+
+@app.post("/api/v1/admin/login")
+def admin_login(body: AdminLoginBody, request: Request):
+    """管理口令登录：成功返回管理令牌（12 小时有效），失败按 IP 限速。"""
+    if not admin_mod.admin_enabled():
+        raise ApiError("FORBIDDEN", 403, "管理后台未开启（未配置管理口令）")
+    ip = client_ip(request)
+    wait = admin_mod.login_wait_seconds(ip)
+    if wait:
+        raise ApiError("RATE_LIMITED", 429, f"尝试次数过多，请 {wait} 秒后再试")
+    expected = admin_mod.admin_password() or ""
+    if not hmac.compare_digest(body.password or "", expected):
+        admin_mod.record_login_failure(ip)
+        raise ApiError("UNAUTHORIZED", 401, "管理口令不对")
+    admin_mod.clear_login_failures(ip)
+    token, expires_at = admin_mod.make_admin_token()
+    return {"token": token, "expires_at": expires_at}
+
+
+@app.get("/api/v1/admin/overview")
+def admin_overview(conn=Depends(get_db), _=Depends(require_admin)):
+    """后台概览：用户数、活跃、内容与反馈计数。"""
+    return admin_mod.overview(conn)
+
+
+@app.get("/api/v1/admin/users")
+def admin_users(
+    q: str = Query(default=""),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    conn=Depends(get_db),
+    _=Depends(require_admin),
+):
+    """后台用户列表：昵称/手机号搜索 + 每人发帖、回复、划线、订阅计数。"""
+    return admin_mod.list_users(conn, q, limit, offset)
+
+
+@app.get("/api/v1/admin/feedback")
+def admin_feedback(
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    conn=Depends(get_db),
+    _=Depends(require_admin),
+):
+    """后台反馈列表：最新在前，附未读总数。"""
+    return admin_mod.list_feedback(conn, limit, offset)
+
+
+@app.post("/api/v1/admin/feedback/{feedback_id}/status")
+def admin_feedback_status(
+    feedback_id: str,
+    body: FeedbackStatusBody,
+    conn=Depends(get_db),
+    _=Depends(require_admin),
+):
+    try:
+        return admin_mod.set_feedback_status(conn, feedback_id, body.read)
+    except LookupError:
+        raise ApiError("NOT_FOUND", 404, "反馈不存在")
