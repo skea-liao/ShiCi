@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.19';
-import { normalizeText } from './variants.js?v=0.104.19';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.19';
-import { openShareCard } from './share-card.js?v=0.104.19';
+import { T2S } from './t2s.js?v=0.104.20';
+import { normalizeText } from './variants.js?v=0.104.20';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.20';
+import { openShareCard } from './share-card.js?v=0.104.20';
 
 const API = '/api/v1';
 
@@ -1526,7 +1526,7 @@ function setActiveTab(path) {
         ? 'library'
         : path === '/discover' || path === '/discover/mine' || path.startsWith('/post/') || path.startsWith('/theme/')
           ? 'discover'
-          : path === '/me' || path === '/admin' || path === '/changelog' || path === '/recycle'
+          : path === '/me' || path.startsWith('/me/') || path === '/admin' || path === '/changelog' || path === '/recycle'
             ? 'me'
             : '';
   $$('.tab').forEach((el) => {
@@ -1745,7 +1745,7 @@ async function route(options = {}) {
       await renderDiscoverPage(myEpoch);
     } else if (path === '/journal') {
       // 兼容旧链接：「我写过的」已移入「我的 · 我的诗路」
-      await renderMe(myEpoch, 'written');
+      await renderMePath(myEpoch, 'written');
     } else if (path.startsWith('/theme/')) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
@@ -1779,6 +1779,10 @@ async function route(options = {}) {
       await renderLibrary(q, myEpoch, scope);
     } else if (path === '/recycle') {
       await renderRecycle(myEpoch);
+    } else if (path === '/me/settings') {
+      await renderMeSettings(myEpoch);
+    } else if (path === '/me/path') {
+      await renderMePath(myEpoch, query.get('focus') || '');
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/admin') {
@@ -5445,7 +5449,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.19`),
+      fetch(`./chronicle_sushi.html?v=0.104.20`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5539,7 +5543,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.19`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.20`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7345,6 +7349,9 @@ const ME_ICONS = {
   visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"></rect><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"></path><circle cx="12" cy="15.5" r="1.2"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
   font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2M12 5v14M9 19h6"></path></svg>',
+  script: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2.5"></rect><path d="M8 8h8M12 8v8M9 16h6"></path></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06-2 2-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21h-2.8v-.09a1.7 1.7 0 0 0-1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06-2-2 .06-.06A1.7 1.7 0 0 0 7 15a1.7 1.7 0 0 0-1.56-1H5v-2.8h.09A1.7 1.7 0 0 0 6.65 10a1.7 1.7 0 0 0-.34-1.87l-.06-.06 2-2 .06.06A1.7 1.7 0 0 0 10.18 6a1.7 1.7 0 0 0 1-1.56V4h2.8v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06 2 2-.06.06A1.7 1.7 0 0 0 19 10v.09a1.7 1.7 0 0 0 1.56 1H21v2.8h-.09a1.7 1.7 0 0 0-1.51 1.11z"></path></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"></path></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"></path><path d="M10 11v6M14 11v6"></path></svg>',
   guide: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 3 14 3-7h5"></path></svg>',
   feedback: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5z"></path><path d="M8 8h8M8 11h5"></path></svg>',
@@ -7373,7 +7380,7 @@ function adminEntryRow() {
 function guideReplayRow() {
   return `<button type="button" class="me-item me-item-link me-btn-row" data-onboarding-replay>
     <span class="me-ico">${ME_ICONS.guide}</span>
-    <span class="me-label">新手指引</span>
+    <span class="me-label">操作指引</span>
     <span class="me-value">${onboardingDone() ? '再看一次' : '看看怎么用'}</span>
     <span class="me-arrow">›</span>
   </button>`;
@@ -7417,31 +7424,33 @@ function meToolsRow() {
   </div>`;
 }
 
-async function renderMe(myEpoch, focus = '') {
+// 我的：一屏主页面（头像行 + 内容入口 + 设置 + 检查更新 / 回收站 / 夜间模式 + 退出登录）。
+// 设置项收进 #/me/settings；「我的诗路」二级页沿用 renderMyPath 的线上布局。
+async function renderMe(myEpoch) {
+  const dark = session.theme === 'dark';
+  const updateRow = `<div class="me-item" id="update-card">${loading('检查更新…')}</div>`;
+  const nightRow = `<button class="me-item me-item-link me-btn-row" id="me-theme-row" type="button" aria-pressed="${dark ? 'true' : 'false'}">
+    <span class="me-ico">${ME_ICONS.moon}</span>
+    <span class="me-label">夜间模式</span>
+    <span class="me-switch${dark ? ' on' : ''}" aria-hidden="true"><i></i></span>
+  </button>`;
+
   if (!session.user) {
     viewEl.innerHTML = `<section class="page me-page">
       ${loginCard('登录 / 注册', '用手机号注册或登录，你的树与手账会永久保存在账号里，换设备也能接着用。')}
-      <div style="margin-top:14px">${meToolsRow()}</div>
-      <div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>
-      <div class="me-group" style="margin-top:14px">${guideReplayRow()}</div>
-      <div class="me-group" style="margin-top:14px">${feedbackRow()}</div>
-      <div class="me-group" style="margin-top:14px">${adminEntryRow()}</div>
-      <div class="me-group" style="margin-top:14px">
-        <div class="me-item" id="update-card">${loading('检查更新…')}</div>
-      </div>
-      <div class="me-group" style="margin-top:14px">${installEntryCard()}</div>
-      <div class="me-group" style="margin-top:14px">
-        <div class="me-item" id="health-card">${loading('服务状态…')}</div>
-      </div>
+      <a class="me-item me-item-link" href="#/me/settings" style="margin-top:10px">
+        <span class="me-ico">${ME_ICONS.settings}</span>
+        <span class="me-label">设置</span>
+        <span class="me-value">字号 · 隐私 · 反馈</span>
+        <span class="me-arrow">›</span>
+      </a>
+      <div class="me-sep"></div>
+      ${updateRow}
+      ${nightRow}
     </section>`;
     bindLoginForm(() => finishLoginAndResume());
-    syncScript();
-    syncTheme();
-    refreshNotifBadge();
-    bindFontScale();
+    bindNightRow();
     checkForUpdate(myEpoch);
-    fillHealth(myEpoch);
-    bindInstallCard();
     return;
   }
 
@@ -7456,10 +7465,6 @@ async function renderMe(myEpoch, focus = '') {
     ? account.phone.slice(0, 3) + '****' + account.phone.slice(7)
     : '';
 
-  // 微信式「我」页面：顶部头像行 + 简洁分组列表，弱化说明文字与按钮堆叠。
-  // v0.92.0：去掉三行导航入口（手账、起树、发现），只保留设置类条目。
-
-  const activeTab = parseHash().query.get('tab') === 'settings' ? 'settings' : 'path';
   viewEl.innerHTML = `<section class="page me-page">
     <a class="me-profile" href="#" id="me-profile">
       <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
@@ -7470,67 +7475,40 @@ async function renderMe(myEpoch, focus = '') {
       <span class="me-arrow">›</span>
     </a>
 
-    <div class="segbar me-tabs" role="tablist" aria-label="我的内容">
-      <button class="seg${activeTab === 'path' ? ' on' : ''}" type="button" data-metab="path" role="tab">我的诗路</button>
-      <button class="seg${activeTab === 'settings' ? ' on' : ''}" type="button" data-metab="settings" role="tab">设置</button>
-    </div>
+    <a class="me-item me-item-link" href="#/me/path">
+      <span class="me-ico">${ME_ICONS.journal}</span>
+      <span class="me-label">我的诗路</span>
+      <span class="me-arrow">›</span>
+    </a>
+    <a class="me-item me-item-link" href="#/discover/mine">
+      <span class="me-ico">${ME_ICONS.discover}</span>
+      <span class="me-label">我参与的</span>
+      <span class="me-arrow">›</span>
+    </a>
+    <button class="me-item me-item-link me-btn-row" id="me-msg-row" type="button">
+      <span class="me-ico" id="notif-bell" aria-label="消息提醒">${ME_ICONS.bell}<span class="notif-dot me-dot" id="notif-dot" hidden></span></span>
+      <span class="me-label">消息</span>
+      <span class="me-arrow">›</span>
+    </button>
+    <a class="me-item me-item-link" href="#/me/settings">
+      <span class="me-ico">${ME_ICONS.settings}</span>
+      <span class="me-label">设置</span>
+      <span class="me-value">字号 · 隐私 · 反馈</span>
+      <span class="me-arrow">›</span>
+    </a>
 
-    <div class="me-pane" data-mepane="path"${activeTab === 'path' ? '' : ' hidden'}>
-      <div id="me-path-body"><div class="mypath">${loading('整理你的诗路…')}</div></div>
-    </div>
-
-    <div class="me-pane" data-mepane="settings"${activeTab === 'settings' ? '' : ' hidden'}>
-    ${meToolsRow()}
-
-    <div class="me-group">${fontScaleRow()}</div>
-
-    <div class="me-group">${guideReplayRow()}</div>
-
-    <div class="me-group">
-      <a class="me-item me-item-link" href="#/recycle">
-        <span class="me-ico">${ME_ICONS.trash}</span>
-        <span class="me-label">回收站</span>
-        <span class="me-value">误删的共建作品</span>
-        <span class="me-arrow">›</span>
-      </a>
-    </div>
-
-    <div class="me-group">
-      <div class="me-item me-item-link" id="vis-manage-entry">
-        <span class="me-ico">${ME_ICONS.visibility}</span>
-        <span class="me-label">隐私</span>
-        <span class="me-value">评论可见范围</span>
-        <span class="me-arrow">›</span>
-      </div>
-    </div>
-
-    <div class="me-group">${feedbackRow()}</div>
-
-    <div class="me-group">${adminEntryRow()}</div>
-
-    <div class="me-group">${installEntryCard()}</div>
-
-    <div class="me-group">
-      <div class="me-item" id="update-card">${loading('检查更新…')}</div>
-      <div class="me-item" id="health-card">${loading('服务状态…')}</div>
-    </div>
+    <div class="me-sep"></div>
+    ${updateRow}
+    <a class="me-item me-item-link" href="#/recycle">
+      <span class="me-ico">${ME_ICONS.trash}</span>
+      <span class="me-label">回收站</span>
+      <span class="me-value">误删的共建作品</span>
+      <span class="me-arrow">›</span>
+    </a>
+    ${nightRow}
 
     <button class="me-logout" id="logout">退出登录</button>
-    </div>
   </section>`;
-
-  const meTabs = $$('.me-tabs .seg', viewEl);
-  const mePanes = $$('[data-mepane]', viewEl);
-  const switchMeTab = (tab) => {
-    meTabs.forEach((b) => b.classList.toggle('on', b.dataset.metab === tab));
-    mePanes.forEach((pane) => { pane.hidden = pane.dataset.mepane !== tab; });
-    const { path, query } = parseHash();
-    if (tab === 'settings') query.set('tab', 'settings');
-    else query.delete('tab');
-    const rest = query.toString();
-    history.replaceState(null, '', `#${path}${rest ? `?${rest}` : ''}`);
-  };
-  meTabs.forEach((b) => { b.onclick = () => switchMeTab(b.dataset.metab || 'path'); });
 
   const profile = $('#me-profile');
   if (profile) profile.onclick = (event) => {
@@ -7538,24 +7516,70 @@ async function renderMe(myEpoch, focus = '') {
     if (!bound) openBindSheet(myEpoch);
     else openAccountSheet(account, myEpoch);
   };
-
-  const visEntry = $('#vis-manage-entry');
-  if (visEntry) visEntry.onclick = () => openVisibilitySheet(myEpoch);
-
+  bindNightRow();
+  refreshNotifBadge();
+  checkForUpdate(myEpoch);
   $('#logout').onclick = () => {
     clearSession();
     toast('已退出');
     navigate('/');
   };
+}
 
-  syncScript();
-  syncTheme();
-  refreshNotifBadge();
+function bindNightRow() {
+  const row = $('#me-theme-row');
+  if (row) row.onclick = () => {
+    toggleTheme();
+    const on = session.theme === 'dark';
+    row.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const sw = $('.me-switch', row);
+    if (sw) sw.classList.toggle('on', on);
+  };
+}
+
+// 设置二级页：字号、简体繁体、操作指引、隐私、意见反馈、管理后台、诗词库。
+function renderMeSettings(myEpoch) {
+  viewEl.innerHTML = `<div class="me-subhead"><button class="back" data-back-me type="button">‹ 我的</button><b>设置</b></div>
+  <section class="page me-page">
+    ${fontScaleRow()}
+    <button class="me-item me-item-link me-btn-row" id="me-script-row" type="button">
+      <span class="me-ico">${ME_ICONS.script}</span>
+      <span class="me-label">简体繁体</span>
+      <span class="me-value" id="me-script-label">${session.script === 'simplified' ? '简体' : '繁體'}</span>
+      <span class="me-arrow">›</span>
+    </button>
+    ${guideReplayRow()}
+    <div class="me-item me-item-link" id="vis-manage-entry">
+      <span class="me-ico">${ME_ICONS.visibility}</span>
+      <span class="me-label">隐私</span>
+      <span class="me-value">评论可见范围</span>
+      <span class="me-arrow">›</span>
+    </div>
+    ${feedbackRow()}
+    ${adminEntryRow()}
+    <div class="me-sep"></div>
+    <div class="me-item" id="health-card">${loading('服务状态…')}</div>
+  </section>`;
+  bindBackMe();
   bindFontScale();
-  checkForUpdate(myEpoch);
+  const scriptRow = $('#me-script-row');
+  if (scriptRow) scriptRow.onclick = () => toggleScript();
+  const visEntry = $('#vis-manage-entry');
+  if (visEntry) visEntry.onclick = () => openVisibilitySheet(myEpoch);
   fillHealth(myEpoch);
-  bindInstallCard();
-  renderMyPath(myEpoch, activeTab === 'path' ? focus : '', $('#me-path-body'));
+}
+
+// 我的诗路二级页：内容布局完全沿用 renderMyPath，不改动。
+function renderMePath(myEpoch, focus = '') {
+  viewEl.innerHTML = `<div class="me-subhead"><button class="back" data-back-me type="button">‹ 我的</button><b>我的诗路</b></div>
+  <div id="me-path-body"><div class="mypath">${loading('整理你的诗路…')}</div></div>`;
+  bindBackMe();
+  renderMyPath(myEpoch, focus, $('#me-path-body'));
+}
+
+function bindBackMe() {
+  const back = $('[data-back-me]');
+  if (back) back.onclick = () => navigate('/me');
 }
 
 // 已绑定账号详情：查看手机号 / 退出，风格与浮层一致。
@@ -9466,7 +9490,7 @@ document.addEventListener('click', (event) => {
   }
   if (event.target.closest('#script-chip')) toggleScript();
   if (event.target.closest('#theme-chip')) toggleTheme();
-  if (event.target.closest('#notif-bell')) openNotificationSheet();
+  if (event.target.closest('#me-msg-row')) openNotificationSheet();
 });
 initPWA();
 syncScript();

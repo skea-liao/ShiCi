@@ -113,30 +113,28 @@ def test_home_three_blocks_frontend_contract(client):
 
 
 def test_my_page_tabs_and_my_path_move(client):
-    """「我的」分为「我的诗路 / 设置」两个 tab；我的诗路装入独立容器，旧 /journal 兼容。"""
+    """「我的」一屏主页面 + 设置二级页；我的诗路独立二级页仍由 renderMyPath 渲染，旧 /journal 兼容。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
     assert "async function renderMyPath(myEpoch, focus, container = null)" in app
     assert "const body = container || $('#me-path-body');" in app
-    assert "renderMyPath(myEpoch, activeTab === 'path' ? focus : '', $('#me-path-body'))" in app
+    assert "renderMyPath(myEpoch, focus, $('#me-path-body'))" in app
 
-    me = _fn_slice(app, "async function renderMe(myEpoch, focus = '')", "function openAccountSheet(")
-    assert "data-metab=\"path\"" in me and "data-metab=\"settings\"" in me
-    assert "我的诗路</button>" in me and "设置</button>" in me
-    assert 'data-mepane="path"' in me and 'data-mepane="settings"' in me
-    assert 'id="me-path-body"' in me
-    assert "query.set('tab', 'settings')" in me and "query.delete('tab')" in me
-    # 设置项收纳进设置 tab
-    for hook in ("meToolsRow()", "fontScaleRow()", "guideReplayRow()", 'id="vis-manage-entry"', 'id="logout"'):
-        assert hook in me, hook
+    me = _fn_slice(app, "async function renderMe(myEpoch)", "function bindNightRow()")
+    assert 'href="#/me/path"' in me and 'href="#/me/settings"' in me
+    assert 'id="update-card"' in me and 'href="#/recycle"' in me and 'id="me-theme-row"' in me
+    assert 'id="logout"' in me
+    # 设置项收进「我的 → 设置」二级页
+    for hook in ("fontScaleRow()", "guideReplayRow()", 'id="vis-manage-entry"', 'id="health-card"'):
+        assert hook in app, hook
 
-    # 旧 /journal 链接兼容到「我的 · 我的诗路」
+    # 旧 /journal 链接兼容到「我的诗路」
     assert "} else if (path === '/journal') {" in app
     route = _fn_slice(app, "async function route(", "async function renderHome(")
-    assert "await renderMe(myEpoch, 'written');" in route
-    # 样式：tab 条与紧凑的我的诗路卡片
-    for sel in (".me-tabs{", ".me-page .me-profile{", ".me-page .mp-hero{", ".mp-sec{"):
+    assert "await renderMePath(myEpoch, 'written');" in route
+    # 样式：二级页返回条与紧凑的我的诗路卡片
+    for sel in (".me-subhead{", ".me-page .me-profile{", ".me-page .mp-hero{", ".mp-sec{"):
         assert sel in styles, sel
 
 

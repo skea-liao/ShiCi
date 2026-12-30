@@ -99,13 +99,12 @@ def test_onboarding_replay_entry_contract(client):
     app, styles = _app_and_styles(client)
     assert "function guideReplayRow()" in app
     assert 'data-onboarding-replay' in app
-    assert "新手指引" in app and "再看一次" in app and "看看怎么用" in app
+    assert "操作指引" in app and "再看一次" in app and "看看怎么用" in app
     assert "${onboardingDone() ? '再看一次' : '看看怎么用'}" in app
-    # 未登录页与已登录页都常驻入口，且独立成组放在字号设置之后（首屏可见、位置一致）
-    me = app[app.index("async function renderMe("):]
-    assert me.count("${guideReplayRow()}") == 2
-    assert '<div class="me-group" style="margin-top:14px">${fontScaleRow()}</div>\n      <div class="me-group" style="margin-top:14px">${guideReplayRow()}</div>' in me
-    assert '<div class="me-group">${fontScaleRow()}</div>\n\n    <div class="me-group">${guideReplayRow()}</div>' in me
+    # 入口收进「我的 → 设置」二级页，紧跟字号与简体繁体
+    settings = app[app.index("function renderMeSettings("):app.index("function renderMePath(")]
+    assert "${guideReplayRow()}" in settings
+    assert "${fontScaleRow()}" in settings and 'id="me-script-row"' in settings
     # 重看不限登录状态（已登录也可看）、不受 done 标记限制
     open_fn = app[app.index("function openOnboarding("):app.index("function maybeAutoShowOnboarding()")]
     assert "if (auto && (session.token || onboardingDone())) return;" in open_fn

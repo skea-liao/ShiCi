@@ -241,8 +241,9 @@ def test_admin_frontend_contract(client):
     assert "sessionStorage.setItem(ADMIN_TOKEN_KEY" in app
     assert "adminApi('/admin/login'" not in app and "api('/admin/login'" in app
     assert "else if (path === '/admin')" in app
-    # 「我的」两条分支（未登录 / 已登录）都挂了入口
-    assert app.count("${feedbackRow()}") == 2 and app.count("${adminEntryRow()}") == 2
+    # 反馈与后台入口统一收进「我的 → 设置」二级页
+    assert app.count("${feedbackRow()}") == 1 and app.count("${adminEntryRow()}") == 1
+    assert "function renderMeSettings(" in app
 
     for sel in (".admin-stats{", ".ad-stat{", ".ad-list{", ".ad-user,", ".ad-fb-content{", ".fb-input{", ".admin-login{"):
         assert sel in styles, sel

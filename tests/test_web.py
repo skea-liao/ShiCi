@@ -88,19 +88,20 @@ def test_web_poem_fulltext_entry(client):
 
 
 def test_web_me_wechat_style_and_no_cache(client):
-    """我的页改为微信式简洁列表；GET 破缓存（时间戳 + no-store）避免版本记录停在旧版。"""
+    """「我的」一屏主页面 + 独立白卡列表；GET 破缓存（时间戳 + no-store）避免版本记录停在旧版。"""
     app = client.get("/app/app.js").text
     assert "me-profile" in app              # 顶部头像行
-    assert "me-group" in app                # 分组列表
-    assert "me-item" in app                 # 微信式条目
+    assert "me-item" in app                 # 独立白卡条目
     assert "ME_ICONS" in app                # 线性 SVG 图标
     assert "options.cache = 'no-store'" in app  # GET 禁用缓存
     assert "__t=${Date.now()}" in app       # GET 时间戳破缓存
     assert "openAccountSheet" in app        # 点头像看账号信息
+    assert "function renderMeSettings(" in app  # 设置二级页
+    assert "function renderMePath(" in app      # 我的诗路二级页
     styles = client.get("/app/styles.css").text
     assert ".me-profile" in styles
-    assert ".me-group" in styles
-    assert ".me-item" in styles
+    assert ".me-item{" in styles
+    assert ".me-switch.on" in styles
 
 
 def test_web_tree_poem_title_and_comment_style(client):
@@ -433,10 +434,10 @@ def test_web_my_path_home(client):
     assert "function renderMyPath(" in app
     assert "['path', '我的诗路']" not in app
     assert "renderJournal" not in app
-    # v0.101 首页改版：「我的」拆成「我的诗路 / 设置」两个 tab，我的诗路装入独立容器
-    assert "renderMyPath(myEpoch, activeTab === 'path' ? focus : '', $('#me-path-body'))" in app
-    assert 'data-metab="path"' in app and 'data-metab="settings"' in app
-    assert 'data-mepane="path"' in app and 'data-mepane="settings"' in app
+    # 「我的诗路」独立二级页，内容仍由 renderMyPath 原布局渲染
+    assert "renderMyPath(myEpoch, focus, $('#me-path-body'))" in app
+    assert 'href="#/me/path"' in app and 'href="#/me/settings"' in app
+    assert "path === '/me/path'" in app and "path === '/me/settings'" in app
     assert "api('/me/overview?recent_limit=500&poems_limit=500')" in app
     # 写引导已从灵感页移除，写功能由首页写想法与讨论广场入口承担
     assert "此刻，你想说什么？" not in app and "data-write-prompt" not in app
@@ -970,7 +971,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.19" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.20" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1098,7 +1099,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.19" in app
+    assert "./novel_xinqiji/index.html?v=0.104.20" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1157,7 +1158,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.19" in app
+    assert "./novel_xinqiji/index.html?v=0.104.20" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1293,10 +1294,11 @@ def test_web_home_title_and_tools_consolidated_v0887(client):
     # 2. 顶栏不显示铃铛、简繁、头像；三者进入「我的」页
     assert "header-actions" not in html and 'id="notif-bell"' not in html
     assert 'id="script-chip"' not in html and 'id="user-chip"' not in html
-    assert "function meToolsRow()" in app and app.count("${meToolsRow()}") >= 2
-    assert ".me-tools-row{" in styles and ".me-tool-item{" in styles
-    assert "event.target.closest('#script-chip')" in app
-    assert "event.target.closest('#notif-bell')" in app
+    # 消息在「我的」主页面，简体繁体在设置二级页，夜间模式为主页面开关
+    assert 'id="me-msg-row"' in app and 'id="notif-bell"' in app
+    assert 'id="me-script-row"' in app and 'id="me-theme-row"' in app
+    assert ".me-switch.on{" in styles
+    assert "event.target.closest('#me-msg-row')" in app
     assert "function syncHeader()" in app and "userChip" not in app
     # 3. 「读苏轼全篇 ›」按钮去掉，换成「既读诗，也读人」
     assert "读苏轼全篇" not in app
