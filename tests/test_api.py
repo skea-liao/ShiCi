@@ -116,6 +116,7 @@ def test_create_tree_returns_tree_with_empty_nodes(client):
     assert tree["visibility"] == "public"
     assert tree["root"]["author"] == "李白"
     assert tree["root"]["title"] == "静夜思"
+    assert tree["root"]["content"] == "床前明月光，疑是地上霜。"
     assert len(tree["root"]["paragraphs"]) == 2
     assert tree["nodes"] == []
     assert tree["stats"]["in_rank"] is False

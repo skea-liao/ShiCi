@@ -60,6 +60,7 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
             "dynasty": "",
             "author": "",
             "title": "",
+            "content": "",
             "paragraphs": [],
         }
     else:
@@ -69,6 +70,7 @@ def serialize_tree(conn, tree, viewer_id: str | None = None) -> dict:
             "dynasty": root_verse["dynasty"],
             "author": root_verse["author"],
             "title": root_verse["title"],
+            "content": root_verse["content"],
             "paragraphs": root_verse["paragraphs"],
             "stanzas": root_verse.get("stanzas"),
         }

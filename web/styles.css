@@ -2600,7 +2600,7 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .p-tag.text{color:var(--co);background:var(--co-soft);border:1px solid var(--co-line)}
 .p-tag.self{color:var(--gold);background:rgba(176,141,79,.13);border:1px solid rgba(176,141,79,.4)}
 .vquote{display:block;margin:9px 0 0;padding:8px 11px;background:var(--paper);border-left:2px solid var(--accent);border-radius:0 9px 9px 0}
-.vquote .vl{display:block;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.6px;line-height:1.55;color:var(--accent);word-break:break-word}
+.vquote .vl{display:block;font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:600;letter-spacing:.6px;line-height:1.55;color:var(--accent);word-break:break-word;white-space:pre-wrap}
 .vquote .vs{display:block;margin-top:3px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
 .p-title{font-size:calc(14px * var(--font-scale) * var(--viewport-scale));font-weight:700;line-height:1.55;color:var(--ink);margin:9px 0 0}
 .p-text{margin-top:7px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.68;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;white-space:pre-wrap}

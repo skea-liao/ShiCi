@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.2';
-import { normalizeText } from './variants.js?v=0.104.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.2';
-import { openShareCard } from './share-card.js?v=0.104.2';
+import { T2S } from './t2s.js?v=0.104.3';
+import { normalizeText } from './variants.js?v=0.104.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.3';
+import { openShareCard } from './share-card.js?v=0.104.3';
 
 const API = '/api/v1';
 
@@ -2323,7 +2323,8 @@ function plazaPostCard(post) {
   const nickname = author.nickname || '匿名';
   const isText = post.kind === 'text';
   const priv = post.visibility === 'private';
-  const shown = isText ? '' : completeVerse(root.content || root.title || '', root.paragraphs);
+  const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
+  const shown = isText ? '' : completeVerse(rootFirst || root.title || '', root.paragraphs);
   const verse = isText ? '' : `<blockquote class="vquote">
       <span class="vl">${disp(shown || '未题')}</span>
       <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
@@ -2567,9 +2568,11 @@ function drawPost(tree) {
       }
     }
   }
-  const shown = isText ? '' : completeVerse(root.content || root.title || '', root.paragraphs);
+  const paras = Array.isArray(root.paragraphs) ? root.paragraphs.filter(Boolean) : [];
+  const fullPoem = paras.length ? paras.join('\n') : (root.content || root.title || '');
+  const anchorLine = root.content || paras[0] || root.title || '';
   const verse = isText ? '' : `<blockquote class="vquote">
-      <span class="vl poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}">${disp(shown || '未题')}</span>
+      <span class="vl poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(anchorLine)}" data-focus="${esc(anchorLine)}">${disp(fullPoem || '未题')}</span>
       <span class="vs">${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}</span>
     </blockquote>`;
   const floors = postFloors(tree, main);
@@ -5408,7 +5411,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.2`),
+      fetch(`./chronicle_sushi.html?v=0.104.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5502,7 +5505,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
