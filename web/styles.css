@@ -2666,7 +2666,12 @@ html[data-theme="dark"] .post-reply-bar{background:rgba(22,19,15,.96)}
 html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 
 /* v0.104.4：帖子详情挂诗卡——复用树页 poem-title/meta/root-poem 排版，微调间距 */
-.post-poem-card{margin:10px 0 12px;padding:12px 12px 10px;text-align:center}
+.post-poem-card{margin:0 0 12px;padding:12px 12px 10px;text-align:center}
 .post-poem-card .poem-title{margin-bottom:2px}
 .post-poem-card .meta{margin-top:2px}
 .post-poem-card .root-poem{margin-top:8px}
+
+/* v0.104.5：详情页作者行下移到正文之后，不再占顶部空间 */
+.post-full .post-byline{margin-top:12px;padding-top:9px;border-top:1px dashed var(--line)}
+.post-full .post-byline .p-ava{width:24px;height:24px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.post-full .pf-title{margin:0 0 2px}

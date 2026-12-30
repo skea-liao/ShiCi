@@ -968,7 +968,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.104.4" in chronicle
+    assert "./chronicle_sushi.html?v=0.104.5" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1096,7 +1096,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.104.4" in app
+    assert "./novel_xinqiji/index.html?v=0.104.5" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1155,7 +1155,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.104.4" in app
+    assert "./novel_xinqiji/index.html?v=0.104.5" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1607,6 +1607,10 @@ def test_discussions_plaza_v01040(client):
     assert 'id="post-reply-input"' in post and 'id="post-reply-send"' in post
     assert 'data-back-to="/discover"' in post
     assert "poem-title" in post and "byline" in post
+    # v0.104.5：作者行移到正文之后（post-byline），不再占顶部空间
+    assert 'class="p-head post-byline"' in post
+    assert post.index("post-poem-card") < post.index("post-byline")
+    assert ".post-full .post-byline{" in styles
     # 公开纯文字帖从 /tree 进入也走帖子详情
     tree_fn = app[app.index("async function renderTree("):app.index("function drawTree(")]
     assert "tree.visibility === 'public' && !(tree.root && tree.root.verse_id)" in tree_fn and "drawPost(tree);" in tree_fn

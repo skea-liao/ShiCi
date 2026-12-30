@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.4';
-import { normalizeText } from './variants.js?v=0.104.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.4';
-import { openShareCard } from './share-card.js?v=0.104.4';
+import { T2S } from './t2s.js?v=0.104.5';
+import { normalizeText } from './variants.js?v=0.104.5';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.5';
+import { openShareCard } from './share-card.js?v=0.104.5';
 
 const API = '/api/v1';
 
@@ -2607,14 +2607,14 @@ function drawPost(tree) {
   viewEl.innerHTML = `<section class="page post-page">
     ${backRow}
     <article class="post-full${isText ? ' text-post' : ''}">
-      <div class="p-head">
+      ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
+      ${verse}
+      <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
+      <div class="p-head post-byline">
         <span class="p-ava${isText ? ' co' : ''}">${esc(initials(author))}</span>
         <b>${esc(author)}</b>${tags}
         <time>${fmtTime(main.created_at)}</time>
       </div>
-      ${title ? `<h2 class="pf-title">${disp(title)}</h2>` : ''}
-      ${verse}
-      <div class="pf-text">${renderLinkedText(body, main.verse_links || [], main.anchor || null)}</div>
     </article>
     <div class="sec-title"><span>全部回复 ${count}</span><em>按时间</em></div>
     <div class="replies-wrap">${repliesHtml}</div>
@@ -5433,7 +5433,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.4`),
+      fetch(`./chronicle_sushi.html?v=0.104.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5527,7 +5527,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

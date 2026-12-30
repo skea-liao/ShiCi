@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.5",
+        "date": "2026-12-30",
+        "title": '详情页腾出首屏',
+        "changes": [
+            '讨论帖详情页把作者/时间行从顶部移到正文之后，诗卡直接顶在最上方，首屏少占一行高度',
+        ],
+    },
+    {
         "version": "0.104.4",
         "date": "2026-12-30",
         "title": '详情诗卡统一',
