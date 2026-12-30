@@ -83,6 +83,30 @@ def test_people_guide_comment_count_follows_board(client):
     assert li["comment_count"] == 1
 
 
+def test_people_life_api_lists_all_tagged_people(client):
+    """活法标签页接口：返回该标签下的全部人物；「全部」返回整份名册；未知标签 404。"""
+    resp = client.get("/api/v1/people/life/%E8%A2%AB%E8%B4%AC")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["tag"] == "被贬"
+    expected = [p["author"] for p in people_guide.GUIDE_PEOPLE if "被贬" in p["life"]]
+    assert data["total"] == len(expected) == len(data["people"])
+    assert [p["author"] for p in data["people"]] == expected
+    assert all("被贬" in p["life"] for p in data["people"])
+    assert data["chips"] == people_guide.GUIDE_CHIPS
+    assert set(data["people"][0]) >= {"author", "dynasty", "life", "quote", "oneline", "poem_count", "comment_count", "materials"}
+
+    all_resp = client.get("/api/v1/people/life/%E5%85%A8%E9%83%A8")
+    assert all_resp.status_code == 200, all_resp.text
+    all_data = all_resp.json()
+    assert all_data["tag"] == "全部"
+    assert all_data["total"] == len(people_guide.GUIDE_PEOPLE)
+    assert len(all_data["people"]) == len(people_guide.GUIDE_PEOPLE)
+
+    missing = client.get("/api/v1/people/life/%E4%B8%8D%E5%AD%98%E5%9C%A8")
+    assert missing.status_code == 404
+
+
 def test_people_random_returns_author_from_library(client):
     resp = client.get("/api/v1/people/random")
     assert resp.status_code == 200, resp.text
@@ -98,12 +122,24 @@ def test_people_guide_frontend_contract(client):
     for token in (
         "/people/guide", "同一处境，不同回答", "按活法看人物", "遇见一位陌生诗人",
         "/people/random", "深读人物", "读者笔下的人物",
-        "pg-scene-rail", "pg-rail-dots", "pg-people-grid", "pg-person-card",
+        "pg-scene-rail", "pg-rail-dots", "pg-people-grid", "guidePersonCard",
         "pg-deep-card", "pg-work-card", "data-pg-life", "data-pg-shuffle",
         "data-pg-wander", "data-work-upload", "shuffledCopy", "pg-sea-link",
-        "let seenAuthors = new Set();", "chip.scrollIntoView(",
+        "let seenAuthors = new Set();", "scrollIntoView({ inline: 'center'",
+        "renderLifeTag", "/people/life/",
     ):
         assert token in people, token
+    card = app[app.index("function guidePersonCard("):app.index("async function renderPeople(")]
+    for token in (
+        'class="pg-person-card"', 'href="#/library?q=${encodeURIComponent(author)}"',
+        'data-verse-q="${esc(quote)}"', 'data-focus="${esc(quote)}"', "data-pg-tag=",
+    ):
+        assert token in card, token
+    # 人物卡：点人进搜索该人的作者页、点诗句看全诗、点标签进活法标签页
+    assert "data-pg-tag" in app and "path.startsWith('/people/life/')" in app
+    assert "await renderLifeTag(" in app
+    route = app[app.index("async function route("):app.index("async function renderHome(")]
+    assert "path.startsWith('/people/life/')" in route
     # 旧的「一行一人 + 顶部共建大模块」已退出人物志群像页
     assert "PEOPLE_ROSTER.map" not in people
     assert 'class="prow"' not in people

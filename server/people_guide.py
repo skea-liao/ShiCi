@@ -550,12 +550,11 @@ def _comment_counts(conn: sqlite3.Connection, db_path: str) -> dict[str, int]:
     return {it["author"]: int(it.get("comment_count") or 0) for it in board.get("items", [])}
 
 
-def guide_payload(conn: sqlite3.Connection, db_path: str) -> dict:
+def _people_with_stats(conn: sqlite3.Connection, db_path: str) -> tuple[list[dict], int]:
+    """策展人物 + 与作者页同口径的存诗数、评论数、资料标；返回 (people, 全库作者数)。"""
     authors = [p["author"] for p in GUIDE_PEOPLE]
     counts, author_total = _guide_stats(db_path, authors)
     comments = _comment_counts(conn, db_path)
-    by_author = {p["author"]: p for p in GUIDE_PEOPLE}
-
     people: list[dict] = []
     for p in GUIDE_PEOPLE:
         name = p["author"]
@@ -569,6 +568,12 @@ def guide_payload(conn: sqlite3.Connection, db_path: str) -> dict:
             "comment_count": int(comments.get(name, 0)),
             "materials": _materials_for(name),
         })
+    return people, author_total
+
+
+def guide_payload(conn: sqlite3.Connection, db_path: str) -> dict:
+    people, author_total = _people_with_stats(conn, db_path)
+    by_author = {p["author"]: p for p in GUIDE_PEOPLE}
 
     scenes: list[dict] = []
     for scene in GUIDE_SCENES:
@@ -597,6 +602,26 @@ def guide_payload(conn: sqlite3.Connection, db_path: str) -> dict:
             "materials": [dict(m) for m in GUIDE_DEEP_MATERIALS],
         },
         "author_total": int(author_total),
+    }
+
+
+def life_payload(conn: sqlite3.Connection, db_path: str, tag: str) -> dict | None:
+    """按活法标签列出该标签下的全部策展人物（「全部」返回整份名册）。
+
+    未知标签返回 None，由接口层转 404；返回结构与 /people/guide 的 people 一致，
+    前端复用同一张人物卡，点人 / 点诗句 / 点标签的交互与群像页保持统一。
+    """
+    name = str(tag or "").strip()
+    if name not in GUIDE_CHIPS:
+        return None
+    people, _ = _people_with_stats(conn, db_path)
+    if name != GUIDE_CHIPS[0]:
+        people = [p for p in people if name in (p.get("life") or [])]
+    return {
+        "tag": name,
+        "total": len(people),
+        "chips": list(GUIDE_CHIPS),
+        "people": people,
     }
 
 

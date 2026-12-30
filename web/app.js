@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.9';
-import { normalizeText } from './variants.js?v=0.101.9';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.9';
-import { openShareCard } from './share-card.js?v=0.101.9';
+import { T2S } from './t2s.js?v=0.101.10';
+import { normalizeText } from './variants.js?v=0.101.10';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.10';
+import { openShareCard } from './share-card.js?v=0.101.10';
 
 const API = '/api/v1';
 
@@ -1742,6 +1742,8 @@ async function route(options = {}) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
     } else if (path === '/people') {
       await renderPeople(myEpoch);
+    } else if (path.startsWith('/people/life/')) {
+      await renderLifeTag(decodeURIComponent(path.slice('/people/life/'.length)), myEpoch);
     } else if (path.startsWith('/people/')) {
       await renderPerson(decodeURIComponent(path.slice('/people/'.length)), myEpoch);
     } else if (path.startsWith('/profile/')) {
@@ -3856,6 +3858,31 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
 // 人物志群像页：同一处境不同回答 → 按活法看人物 → 深读人物 → 读者笔下的人物。
 // 编辑数据（处境 / 活法 / 一句话 / 代表句）与实时存诗数、评论数、资料标都由 /people/guide 给出；
 // 共建作品仍走 /works，上传入口收到页头「＋ 写一篇」与文末轻引导，不再占首屏。
+// 人物卡（群像页与活法标签页共用）：整卡进「搜索这个人」→ 作者详情；
+// 点诗句打开全诗弹层并高亮该句；点主标签进入该活法下的全部人物。
+function guidePersonCard(p) {
+  const author = String(p.author || '').trim();
+  const life = Array.isArray(p.life) ? p.life : [];
+  const mats = Array.isArray(p.materials) ? p.materials : [];
+  const bits = [`存诗 ${Number(p.poem_count || 0)}`];
+  if (Number(p.comment_count || 0) > 0) bits.push(`${Number(p.comment_count)} 评论`);
+  const quote = p.quote || '';
+  return `<a class="pg-person-card" href="#/library?q=${encodeURIComponent(author)}" title="看${esc(author)}的详情">
+    <span class="pg-pc-top"><b>${disp(author)}</b><em>${disp(p.dynasty || '')}</em>${life[0]
+      ? `<i class="pg-pc-life" data-pg-tag="${esc(life[0])}" title="搜索「${esc(life[0])}」下的所有人物">${disp(life[0])}</i>` : ''}</span>
+    <span class="pg-pc-quote poem-look" data-verse-q="${esc(quote)}" data-focus="${esc(quote)}" title="点开看这句诗">${disp(quote)}</span>
+    <span class="pg-pc-oneline">${disp(p.oneline || '')}</span>
+    <span class="pg-pc-foot">
+      <span>${disp(bits.join(' · '))}</span>
+      ${mats.length ? `<span class="pg-pc-mats">${mats.map((m) => `<i>${disp(m)}</i>`).join('')}</span>` : ''}
+    </span>
+  </a>`;
+}
+
+// 人物志群像页：同一处境不同回答 → 按活法看人物 → 深读人物 → 读者笔下的人物。
+// 编辑数据（处境 / 活法 / 一句话 / 代表句）与实时存诗数、评论数、资料标都由 /people/guide 给出；
+// 点人进搜索该人的作者详情，点诗句看全诗，点活法标签进该标签下的全部人物；
+// 共建作品仍走 /works，上传入口收到页头「＋ 写一篇」与文末轻引导，不再占首屏。
 async function renderPeople(myEpoch) {
   peopleLayout();
   let guide = { scenes: [], chips: [], people: [], deep: null, author_total: 0 };
@@ -3890,21 +3917,6 @@ async function renderPeople(myEpoch) {
     ? `近 ${Math.round(authorTotal / 10000)} 万位`
     : (authorTotal ? `${authorTotal} 位` : '万千位');
 
-  const personCard = (p) => {
-    const mats = Array.isArray(p.materials) ? p.materials : [];
-    const bits = [`存诗 ${Number(p.poem_count || 0)}`];
-    if (Number(p.comment_count || 0) > 0) bits.push(`${Number(p.comment_count)} 评论`);
-    return `<a class="pg-person-card" href="#/people/${encodeURIComponent(p.author)}">
-      <div class="pg-pc-top"><b>${disp(p.author)}</b><em>${disp(p.dynasty || '')}</em><i class="pg-pc-life">${disp((p.life || [])[0] || '')}</i></div>
-      <div class="pg-pc-quote">${disp(p.quote || '')}</div>
-      <p class="pg-pc-oneline">${disp(p.oneline || '')}</p>
-      <div class="pg-pc-foot">
-        <span>${disp(bits.join(' · '))}</span>
-        ${mats.length ? `<span class="pg-pc-mats">${mats.map((m) => `<i>${disp(m)}</i>`).join('')}</span>` : ''}
-      </div>
-    </a>`;
-  };
-
   const sceneHtml = scenes.map((scene, si) => `
     <article class="pg-scene-card">
       <span class="pg-scene-num">${String(si + 1).padStart(2, '0')}</span>
@@ -3913,9 +3925,9 @@ async function renderPeople(myEpoch) {
         <p>${disp(scene.subtitle || '')}</p>
       </div>
       <ul class="pg-scene-list">
-        ${(scene.items || []).map((it) => `<li><a href="#/people/${encodeURIComponent(it.author)}">
+        ${(scene.items || []).map((it) => `<li><a href="#/library?q=${encodeURIComponent(it.author)}" title="看${esc(it.author)}的详情">
           <span class="pg-sc-who"><b>${disp(it.author)}</b><em>${disp(it.dynasty || '')}</em></span>
-          <span class="pg-sc-quote">${disp(it.quote || '')}</span>
+          <span class="pg-sc-quote poem-look" data-verse-q="${esc(it.quote || '')}" data-focus="${esc(it.quote || '')}" title="点开看这句诗">${disp(it.quote || '')}</span>
           <span class="pg-sc-mood">${disp(it.mood || '')}</span>
         </a></li>`).join('')}
       </ul>
@@ -3972,7 +3984,7 @@ async function renderPeople(myEpoch) {
       </button>
     </div>
     <div class="pg-life-chips">
-      ${chips.map((c, i) => `<button type="button" class="pg-chip${i === 0 ? ' on' : ''}" data-pg-life="${esc(c)}">${disp(c)}</button>`).join('')}
+      ${chips.map((c, i) => `<a class="pg-chip${i === 0 ? ' on' : ''}" href="#/people/life/${encodeURIComponent(c)}" data-pg-life="${esc(c)}">${disp(c)}</a>`).join('')}
     </div>
     <div class="pg-people-grid" id="pg-people-grid"></div>
     <button type="button" class="pg-wander" data-pg-wander>
@@ -4018,29 +4030,26 @@ async function renderPeople(myEpoch) {
     });
   }
 
-  // 人物卡：默认前 8 位，按活法筛选；换一组优先给没看过的，看完一轮才重开。
-  let activeLife = chips[0];
+  // 人物卡：默认前 8 位，换一组优先给没看过的，看完一轮才重开；
+  // 点活法标签不再原地只筛这 8 位，而是进标签页看该活法下的全部人物。
   let shownAuthors = new Set();
   let seenAuthors = new Set();
   const orderMap = new Map(people.map((p, i) => [p.author, i]));
-  const filtered = () => people.filter((p) =>
-    activeLife === chips[0] || (Array.isArray(p.life) && p.life.includes(activeLife)));
   const drawGrid = (list) => {
     const grid = $('#pg-people-grid');
     if (!grid) return;
     shownAuthors = new Set(list.map((p) => p.author));
     list.forEach((p) => seenAuthors.add(p.author));
-    grid.innerHTML = list.length ? list.map(personCard).join('') : '<p class="pg-people-empty">这一类暂时没有人</p>';
+    grid.innerHTML = list.length ? list.map(guidePersonCard).join('') : '<p class="pg-people-empty">这一类暂时没有人</p>';
   };
   const resetGrid = () => {
     seenAuthors = new Set();
-    drawGrid(filtered().slice(0, 8));
+    drawGrid(people.slice(0, 8));
   };
   const shuffleGrid = () => {
-    const list = filtered();
-    if (list.length <= 8) { toast(list.length ? '这一类的人物都在这里了' : '这一类暂时没有人'); return; }
-    const fresh = shuffledCopy(list.filter((p) => !seenAuthors.has(p.author)));
-    const others = shuffledCopy(list.filter((p) => shownAuthors.has(p.author)));
+    if (people.length <= 8) { toast(people.length ? '人物都在这里了' : '暂时没有人物'); return; }
+    const fresh = shuffledCopy(people.filter((p) => !seenAuthors.has(p.author)));
+    const others = shuffledCopy(people.filter((p) => shownAuthors.has(p.author)));
     const picked = [...fresh, ...others].slice(0, 8)
       .sort((a, b) => (orderMap.get(a.author) ?? 0) - (orderMap.get(b.author) ?? 0));
     if (!fresh.length) seenAuthors = new Set();
@@ -4049,21 +4058,13 @@ async function renderPeople(myEpoch) {
   resetGrid();
 
   viewEl.onclick = async (event) => {
-    const chip = event.target.closest('[data-pg-life]');
-    if (chip) {
-      activeLife = chip.dataset.pgLife || chips[0];
-      body.querySelectorAll('.pg-chip').forEach((b) => b.classList.toggle('on', b.dataset.pgLife === activeLife));
-      chip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-      resetGrid();
-      return;
-    }
     if (event.target.closest('[data-pg-shuffle]')) { shuffleGrid(); return; }
     if (event.target.closest('[data-pg-wander]')) {
       try {
         const data = await api('/people/random', { token: '' });
         if (epoch !== myEpoch) return;
         if (!data || !data.author) { toast('暂时没有遇到合适的诗人'); return; }
-        location.hash = `#/people/${encodeURIComponent(data.author)}`;
+        navigate(`/library?q=${encodeURIComponent(data.author)}`);
       } catch (error) {
         if (epoch === myEpoch) toast(error.message || '暂时没有遇到合适的诗人');
       }
@@ -4073,6 +4074,45 @@ async function renderPeople(myEpoch) {
       openWorkEditorSheet({ profileAuthor: '', onDone: () => renderPeople(myEpoch) });
     }
   };
+}
+
+// 活法标签页：列出该标签下的全部策展人物（点人物进作者详情，点诗句看全诗，点标签换活法）。
+async function renderLifeTag(tag, myEpoch) {
+  const key = String(tag || '').trim() || '全部';
+  peopleLayout();
+  let data = { tag: key, total: 0, chips: [], people: [] };
+  try {
+    data = await api(`/people/life/${encodeURIComponent(key)}`, { token: '' });
+    if (epoch !== myEpoch) return;
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const body = $('#people-body');
+    if (body) body.innerHTML = errorView(error.message);
+    return;
+  }
+  const body = $('#people-body');
+  if (!body || !body.isConnected) return;
+
+  const people = Array.isArray(data.people) ? data.people : [];
+  const chips = Array.isArray(data.chips) && data.chips.length ? data.chips : ['全部'];
+  const total = Number(data.total ?? people.length);
+  const heading = key === '全部' ? '全部人物' : `活法 · ${disp(key)}`;
+  body.innerHTML = `
+    <div class="pf-back-row"><button class="pf-back" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <header class="pg-hero">
+      <div>
+        <h2>${heading}</h2>
+        <p>共 ${total} 位 · 点人物看详情，点诗句看全诗</p>
+      </div>
+    </header>
+    <div class="pg-life-chips">
+      ${chips.map((c) => `<a class="pg-chip${c === key ? ' on' : ''}" href="#/people/life/${encodeURIComponent(c)}" data-pg-life="${esc(c)}">${disp(c)}</a>`).join('')}
+    </div>
+    <div class="pg-people-grid">${people.length
+      ? people.map(guidePersonCard).join('')
+      : '<p class="pg-people-empty">这一类暂时没有人</p>'}</div>`;
+  const on = body.querySelector('.pg-chip.on');
+  if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 
 // 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）+ 诗词共建作品。
@@ -5021,7 +5061,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.9`),
+      fetch(`./chronicle_sushi.html?v=0.101.10`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5115,7 +5155,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.9`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.10`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8305,6 +8345,16 @@ if (searchGo) searchGo.addEventListener('click', () => {
 });
 const searchFocus = $('[data-search-focus]');
 if (searchFocus) searchFocus.addEventListener('click', () => globalQ.focus());
+
+// 人物卡里的活法标签：卡片本身链到搜索该人，点标签要改为进该活法下的全部人物。
+document.addEventListener('click', (event) => {
+  const tagEl = event.target.closest('[data-pg-tag]');
+  if (!tagEl) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const tag = tagEl.dataset.pgTag || '';
+  if (tag) navigate(`/people/life/${encodeURIComponent(tag)}`);
+}, true);
 
 // 捕获阶段拦截「看全文」：优先于卡片自身的起树/进树页点击。
 document.addEventListener('click', (event) => {
