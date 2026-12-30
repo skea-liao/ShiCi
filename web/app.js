@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.20';
-import { normalizeText } from './variants.js?v=0.104.20';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.20';
-import { openShareCard } from './share-card.js?v=0.104.20';
+import { T2S } from './t2s.js?v=0.104.21';
+import { normalizeText } from './variants.js?v=0.104.21';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.21';
+import { openShareCard } from './share-card.js?v=0.104.21';
 
 const API = '/api/v1';
 
@@ -5449,7 +5449,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.20`),
+      fetch(`./chronicle_sushi.html?v=0.104.21`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5543,7 +5543,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.20`),
+      fetch(`./novel_xinqiji/index.html?v=0.104.21`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7549,12 +7549,12 @@ function renderMeSettings(myEpoch) {
       <span class="me-arrow">›</span>
     </button>
     ${guideReplayRow()}
-    <div class="me-item me-item-link" id="vis-manage-entry">
+    ${session.user ? `<div class="me-item me-item-link" id="vis-manage-entry">
       <span class="me-ico">${ME_ICONS.visibility}</span>
       <span class="me-label">隐私</span>
       <span class="me-value">评论可见范围</span>
       <span class="me-arrow">›</span>
-    </div>
+    </div>` : ''}
     ${feedbackRow()}
     ${adminEntryRow()}
     <div class="me-sep"></div>
