@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.8';
-import { normalizeText } from './variants.js?v=0.101.8';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.8';
-import { openShareCard } from './share-card.js?v=0.101.8';
+import { T2S } from './t2s.js?v=0.101.9';
+import { normalizeText } from './variants.js?v=0.101.9';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.9';
+import { openShareCard } from './share-card.js?v=0.101.9';
 
 const API = '/api/v1';
 
@@ -4018,9 +4018,10 @@ async function renderPeople(myEpoch) {
     });
   }
 
-  // 人物卡：默认前 8 位，按活法筛选；换一组优先给没看过的，池子不足时再补。
+  // 人物卡：默认前 8 位，按活法筛选；换一组优先给没看过的，看完一轮才重开。
   let activeLife = chips[0];
   let shownAuthors = new Set();
+  let seenAuthors = new Set();
   const orderMap = new Map(people.map((p, i) => [p.author, i]));
   const filtered = () => people.filter((p) =>
     activeLife === chips[0] || (Array.isArray(p.life) && p.life.includes(activeLife)));
@@ -4028,16 +4029,21 @@ async function renderPeople(myEpoch) {
     const grid = $('#pg-people-grid');
     if (!grid) return;
     shownAuthors = new Set(list.map((p) => p.author));
+    list.forEach((p) => seenAuthors.add(p.author));
     grid.innerHTML = list.length ? list.map(personCard).join('') : '<p class="pg-people-empty">这一类暂时没有人</p>';
   };
-  const resetGrid = () => drawGrid(filtered().slice(0, 8));
+  const resetGrid = () => {
+    seenAuthors = new Set();
+    drawGrid(filtered().slice(0, 8));
+  };
   const shuffleGrid = () => {
     const list = filtered();
     if (list.length <= 8) { toast(list.length ? '这一类的人物都在这里了' : '这一类暂时没有人'); return; }
-    const fresh = shuffledCopy(list.filter((p) => !shownAuthors.has(p.author)));
+    const fresh = shuffledCopy(list.filter((p) => !seenAuthors.has(p.author)));
     const others = shuffledCopy(list.filter((p) => shownAuthors.has(p.author)));
     const picked = [...fresh, ...others].slice(0, 8)
       .sort((a, b) => (orderMap.get(a.author) ?? 0) - (orderMap.get(b.author) ?? 0));
+    if (!fresh.length) seenAuthors = new Set();
     drawGrid(picked);
   };
   resetGrid();
@@ -4047,6 +4053,7 @@ async function renderPeople(myEpoch) {
     if (chip) {
       activeLife = chip.dataset.pgLife || chips[0];
       body.querySelectorAll('.pg-chip').forEach((b) => b.classList.toggle('on', b.dataset.pgLife === activeLife));
+      chip.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
       resetGrid();
       return;
     }
@@ -5014,7 +5021,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.8`),
+      fetch(`./chronicle_sushi.html?v=0.101.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5108,7 +5115,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.8`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.9`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

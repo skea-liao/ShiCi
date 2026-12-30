@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from server import people_guide
 from server.materials import MATERIALS
 from server.profiles_data import PROFILES
@@ -12,12 +14,17 @@ def test_guide_editorial_data_is_consistent():
     """编辑数据自洽：前 8 位与设计稿一致、处境人物都在名册里、标签与深读素材可追溯。"""
     names = [p["author"] for p in people_guide.GUIDE_PEOPLE]
     assert len(names) == len(set(names))
+    assert len(names) >= 100
     assert names[:8] == ["苏轼", "辛弃疾", "陶渊明", "岑参", "李清照", "王勃", "孟浩然", "李煜"]
 
-    chips = set(people_guide.GUIDE_CHIPS[1:])
+    chips = people_guide.GUIDE_CHIPS[1:]
+    assert len(chips) >= 18
+    used = Counter(l for p in people_guide.GUIDE_PEOPLE for l in p["life"])
+    for chip in chips:
+        assert used[chip] >= 4, (chip, used[chip])
     for p in people_guide.GUIDE_PEOPLE:
         assert p["life"], p["author"]
-        assert set(p["life"]) <= chips, p["author"]
+        assert set(p["life"]) <= set(chips), p["author"]
         for key in ("dynasty", "quote", "oneline"):
             assert p[key], (p["author"], key)
 
@@ -41,8 +48,11 @@ def test_people_guide_api_shape_and_live_counts(client):
     data = resp.json()
 
     assert [s["title"] for s in data["scenes"]] == ["被贬之后", "边塞风沙", "乱世之中", "退隐山野"]
-    assert data["chips"][0] == "全部"
+    assert data["chips"] == people_guide.GUIDE_CHIPS
     assert len(data["people"]) == len(people_guide.GUIDE_PEOPLE)
+    assert [p["author"] for p in data["people"][:8]] == [
+        "苏轼", "辛弃疾", "陶渊明", "岑参", "李清照", "王勃", "孟浩然", "李煜",
+    ]
     # 处境卡从名册补朝代
     assert data["scenes"][0]["items"][0] == {
         "author": "苏轼", "dynasty": "宋", "quote": "一蓑烟雨任平生", "mood": "旷达",
@@ -91,6 +101,7 @@ def test_people_guide_frontend_contract(client):
         "pg-scene-rail", "pg-rail-dots", "pg-people-grid", "pg-person-card",
         "pg-deep-card", "pg-work-card", "data-pg-life", "data-pg-shuffle",
         "data-pg-wander", "data-work-upload", "shuffledCopy", "pg-sea-link",
+        "let seenAuthors = new Set();", "chip.scrollIntoView(",
     ):
         assert token in people, token
     # 旧的「一行一人 + 顶部共建大模块」已退出人物志群像页
@@ -101,6 +112,7 @@ def test_people_guide_frontend_contract(client):
         ".pg-scene-card{", ".pg-scene-list li a{", ".pg-people-grid{",
         ".pg-person-card{", ".pg-deep-card{", ".pg-deep-mini.novel{",
         ".pg-work-card{", ".pg-work-cta{", ".pg-sea-link{",
+        ".pg-life-chips{", "mask-image:linear-gradient",
     ):
         assert token in css, token
     # 新手引导第三页聚光目标跟随新群像页

@@ -2450,7 +2450,11 @@ body.on-home .app-header{padding:11px 14px 9px}
 .pg-rail-dots i.on{width:15px;background:var(--accent)}
 
 /* ② 按活法看人物 */
-.pg-life-chips{display:flex;gap:6px;overflow-x:auto;margin:0 -13px 9px;padding:0 13px 2px;scrollbar-width:none}
+.pg-life-chips{
+  display:flex;gap:6px;overflow-x:auto;margin:0 -13px 9px;padding:0 32px 2px 13px;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 24px),transparent 100%);
+  mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 24px),transparent 100%);
+}
 .pg-life-chips::-webkit-scrollbar{display:none}
 .pg-chip{
   flex:none;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);line-height:1.3;
