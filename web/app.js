@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.102.1';
-import { normalizeText } from './variants.js?v=0.102.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.102.1';
-import { openShareCard } from './share-card.js?v=0.102.1';
+import { T2S } from './t2s.js?v=0.102.2';
+import { normalizeText } from './variants.js?v=0.102.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.102.2';
+import { openShareCard } from './share-card.js?v=0.102.2';
 
 const API = '/api/v1';
 
@@ -5137,7 +5137,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.102.1`),
+      fetch(`./chronicle_sushi.html?v=0.102.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5231,7 +5231,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.102.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.102.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8118,6 +8118,19 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
     return st.explicit || st.anchor || rootAnchor;
   }
 
+  // 不挂诗时写入的是个人「我的想法」，按钮不再叫「接到树上」。
+  function submitLabel() {
+    if (editNode) return '保存修改';
+    if (mode === 'branch') return '接到树上';
+    const anchor = currentAnchor();
+    return anchor && anchor.verse_id && anchor.content ? '接到树上' : '写下想法';
+  }
+  function updateSubmitLabel() {
+    const btn = $('[data-submit]', el);
+    if (!btn || st.busy) return;
+    btn.textContent = submitLabel();
+  }
+
   const matchLabel = (src) => (src === 'detect' ? '识别到诗句'
     : src === 'snippet' ? '短句匹配'
       : src === 'imagery' ? '自动匹配'
@@ -8133,6 +8146,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
   });
 
   function renderAnchor() {
+    updateSubmitLabel();
     const anchor = currentAnchor();
     if (!anchor || !anchor.verse_id || !anchor.content) {
       anchorNoteEl.innerHTML = '<span class="anchor-empty">不挂诗，只写下想法</span>';
@@ -8320,7 +8334,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
           toast('挑一句诗作为新树的根');
           st.busy = false;
           button.disabled = false;
-          button.textContent = '接到树上';
+          button.textContent = submitLabel();
           return;
         }
         const res = await api(`/trees/${encodeURIComponent(tree.id)}/branches`, {
@@ -8365,7 +8379,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       toast(error.message);
       st.busy = false;
       button.disabled = false;
-      button.textContent = editNode ? '保存修改' : '写下';
+      button.textContent = submitLabel();
     }
   };
 }
