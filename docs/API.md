@@ -1171,6 +1171,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.102.3`：纯前端交互改动，接口与字段不变
 - `0.102.2`：纯前端文案改动，接口与字段不变
 - `0.102.1`：纯前端样式改动，接口与字段不变
 - `0.102.0`：POST /verses/associate 返回项新增 match/reason_kind，匹配分流 detect/snippet/imagery/recommend；新增 POST /trees/free 个人自由想法树；node 允许 anchor_verse_id 空串并新增 anchor_source；自由树不可设为 public

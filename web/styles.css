@@ -2601,3 +2601,11 @@ html[data-theme="dark"] .page{--pg-warm:#241c16}
 html[data-theme="dark"] .pg-wander,
 html[data-theme="dark"] .pg-work-cta{background:rgba(32,28,23,.72)}
 html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
+/* v0.102.3：写作弹层锚点提示显示挂靠诗名/作者；识别到多首诗时列候选让用户选 */
+.anchor-note .anchor-by{color:var(--ink-2);margin-right:2px}
+.anchor-choose-tip{color:var(--ink-2);margin-bottom:6px}
+.anchor-choose{display:flex;flex-direction:column;gap:6px}
+.anchor-note .anchor-choice{display:flex;align-items:center;gap:8px;width:100%;margin:0;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 10px;cursor:pointer;color:var(--ink)}
+.anchor-note .anchor-choice b{color:var(--accent);font-weight:600;font-size:calc(12px * var(--font-scale) * var(--viewport-scale))}
+.anchor-note .anchor-choice small{color:var(--ink-2);font-size:calc(10px * var(--font-scale) * var(--viewport-scale))}
+.anchor-note .anchor-choice.anchor-skip{justify-content:center;border-style:dashed;color:var(--ink-2);font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
