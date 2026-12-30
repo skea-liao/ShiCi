@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.23",
+        "date": "2026-12-30",
+        "title": '我的页面改版',
+        "changes": [
+            'me-btn-row 与 me-item 白卡底色统一',
+            '新增层叠回归测试',
+        ],
+    },
+    {
         "version": "0.104.22",
         "date": "2026-12-30",
         "title": '我的页面改版',

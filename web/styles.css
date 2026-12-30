@@ -1064,7 +1064,8 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
 }
 .me-item-link{cursor:pointer}
 .me-item-link:active{background:var(--accent-soft)}
-.me-btn-row{width:100%;text-align:left;font:inherit;color:inherit;background:transparent}
+/* button 行与 a/div 行同为白卡：不能用 background:transparent 覆盖 .me-item 的卡片底色 */
+.me-btn-row{width:100%;text-align:left;font:inherit;color:inherit;background:var(--card)}
 a.me-item:active{background:var(--accent-soft)}
 .me-sep{height:1px;background:var(--line);margin:9px 2px 8px}
 .me-subhead{
