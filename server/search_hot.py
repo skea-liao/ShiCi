@@ -23,8 +23,12 @@ HOT_MIN_LEN = 2
 HOT_MAX_LEN = 8
 HOT_DECAY = 0.72
 
-# 冷启动 / 数据不足时的默认热搜词（原首页「试试」固定词）。
-FALLBACK_WORDS: tuple[str, ...] = ("明月", "相思", "苏轼", "如梦令", "长江")
+# 冷启动 / 数据不足时的默认热搜词（原首页「试试」固定词，v0.101.14 起补足 10 个，
+# 首页热搜可排两排）。
+FALLBACK_WORDS: tuple[str, ...] = (
+    "明月", "相思", "苏轼", "如梦令", "长江",
+    "李白", "春风", "江南", "故人", "西湖",
+)
 
 
 def _cn_day(moment: datetime | None = None) -> str:

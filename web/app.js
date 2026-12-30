@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.101.13';
-import { normalizeText } from './variants.js?v=0.101.13';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.13';
-import { openShareCard } from './share-card.js?v=0.101.13';
+import { T2S } from './t2s.js?v=0.101.14';
+import { normalizeText } from './variants.js?v=0.101.14';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.101.14';
+import { openShareCard } from './share-card.js?v=0.101.14';
 
 const API = '/api/v1';
 
@@ -1798,8 +1798,8 @@ async function refreshCurrent() {
 /* ---------- 灵感 · 我的诗路 ---------- */
 
 // 首页「查诗词」热搜兜底词：/search/hot 真实数据不足时由接口补齐，冷启动也不空着。
-const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江'];
-const HOME_HOT_BATCH = 5;
+const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南', '故人', '西湖'];
+const HOME_HOT_BATCH = 10;
 const HOME_PEOPLE_BATCH = 9;
 // 首页人物板：首屏固定是当前综合排名前 9（每次回首页都重新拉取并重置）；
 // 本页内点「换一批」才从没看过的人里随机抽，离开首页再回来重新从第一组开始。
@@ -1864,6 +1864,23 @@ async function renderHome(myEpoch) {
       </div>
     </section>
   </section>`;
+
+  // 首页填满一屏：按「视口 − 页面顶部 − 底栏」给页面设最小高度，
+  // 读人物网格随剩余空间伸展吃掉底部留白；桌面端导航在顶部，交给媒体查询。
+  const pageEl = viewEl.querySelector('.home-page');
+  const fitHome = () => {
+    if (!pageEl || !pageEl.isConnected) {
+      window.removeEventListener('resize', fitHome);
+      return;
+    }
+    if (window.innerWidth >= 820) { pageEl.style.minHeight = ''; return; }
+    const bar = document.querySelector('.tabbar');
+    const barH = bar ? bar.getBoundingClientRect().height : 0;
+    const top = pageEl.getBoundingClientRect().top + window.scrollY;
+    pageEl.style.minHeight = `${Math.max(0, Math.round(window.innerHeight - top - barH))}px`;
+  };
+  fitHome();
+  window.addEventListener('resize', fitHome, { passive: true });
 
   const qEl = $('#home-q', viewEl);
   const goSearch = () => {
@@ -5029,7 +5046,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.101.13`),
+      fetch(`./chronicle_sushi.html?v=0.101.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5123,7 +5140,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.101.13`),
+      fetch(`./novel_xinqiji/index.html?v=0.101.14`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

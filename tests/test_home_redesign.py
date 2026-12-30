@@ -27,7 +27,8 @@ def test_home_three_blocks_frontend_contract(client):
     assert 'id="home-people-box"' in home
     # ① 查诗词：首页直接输入，复用诗库检索路由
     assert 'id="home-q"' in home and 'id="home-search-go"' in home
-    assert "HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江']" in app
+    assert "HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南', '故人', '西湖']" in app
+    assert "const HOME_HOT_BATCH = 10;" in app
     assert 'id="home-hot-box"' in home
     assert '<span class="hot-lead">热搜</span>' in home
     assert "api(`/search/hot?limit=${HOME_HOT_BATCH}`, { token: '' })" in home
@@ -89,6 +90,14 @@ def test_home_three_blocks_frontend_contract(client):
     ):
         assert spec in styles, spec
     assert ".write-hint{" not in styles and ".sort-note{" not in styles
+    # v0.101.14：热搜可换行排两排；首页按视口填满，读人物网格伸展吃掉留白
+    assert "flex-wrap:wrap" in styles
+    assert ".home-page{padding:11px 12px 14px;display:flex;flex-direction:column}" in styles
+    assert "#home-people-box{display:flex;flex-direction:column;flex:1;min-height:0}" in styles
+    assert "#home-people-box .people-grid{flex:1;grid-auto-rows:minmax(54px,1fr)}" in styles
+    assert "const pageEl = viewEl.querySelector('.home-page');" in home
+    assert "pageEl.style.minHeight = `${Math.max(0, Math.round(window.innerHeight - top - barH))}px`;" in home
+    assert "window.addEventListener('resize', fitHome, { passive: true });" in home
 
 
 def test_my_page_tabs_and_my_path_move(client):

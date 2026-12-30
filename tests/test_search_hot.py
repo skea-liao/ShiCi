@@ -25,6 +25,15 @@ def test_hot_empty_falls_back_to_defaults(client):
     assert all(it["hits"] == 0 for it in data["items"])
 
 
+def test_hot_limit_ten_fills_two_rows(client):
+    """首页热搜可一次取 10 词（两排），兜底词也随之补齐到 10 个。"""
+    data = _hot(client, limit=10)
+    assert len(data["items"]) == 10
+    assert [it["word"] for it in data["items"]] == list(search_hot.FALLBACK_WORDS)
+    assert len(search_hot.FALLBACK_WORDS) == 10
+    assert all(it["hits"] == 0 for it in data["items"])
+
+
 def test_real_searches_are_recorded_and_ranked(client):
     """真实搜索累计次数并排在兜底词前；作者搜索也计入。"""
     client.post("/api/v1/verses/search", json={"q": "李白", "limit": 5})
