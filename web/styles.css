@@ -2277,7 +2277,7 @@ html[data-theme="dark"] .co-tag{color:#13201e}
 }
 .prow-works a em{font-style:normal;font-size:calc(9.5px * var(--font-scale) * var(--viewport-scale));color:var(--co);opacity:.78}
 .prow-works a:active{background:var(--card);border-color:var(--co)}
-.search-works{margin:0 0 14px}
+.search-works{margin:14px 0 0}
 
 @media(max-width:380px){
   .gm-head,.gm-person-head{flex-wrap:wrap}

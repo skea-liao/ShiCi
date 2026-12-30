@@ -331,17 +331,27 @@ def search_works(
     viewer_id: str | None = None,
     limit: int = 6,
 ) -> dict:
-    """按标题 / 简介 / 人物 / 正文检索公开共建作品（登录者也能搜到自己的私密作品）。"""
+    """按标题 / 简介 / 人物 / 正文检索公开共建作品（登录者也能搜到自己的私密作品）。
+
+    相关性规则：标题 / 人物 / 简介优先于正文；单字查询不扫正文——两万字长文
+    几乎包含所有常用字（搜「酒」「雪」都能命中《苏轼100首经典诗词》），会把
+    一篇长文顶到任意关键词的结果最前面。正文仅在两字及以上查询时参与。
+    """
     query = str(q or "").strip()
     if not query:
         return {"total": 0, "items": []}
     clause, vargs = _visible_clause(viewer_id)
     like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    cond = (
-        f"{clause} AND (w.title LIKE ? ESCAPE '\\' OR w.summary LIKE ? ESCAPE '\\' "
-        "OR w.profile_author LIKE ? ESCAPE '\\' OR w.paragraphs LIKE ? ESCAPE '\\')"
+    meta = (
+        "w.title LIKE ? ESCAPE '\\' OR w.summary LIKE ? ESCAPE '\\' "
+        "OR w.profile_author LIKE ? ESCAPE '\\'"
     )
-    args = (*vargs, like, like, like, like)
+    if len(query) >= 2:
+        cond = f"{clause} AND ({meta} OR w.paragraphs LIKE ? ESCAPE '\\')"
+        args = (*vargs, like, like, like, like)
+    else:
+        cond = f"{clause} AND ({meta})"
+        args = (*vargs, like, like, like)
     total = conn.execute(
         f"SELECT COUNT(*) FROM profile_work w WHERE {cond}", args
     ).fetchone()[0]
@@ -350,10 +360,16 @@ def search_works(
         f"""
         SELECT w.* FROM profile_work w
         WHERE {cond}
-        ORDER BY w.created_at DESC, w.id DESC
+        ORDER BY CASE
+            WHEN w.title LIKE ? ESCAPE '\\' THEN 0
+            WHEN w.profile_author LIKE ? ESCAPE '\\' THEN 1
+            WHEN w.summary LIKE ? ESCAPE '\\' THEN 2
+            WHEN w.paragraphs LIKE ? ESCAPE '\\' THEN 3
+            ELSE 4
+        END, w.created_at DESC, w.id DESC
         LIMIT ?
         """,
-        (*args, limit),
+        (*args, like, like, like, like, limit),
     ).fetchall()
     return {"total": total, "items": [_work_dict(conn, r, viewer_id) for r in rows]}
 

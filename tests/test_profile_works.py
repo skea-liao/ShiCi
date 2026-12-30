@@ -898,6 +898,14 @@ def test_works_searchable_and_cross_linked(client):
     by_body = search("竹杖芒鞋")
     assert any(w["id"] == wid for w in by_body["works"]["items"])
 
+    # 单字不扫正文：两万字长文几乎含所有常用字，不能随便搜个「鞋」就把它顶出来。
+    assert search("鞋")["works"]["total"] == 0
+    assert search("芒鞋")["works"]["total"] == 1
+
+    # 作品区排在诗句结果之后（不再压过查诗主结果）。
+    assert "body.innerHTML = poemHtml + ctx.worksHtml;" in client.get("/app/app.js").text
+    assert "看看下面的共建作品" in client.get("/app/app.js").text
+
     # 私密作品：匿名与别人搜不到，作者本人能搜到。
     assert search("私密手记")["works"]["total"] == 0
     assert search("私密手记", h2)["works"]["total"] == 0
@@ -916,6 +924,31 @@ def test_works_searchable_and_cross_linked(client):
         "prow-works",
     ):
         assert token in app, token
+
+
+def test_works_search_relevance_title_before_body(client):
+    """标题命中的作品排在仅正文命中的作品之前；单字只匹配标题/简介/人物。"""
+    _, h = login(client, "阿岚")
+    title_hit = _create_work(
+        client, h, title="雪夜访戴记", summary="", content="一段与检索词无关的正文。"
+    ).json()["id"]
+    body_hit = _create_work(
+        client, h, title="读诗杂记", summary="一段普通的读书札记。",
+        content="那晚雪夜清寒，梅花正开。"
+    ).json()["id"]
+
+    def search(q):
+        r = client.post("/api/v1/verses/search", json={"q": q, "limit": 5}, headers={})
+        assert r.status_code == 200, r.text
+        return r.json()["works"]
+
+    both = search("雪夜")
+    assert [w["id"] for w in both["items"]] == [title_hit, body_hit]
+    # 单字「梅」只在 body_hit 正文里出现：不应命中任何作品
+    assert search("梅")["total"] == 0
+    # 单字「雪」在 title_hit 标题里出现：正常命中
+    snow = search("雪")
+    assert [w["id"] for w in snow["items"]] == [title_hit]
 
 
 def test_work_links_show_creator_and_comment_count_v01016(client):
