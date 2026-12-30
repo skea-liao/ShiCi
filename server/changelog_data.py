@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.104.1",
+        "date": "2026-12-30",
+        "title": '底栏统一',
+        "changes": [
+            '人物志底栏 tab 去掉凸起圆形按钮，改为与其他 tab 一致的文字+线性图标样式',
+        ],
+    },
+    {
         "version": "0.104.0",
         "date": "2026-12-30",
         "title": '讨论广场',

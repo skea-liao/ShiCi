@@ -21,11 +21,11 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
   <!-- 模块预加载：app.js 与它的四个依赖同时下载，不再等 app.js 解析完才发起（省一个往返） -->
-  <link rel="modulepreload" href="./t2s.js?v=0.104.0">
-  <link rel="modulepreload" href="./variants.js?v=0.104.0">
-  <link rel="modulepreload" href="./pwa.js?v=0.104.0">
-  <link rel="modulepreload" href="./share-card.js?v=0.104.0">
-  <link rel="stylesheet" href="./styles.css?v=0.104.0">
+  <link rel="modulepreload" href="./t2s.js?v=0.104.1">
+  <link rel="modulepreload" href="./variants.js?v=0.104.1">
+  <link rel="modulepreload" href="./pwa.js?v=0.104.1">
+  <link rel="modulepreload" href="./share-card.js?v=0.104.1">
+  <link rel="stylesheet" href="./styles.css?v=0.104.1">
 </head>
 <body>
   <div class="app">
@@ -60,10 +60,8 @@
       <a class="tab" href="#/discover" data-tab="discover">
         <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9l-5 4v-15z"></path><path d="M8.5 10h7M8.5 13h4.5"></path></svg></i><span>讨论</span>
       </a>
-      <!-- 正中凸起主入口：人物志 -->
-      <a class="tab tab-people" href="#/people" data-tab="people" aria-label="人物志">
-        <i class="people-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c2.5-.7 5.2-.6 8 1 2.8-1.6 5.5-1.7 8-1v13c-2.5-.7-5.2-.6-8 1-2.8-1.6-5.5-1.7-8-1v-13z"></path><path d="M12 6.5v13"></path></svg></i>
-        <span>人物志</span>
+      <a class="tab" href="#/people" data-tab="people">
+        <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5c2.5-.7 5.2-.6 8 1 2.8-1.6 5.5-1.7 8-1v13c-2.5-.7-5.2-.6-8 1-2.8-1.6-5.5-1.7-8-1v-13z"></path><path d="M12 6.5v13"></path></svg></i><span>人物志</span>
       </a>
       <a class="tab" href="#/library" data-tab="library">
         <i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"></path></svg></i><span>订阅</span>
@@ -75,6 +73,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="./app.js?v=0.104.0"></script>
+  <script type="module" src="./app.js?v=0.104.1"></script>
 </body>
 </html>
