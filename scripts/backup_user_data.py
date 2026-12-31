@@ -88,6 +88,15 @@ def restore(path: Path) -> int:
     if payload.get("kind") != "shici-user-data":
         print("[error] 不是用户数据备份文件", file=sys.stderr)
         return 1
+    if payload.get("tables") != USER_TABLES:
+        print("[error] 备份表清单与当前版本不一致", file=sys.stderr)
+        return 1
+    if not DB.is_file():
+        print(f"[error] 数据库不存在: {DB}", file=sys.stderr)
+        return 1
+    # 恢复前先留存当前用户数据作为回滚点，避免误覆盖不可逆
+    if backup() != 0:
+        return 1
     conn = sqlite3.connect(str(DB), timeout=10)
     try:
         for table in payload["tables"]:
