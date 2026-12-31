@@ -1,0 +1,603 @@
+{
+ "nodes": [
+  {
+   "node_id": "nod_01MA460Q0BNJ8A3417QZWFZT5S",
+   "date": "2026-12-18",
+   "content": "毛主席慷慨激昂。曾记否，到中流击水，浪遏飞舟",
+   "links": [
+    {
+     "quote": "到中流击水",
+     "poem_id": "dcaf22553c629c61",
+     "verse_id": "92c9139e1c253bff",
+     "author": "毛泽东",
+     "title": "沁园春长沙",
+     "verse_line": "到中流击水，"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA4KBB9R78AETK2A4AGXEGQR",
+   "date": "2026-12-18",
+   "content": "杜甫真是体恤底层人民，让我想起悯农，锄禾日当午，汗滴禾下土。还有那什么遍身罗绮者，不是养蚕人。朱门酒肉臭，路有冻死骨之句",
+   "links": [
+    {
+     "quote": "汗滴禾下土",
+     "poem_id": "213b0c5f565ad763",
+     "verse_id": "bdfb070098240fb8",
+     "author": "李绅",
+     "title": "悯农二首其二",
+     "verse_line": "汗滴禾下土。"
+    },
+    {
+     "quote": "不是养蚕人",
+     "poem_id": "a076f68187ce4d21",
+     "verse_id": "c0a78f457582db1b",
+     "author": "张俞",
+     "title": "蚕妇",
+     "verse_line": "不是养蚕人。"
+    },
+    {
+     "quote": "朱门酒肉臭",
+     "poem_id": "53ffa213-5085-4349-9866-ea0735ff7b11",
+     "verse_id": "8d290088ab6d9374",
+     "author": "杜甫",
+     "title": "自京赴奉先县咏怀五百字",
+     "verse_line": "杜陵有布衣，老大意轉拙。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA4KEFJMESV00R22TTPQ50PV",
+   "date": "2026-12-18",
+   "content": "杜甫真是体恤底层人民，让我想起悯农，锄禾日当午，汗滴禾下土，谁知盘中餐，粒粒皆辛苦。还有那什么遍身罗绮者，不是养蚕人。朱门酒肉臭，路有冻死骨之句",
+   "links": [
+    {
+     "quote": "汗滴禾下土",
+     "poem_id": "213b0c5f565ad763",
+     "verse_id": "bdfb070098240fb8",
+     "author": "李绅",
+     "title": "悯农二首其二",
+     "verse_line": "汗滴禾下土。"
+    },
+    {
+     "quote": "谁知盘中餐",
+     "poem_id": "ab5ec1e2-084a-486d-bd84-39b320bf4d88",
+     "verse_id": "570c2fc437697b5c",
+     "author": "李绅",
+     "title": "古风二首二",
+     "verse_line": "鋤禾日當午，汗滴禾下土。"
+    },
+    {
+     "quote": "不是养蚕人",
+     "poem_id": "a076f68187ce4d21",
+     "verse_id": "c0a78f457582db1b",
+     "author": "张俞",
+     "title": "蚕妇",
+     "verse_line": "不是养蚕人。"
+    },
+    {
+     "quote": "朱门酒肉臭",
+     "poem_id": "53ffa213-5085-4349-9866-ea0735ff7b11",
+     "verse_id": "8d290088ab6d9374",
+     "author": "杜甫",
+     "title": "自京赴奉先县咏怀五百字",
+     "verse_line": "杜陵有布衣，老大意轉拙。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA5WZD4JZRF5YQN3C3P74SDS",
+   "date": "2026-12-19",
+   "content": "为什么是二十四桥呢？扬州一景吗？想起，江南好，风景旧曾谙。日出江花红胜火，春来江水绿如蓝。此处忆江南真是好景好诗。",
+   "links": [
+    {
+     "quote": "风景旧曾谙",
+     "poem_id": "8d1d38b7d5f958f3",
+     "verse_id": "2285c4aab2d6a500",
+     "author": "白居易",
+     "title": "忆江南",
+     "verse_line": "风景旧曾谙。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA5XBA5FEFSQ6RT34BECRRA3",
+   "date": "2026-12-19",
+   "content": "此诗最打动我的，是这两句：但桂影徘徊，荒杯承露。仿佛人依然在桂花树下，左右徘徊，却只是依然，是影。而酒杯已荒芜，许久无人对饮，都装上露水了。更是，举杯邀明月，对影成三人。月既不解饮，影徒随我身的孤独之感。酒阿酒，对酒当歌，人生几何？当人生得意须尽欢，莫使金樽空对月。罢了，此时的落寞，还真是感时花溅泪，恨别鸟惊心。这大概就是感怀吧，中年人的感怀。",
+   "links": [
+    {
+     "quote": "但桂影徘徊",
+     "poem_id": "49f22cc52e0604ea",
+     "verse_id": "f357d96965418a10",
+     "author": "刘辰翁",
+     "title": "桂枝香",
+     "verse_line": "但桂影徘徊，荒杯承露。"
+    },
+    {
+     "quote": "举杯邀明月",
+     "poem_id": "83e70b6e-ff59-4a3b-8e81-249ab0cda0c3",
+     "verse_id": "39d95a812899e5d8",
+     "author": "李白",
+     "title": "月下独酌四首一",
+     "verse_line": "花間一壺酒，獨酌無相親。"
+    },
+    {
+     "quote": "莫使金樽空对月",
+     "poem_id": "e5e5f969-ddac-4491-9cfe-d77742e1416d",
+     "verse_id": "d33afab5e5f545d7",
+     "author": "李白",
+     "title": "将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復迴。"
+    },
+    {
+     "quote": "恨别鸟惊心",
+     "poem_id": "e9e6425c-6c14-4f69-8694-87a8b96a43de",
+     "verse_id": "0728f603c10499d9",
+     "author": "杜甫",
+     "title": "春望",
+     "verse_line": "國破山河在，城春草木深。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA5YETKE5CTQMJN99TT9777C",
+   "date": "2026-12-19",
+   "content": "江上往来人，但爱鲈鱼美。君看一叶舟，出没风波里。一叶扁舟，为了生计，在风波里出没打鱼。都说鲈鱼好，打到鲈鱼的人，却未必能吃的上鲈鱼。真是遍身罗绮者，不是养蚕人。这种自己亲手创造的东西，却不属于自己，连使用都谈不上，不真是马克思说的异化吗？生而为人，为生计奔波劳碌，一日不得安宁。却有人来往江面，爱美鲈鱼，遍身罗绮。这不公平！",
+   "links": [
+    {
+     "quote": "江上往来人",
+     "poem_id": "132b2f449ff347b0",
+     "verse_id": "3543ad3bc5ba4c63",
+     "author": "范仲淹",
+     "title": "江上渔者",
+     "verse_line": "江上往来人，"
+    },
+    {
+     "quote": "不是养蚕人",
+     "poem_id": "a076f68187ce4d21",
+     "verse_id": "c0a78f457582db1b",
+     "author": "张俞",
+     "title": "蚕妇",
+     "verse_line": "不是养蚕人。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA5YWXT3T4ESMVJM3BDHJ2M7",
+   "date": "2026-12-19",
+   "content": "说到风波，自然免不了苏轼的《定风波》：“莫听穿林打叶声，何妨吟啸且徐行。竹杖芒鞋轻胜马，谁怕，一蓑烟雨任平生”",
+   "links": [
+    {
+     "quote": "何妨吟啸且徐行",
+     "poem_id": "c61e5b1345f6faca",
+     "verse_id": "c8e427049b536f1e",
+     "author": "苏轼",
+     "title": "定风波",
+     "verse_line": "何妨吟啸且徐行。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MA8N4MQ4EDM13XNPFHRB5RSW",
+   "date": "2026-12-20",
+   "content": "李白说君不见高堂明镜悲白发，朝如青丝暮成雪。这是人生变幻之感，如此短暂，苏轼说寄蜉蝣于天地，渺沧海之一粟。该如何度过这短暂的一生？是人生自古谁无死，留取丹心照汗青？这样为国捐躯赴国难。还是先天下之忧而忧，后天下之乐而乐？还是穷则独善其身，达则兼济天下。或是像陶渊明那样，晨兴理荒秽，带月荷锄归。亦或今朝有酒今朝醉，哪管得那天昏地暗。又闻杜甫之国破山河在，城春草木深。感时花溅泪，恨别鸟惊心。烽火连三月，家书抵万金。白头搔更短，浑欲不胜簪。国将不国，家以何在？唇亡齿寒呐",
+   "links": [
+    {
+     "quote": "朝如青丝暮成雪",
+     "poem_id": "e5e5f969-ddac-4491-9cfe-d77742e1416d",
+     "verse_id": "d33afab5e5f545d7",
+     "author": "李白",
+     "title": "将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復迴。"
+    },
+    {
+     "quote": "留取丹心照汗青",
+     "poem_id": "5b188973a113ac2a",
+     "verse_id": "7c203a0a93c3be2b",
+     "author": "文天祥",
+     "title": "过零丁洋",
+     "verse_line": "留取丹心照汗青。"
+    },
+    {
+     "quote": "晨兴理荒秽",
+     "poem_id": "b5599e39290b81b4",
+     "verse_id": "86409a45f7c12838",
+     "author": "陶潜",
+     "title": "归园田居五首其三",
+     "verse_line": "晨兴理荒秽，"
+    },
+    {
+     "quote": "城春草木深",
+     "poem_id": "e9e6425c-6c14-4f69-8694-87a8b96a43de",
+     "verse_id": "0728f603c10499d9",
+     "author": "杜甫",
+     "title": "春望",
+     "verse_line": "國破山河在，城春草木深。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAAZW51FSAGSHHQ21T7B3NXK",
+   "date": "2026-12-21",
+   "content": "秦时明月汉时关，同样的月亮同样的关隘，秦汉时如此，如今亦如此。好像什么都没变，却物是人非事事休，欲语泪先流。接下来一句万里长征人未还，写尽了出塞去征战的男儿啊，少小离家老大回已是幸运，更多的是埋骨何须桑梓地，沙场遍地是英骸。但使龙城飞将在，不教胡马度阴山。如今的飞将又何在呢？是廉颇老矣，尚能饭否？还是蜀中无大将，廖化做先锋？",
+   "links": [
+    {
+     "quote": "秦时明月汉时关",
+     "poem_id": "0246313f0b33505f",
+     "verse_id": "965285215020d288",
+     "author": "王昌龄",
+     "title": "出塞二首",
+     "verse_line": "秦时明月汉时关，"
+    },
+    {
+     "quote": "欲语泪先流",
+     "poem_id": "6f695b18a50a2cce",
+     "verse_id": "3235bdb5f85c50ee",
+     "author": "李清照",
+     "title": "武陵春",
+     "verse_line": "欲语泪先流。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MABC2KP8V5R9GSSYBWSF3BRX",
+   "date": "2026-12-21",
+   "content": "毛主席的埋骨何须桑梓地，人生无处不青山，是充满了豪情壮志，学不成名誓不还。是什么时候写的呢？",
+   "links": [
+    {
+     "quote": "人生无处不青山",
+     "poem_id": "24c2b3d07c489d21",
+     "verse_id": "83ae31f324071e93",
+     "author": "毛泽东",
+     "title": "改诗赠父亲",
+     "verse_line": "人生无处不青山。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MABPCWP8PTZ8NJJ2YKHH9F3M",
+   "date": "2026-12-21",
+   "content": "洛阳亲友如相问，一片冰心在玉壶。王昌龄老是被贬谪，他那个时候也经常被非议，所以有了这么一句冰心玉壶，这个典故又出在哪里呢？",
+   "links": [
+    {
+     "quote": "洛阳亲友如相问",
+     "poem_id": "fa6ef559c85029f8",
+     "verse_id": "b73f690fabbb7e05",
+     "author": "王昌龄",
+     "title": "芙蓉楼送辛渐二首",
+     "verse_line": "洛阳亲友如相问，"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAGD8BQ448VWR95K52WH5TQ8",
+   "date": "2026-12-23",
+   "content": "让我想起唐伯虎唐寅，桃花坞里桃花庵，桃花庵下桃花仙。桃花仙人种桃树，又摘桃花卖酒钱。更是王维的，劝君更尽一杯酒，西出阳关无故人。也是李白的，岑夫子，丹丘生，将进酒，杯莫停。与君歌一曲，请君为我倾耳听。主人何为言少钱，径须沽取对君酌。",
+   "links": [
+    {
+     "quote": "桃花坞里桃花庵",
+     "poem_id": "f80e29ef8b4dfbae",
+     "verse_id": "9037970e63d4b235",
+     "author": "唐寅",
+     "title": "桃花庵歌",
+     "verse_line": "桃花坞里桃花庵，"
+    },
+    {
+     "quote": "劝君更尽一杯酒",
+     "poem_id": "1575c835-1241-4d7b-99dc-6d700549ac65",
+     "verse_id": "238c10ba4afd99a0",
+     "author": "王维",
+     "title": "渭城曲",
+     "verse_line": "渭城朝雨浥輕塵，客舍青青楊柳春。"
+    },
+    {
+     "quote": "与君歌一曲",
+     "poem_id": "0f7504df-cda2-4fe2-bc63-867ec2e418e7",
+     "verse_id": "15a8b3da64700afe",
+     "author": "李白",
+     "title": "鼓吹曲辞将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復回。"
+    },
+    {
+     "quote": "主人何为言少钱",
+     "poem_id": "e5e5f969-ddac-4491-9cfe-d77742e1416d",
+     "verse_id": "d33afab5e5f545d7",
+     "author": "李白",
+     "title": "将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復迴。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAGD8BQCP3KP2ZZV93E6V73F",
+   "date": "2026-12-23",
+   "content": "让我想起唐伯虎唐寅，桃花坞里桃花庵，桃花庵下桃花仙。桃花仙人种桃树，又摘桃花卖酒钱。更是王维的，劝君更尽一杯酒，西出阳关无故人。也是李白的，岑夫子，丹丘生，将进酒，杯莫停。与君歌一曲，请君为我倾耳听。主人何为言少钱，径须沽取对君酌。",
+   "links": [
+    {
+     "quote": "桃花坞里桃花庵",
+     "poem_id": "f80e29ef8b4dfbae",
+     "verse_id": "9037970e63d4b235",
+     "author": "唐寅",
+     "title": "桃花庵歌",
+     "verse_line": "桃花坞里桃花庵，"
+    },
+    {
+     "quote": "劝君更尽一杯酒",
+     "poem_id": "1575c835-1241-4d7b-99dc-6d700549ac65",
+     "verse_id": "238c10ba4afd99a0",
+     "author": "王维",
+     "title": "渭城曲",
+     "verse_line": "渭城朝雨浥輕塵，客舍青青楊柳春。"
+    },
+    {
+     "quote": "与君歌一曲",
+     "poem_id": "0f7504df-cda2-4fe2-bc63-867ec2e418e7",
+     "verse_id": "15a8b3da64700afe",
+     "author": "李白",
+     "title": "鼓吹曲辞将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復回。"
+    },
+    {
+     "quote": "主人何为言少钱",
+     "poem_id": "e5e5f969-ddac-4491-9cfe-d77742e1416d",
+     "verse_id": "d33afab5e5f545d7",
+     "author": "李白",
+     "title": "将进酒",
+     "verse_line": "君不見黃河之水天上來，奔流到海不復迴。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAHG6CA1C1K1F03DGK3DVRJ3",
+   "date": "2026-12-23",
+   "content": "老夫聊发少年狂，左牵黄，右擎苍。哈哈哈，豪气",
+   "links": [
+    {
+     "quote": "老夫聊发少年狂",
+     "poem_id": "203db5c85343e74f",
+     "verse_id": "87e29300bbd3e7c8",
+     "author": "苏轼",
+     "title": "江神子江城子",
+     "verse_line": "老夫聊发少年狂。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAJNFW590X1SVPTKEHYRHPFQ",
+   "date": "2026-12-23",
+   "content": "当登高以望远，一览众山小，方能识得全局，不被局部所惑。说起登高，有杜甫的望岳，会当凌绝顶，一览众山小。有王维的，遥知兄弟登高处，遍插茱萸少一人。还有王之涣的，欲穷千里目，更上一层楼。而又想起刘禹锡的陋室铭，山不在高，有仙则名。水不在深，有龙则灵。斯是陋室，惟吾德馨。",
+   "links": [
+    {
+     "quote": "一览众山小",
+     "poem_id": "12fdaad8-b197-4526-b56d-c7c713267248",
+     "verse_id": "94c5c5a1f8a5593e",
+     "author": "杜甫",
+     "title": "望岳",
+     "verse_line": "岱宗夫如何，齊魯青未了。"
+    },
+    {
+     "quote": "遥知兄弟登高处",
+     "poem_id": "6bbd1c2c-8c43-4ffb-b7b3-506d74266cee",
+     "verse_id": "4387940b152f0004",
+     "author": "王维",
+     "title": "九月九日忆山东兄弟",
+     "verse_line": "獨在異鄉爲異客，每逢佳節倍思親。"
+    },
+    {
+     "quote": "欲穷千里目",
+     "poem_id": "63950163-6a10-4e74-af8a-09886e4ef2a8",
+     "verse_id": "d73f1177ad0fc59e",
+     "author": "王之涣",
+     "title": "登鹳雀楼",
+     "verse_line": "白日依山盡，黃河入海流。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MANWZAS0KVG6M4JCXNAZ2ATS",
+   "date": "2026-12-25",
+   "content": "气蒸云梦泽，波撼岳阳城这句确实很有想象力，波涛汹涌，连气都能蒸到云端，波浪撼动岳阳城。",
+   "links": [
+    {
+     "quote": "气蒸云梦泽",
+     "poem_id": "6975adab-25d0-40c6-af3a-3a05847e7717",
+     "verse_id": "3ba59aeecab2f518",
+     "author": "孟浩然",
+     "title": "望洞庭湖赠张丞相",
+     "verse_line": "八月湖水平，涵虛混太清。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAP7SARFVWE4J3GE92X85SAM",
+   "date": "2026-12-25",
+   "content": "往日崎岖还记否，路长人困蹇驴嘶。驴都跛脚了，在嘶吼，恰如丘浚的蜀道难，难于上青天。蜀道易，易于履平地。“行路难，不在水，不在山，只在人情反复间。”\n只在人情反复间，哈哈，道尽人事之复杂",
+   "links": [
+    {
+     "quote": "往日崎岖还记否",
+     "poem_id": "c2a60f150e6f4416",
+     "verse_id": "a2a3d81ce8e0a2b3",
+     "author": "苏轼",
+     "title": "和子由渑池怀旧",
+     "verse_line": "往日崎岖还记否，"
+    },
+    {
+     "quote": "难于上青天",
+     "poem_id": "f15c4b50-ee89-4927-8cf3-15e3a6a6ab95",
+     "verse_id": "213e58001f4a6683",
+     "author": "李白",
+     "title": "蜀道难",
+     "verse_line": "噫吁戲！危乎高哉！蜀道之難難於上青天！蠶叢及魚鳧，開國何茫然。"
+    },
+    {
+     "quote": "易于履平地",
+     "poem_id": "719947dcb63919ca",
+     "verse_id": "d432d1821994320c",
+     "author": "丘浚",
+     "title": "行路难",
+     "verse_line": "易于履平地。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAP87A5A0XTXB6QJJ2EB4809",
+   "date": "2026-12-25",
+   "content": "王国维提出人生三境界：\n1 衣带渐宽终不悔。为伊消得人憔悴\n2 独上高楼，望尽天涯路。欲寄彩笺兼尺素，山长水阔知何处\n3 众里寻他千百度。蓦然回首，那人却在，灯火阑珊处\n真是苦尽甘来，柳暗花明之感。",
+   "links": [
+    {
+     "quote": "衣带渐宽终不悔",
+     "poem_id": "221aec32da107af0",
+     "verse_id": "d6995ca23ac22ed0",
+     "author": "柳永",
+     "title": "凤栖梧",
+     "verse_line": "衣带渐宽终不悔。"
+    },
+    {
+     "quote": "望尽天涯路",
+     "poem_id": "05c9b66f08c47bd0",
+     "verse_id": "49283c885ff15f36",
+     "author": "晏殊",
+     "title": "鹊踏枝蝶恋花",
+     "verse_line": "独上高楼，望尽天涯路。"
+    },
+    {
+     "quote": "山长水阔知何处",
+     "poem_id": "585a9bf0de9ddeea",
+     "verse_id": "0730a0ec4ee21208",
+     "author": "张先",
+     "title": "蝶恋花",
+     "verse_line": "山长水阔知何处。"
+    },
+    {
+     "quote": "众里寻他千百度",
+     "poem_id": "ce3c1b710d47ae35",
+     "verse_id": "0dbe6833717c370b",
+     "author": "辛弃疾",
+     "title": "青玉案",
+     "verse_line": "众里寻他千百度。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MARBGWYQT0VWC9J7BBZVB7F6",
+   "date": "2026-12-26",
+   "content": "这个李清照，还出去喝酒，哈哈。兴尽晚回舟，误入藕花深处。醉醺醺的，绿肥红瘦。好可爱",
+   "links": [
+    {
+     "quote": "兴尽晚回舟",
+     "poem_id": "d84c586374f4cd52",
+     "verse_id": "f7bbd67177995ab8",
+     "author": "李清照",
+     "title": "如梦令",
+     "verse_line": "兴尽晚回舟，误入藕花深处。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAWWH60EPH9AS5RG2GX48J4T",
+   "date": "2026-12-27",
+   "content": "若将富贵比贫贱，一在平地一在天。若将贫贱比车马，他得驱驰我得闲。如此的豁达通透。世上之事，若是比较，则是永远的，比上不足，比下有余。最好就是不比较，若非要比，便是他得驱驰我得闲。岂不自在，哈哈哈",
+   "links": [
+    {
+     "quote": "若将富贵比贫贱",
+     "poem_id": "f80e29ef8b4dfbae",
+     "verse_id": "6603d177bc8fd5b7",
+     "author": "唐寅",
+     "title": "桃花庵歌",
+     "verse_line": "若将富贵比贫贱，"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MAWX1C5AE306PQT967K2TJMS",
+   "date": "2026-12-27",
+   "content": "不使人间造孽钱！真是又好笑，又豁达，又心酸。这次第，怎一个愁字了得。这年头，怎一个钱字了得。",
+   "links": [
+    {
+     "quote": "不使人间造孽钱",
+     "poem_id": "824a2f4965f15a56",
+     "verse_id": "7f200c3040dadf63",
+     "author": "唐寅",
+     "title": "言志",
+     "verse_line": "不使人间造孽钱！"
+    },
+    {
+     "quote": "怎一个愁字了得",
+     "poem_id": "863e91a461daca60",
+     "verse_id": "2a8e3f5496bc2f0f",
+     "author": "李清照",
+     "title": "声声慢",
+     "verse_line": "寻寻觅觅，冷冷清清，凄凄惨惨戚戚。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MB0WBWPFKG99TFZWHXV2HRRH",
+   "date": "2026-12-29",
+   "content": "据说李清照的名字就取自王维的这首诗，明月松间照，清泉石上流。父母希望女儿心诚如月，自在如泉",
+   "links": [
+    {
+     "quote": "明月松间照",
+     "poem_id": "00f12a19-bb96-4980-a4f5-11a1b9d604dd",
+     "verse_id": "7a8861879d6e9643",
+     "author": "王维",
+     "title": "山居秋暝",
+     "verse_line": "空山新雨後，天氣晚來秋。"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MB262N38Y1SE85JVFB9AHMN6",
+   "date": "2026-12-30",
+   "content": "以前的诗人写百万雄师，那都是虚写，到毛主席这儿是实写，他是真有百万雄师过大江攻克南京。如此雄才大略之人。天若有情天亦老，人间正道是沧桑。",
+   "links": [
+    {
+     "quote": "天若有情天亦老",
+     "poem_id": "6b2dd78faa3b357c",
+     "verse_id": "c3228e30f6946505",
+     "author": "毛泽东",
+     "title": "人民解放军占领南京",
+     "verse_line": "天若有情天亦老，"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MB269AA8C5PRTXS0B3CD968W",
+   "date": "2026-12-30",
+   "content": "你看同样是言志，毛泽东的是孩儿立志出乡关，学不成名誓不还。唐伯虎的是闲来写就青山卖，不使人间造孽钱。",
+   "links": [
+    {
+     "quote": "学不成名誓不还",
+     "poem_id": "24c2b3d07c489d21",
+     "verse_id": "5b1a53eee986bbaa",
+     "author": "毛泽东",
+     "title": "改诗赠父亲",
+     "verse_line": "学不成名誓不还。"
+    },
+    {
+     "quote": "不使人间造孽钱",
+     "poem_id": "824a2f4965f15a56",
+     "verse_id": "7f200c3040dadf63",
+     "author": "唐寅",
+     "title": "言志",
+     "verse_line": "不使人间造孽钱！"
+    }
+   ]
+  },
+  {
+   "node_id": "nod_01MB31ZVHTS83NXFHQD028T4SF",
+   "date": "2026-12-30",
+   "content": "庄生晓梦迷蝴蝶，望帝春心托杜鹃。这究竟是周庄梦蝶，还是蝶梦周庄？很玄幻",
+   "links": [
+    {
+     "quote": "庄生晓梦迷蝴蝶",
+     "poem_id": "e0eb3016-9288-4dc0-9257-3de36e5ad73c",
+     "verse_id": "7009621d9e2fa169",
+     "author": "李商隐",
+     "title": "锦瑟",
+     "verse_line": "錦瑟無端五十絃，一絃一柱思華年。"
+    }
+   ]
+  }
+ ]
+}
