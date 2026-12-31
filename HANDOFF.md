@@ -32,7 +32,7 @@
 - **v0.104.19 意见反馈与管理后台**：`server/admin.py` + `feedback` / `user_activity` 表；`POST /api/v1/feedback`、`POST /api/v1/me/ping`、`POST /api/v1/admin/login`、`GET /api/v1/admin/overview|users|feedback`、`POST /api/v1/admin/feedback/{id}/status`。管理口令走 `SHICI_ADMIN_PASSWORD` 环境变量（见云端部署节），HMAC 管理令牌 `X-Admin-Token` 存 `sessionStorage`，12 小时有效；入口在「我的 → 设置 → 意见反馈 / 管理后台」。
 - **v0.104.20–v0.104.23「我的」页改版**：主页面收敛为一屏（头像行、我的诗路、我参与的、消息、设置、检查更新、回收站、夜间模式、退出登录），每行独立白卡、朱砂线性图标；新增 `#/me/settings` 设置二级页（字号、简体繁体、操作指引、隐私、意见反馈、管理后台、诗词库）与 `#/me/path` 我的诗路二级页（直接复用 `renderMyPath`，布局未动），旧 `#/journal` 兼容到 `#/me/path`；「关于」改「检查更新」、「新手指引」改「操作指引」。v0.104.22 补消息铃铛图标消除 `undefined`、收紧一屏间距、顶栏/二级返回条/页面/底栏统一 `--paper-tex` 纸色纹理；v0.104.23 修 `.me-btn-row` 的 `background:transparent` 覆盖 `.me-item` 卡片底色导致消息与夜间模式行透明的问题，新增层叠回归测试。token 失效触发 `clearSession()` 时 `renderMe()` 自动回落未登录态。
 - **线上数据清理（2026-12-30）**：按白名单删除 45 个测试用户及 1 测试帖 / 2 节点 / 16 `theme_tree` / 6 subscription / 1 notification，保留 3 个真实用户（鲁镇老廖、陀二、文）及 31 帖 / 54 回复 / 20 划线 / 3 订阅 / 3 通知。备份 `/opt/shici/data/backups/cleanup-test-users-20261230-185912.json`。
-- **2026-12-31 运维与方向**：磁盘写满引发线上 500，根因是每日整库备份每份 5.0 GB；现改为 `scripts/backup_user_data.py` 只备份用户账号与数据（413.7 KB/份，保留 7 份，恢复前自动留回滚点），清理旧大备份后磁盘 16G/40G；系统日志上限锁在 `/etc/systemd/journald.conf.d/90-shici-limit.conf`（200M）。新增「逛起来」产品方案 `docs/EXPLORE_PLAN.md`（今日策展流／接着逛／离线 AI 打标／P0–P3 分期落地），仅文档，未改代码与版本。
+- **2026-12-31 运维与方向**：磁盘写满引发线上 500，根因是每日整库备份每份 5.0 GB；现改为 `scripts/backup_user_data.py` 只备份用户账号与数据（413.7 KB/份，保留 7 份，恢复前自动留回滚点），清理旧大备份后磁盘 16G/40G；系统日志上限锁在 `/etc/systemd/journald.conf.d/90-shici-limit.conf`（200M）。`docs/EXPLORE_PLAN.md` 已重写为 v2「先让自己逛起来」：唯一真实用户即开发者本人（鲁镇老廖，15 天 32 帖 55 回复），作废 v1 的策展流／147,350 条打标方案，改为「旧句回响／待续问题／联想边／兴趣地图」四个机制，先由本人两周行为验收；仅文档，未改代码与版本。
 
 ### 近期进展（v0.88.0 – v0.102.0）
 
