@@ -2496,6 +2496,41 @@ def discover_feed_endpoint(conn=Depends(get_db)):
     return discover_feed(conn)
 
 
+@app.get("/api/v1/discover/topics")
+def discover_topics(
+    user: dict | None = Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """讨论广场「待续话题」：公开树上的真实提问，按最近有人接话排序（匿名可用）。
+
+    问题、回答诗句与接话全部来自真实 node / verse，私密树不进广场。
+    """
+    _echo_guard()
+    data = echo_mod.pending_for_user(conn, user)
+    items = [
+        {
+            "id": p["id"],
+            "question_node_id": p["question_node_id"],
+            "tree_id": p["tree_id"],
+            "short": p["short"],
+            "question": p["question"],
+            "asker": p["asker"],
+            "date": p["date"],
+            "answers": p["answers"],
+            "replies": p["replies"],
+            "can_answer": p["can_answer"],
+        }
+        for p in data["items"]
+        if not p["private_tree"]
+    ]
+    items.sort(key=lambda p: (len(p["replies"]), p["date"]), reverse=True)
+    return {
+        "items": items,
+        "total": len(items),
+        "answered": sum(1 for p in items if p["replies"]),
+    }
+
+
 # ---------- 主题 / 日榜 ----------
 
 

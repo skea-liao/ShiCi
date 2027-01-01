@@ -198,7 +198,7 @@ def test_write_sheet_preset_verse_contract(client):
     """首页匹配的诗句作为写作弹层主诗；游客写完登录后仍保留预填文本与匹配诗句。"""
     app = client.get("/app/app.js").text
 
-    assert "function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, presetSuggestions = null, onDone, editNode = null, presetText = '' } = {})" in app
+    assert "function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, presetSuggestions = null, onDone, editNode = null, presetText = '', presetLinks = null } = {})" in app
     assert "presetVerse: pickPendingVerse(options.presetVerse)," in app
     assert "stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetVerse, presetText });" in app
     assert "presetVerse: pending.presetVerse || null," in app

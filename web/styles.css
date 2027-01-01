@@ -2854,3 +2854,43 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .ec-tree-card{margin:10px 0 14px;border-left:3px solid var(--accent)}
 .ec-tree-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
 .ec-tree-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--accent);font-weight:600}
+
+/* ===== T1 讨论广场 · 待续话题（话题为主、诗句标红、提出人淡化、无树概念） ===== */
+.tp-sorts{display:flex;gap:14px;padding:7px 13px;border-bottom:1px solid var(--line);background:var(--paper) var(--paper-tex);background-size:14px 14px}
+.tp-sort{border:0;background:none;padding:2px 0;font-family:inherit;font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);cursor:pointer}
+.tp-sort.on{color:var(--ink-2);font-weight:600}
+.tp-card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:9px;padding:11px 12px 10px}
+.tp-card.tp-open{border-left:3px solid var(--line);padding-left:10px}
+.tp-q{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:0;font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.tp-q b{font-size:calc(15px * var(--font-scale));font-weight:700;line-height:1.55;color:var(--ink);letter-spacing:.2px}
+.tp-chev{flex:none;font-size:calc(14px * var(--font-scale));color:var(--ink-3);line-height:1.55;transition:transform .15s}
+.tp-open .tp-chev{transform:rotate(90deg)}
+.tp-meta{display:flex;align-items:center;gap:5px;margin-top:5px;font-size:calc(10px * var(--font-scale));color:var(--ink-3)}
+.tp-body{margin-top:9px;border-top:1px dashed var(--line);padding-top:8px}
+.tp-lit{display:flex;align-items:center;gap:5px;width:100%;text-align:left;background:none;border:0;padding:2px 0 4px;font-family:inherit;font-size:calc(10px * var(--font-scale));color:var(--ink-3);cursor:pointer}
+.tp-lit .tp-chev{transition:transform .15s}
+.tp-lit.on .tp-chev{transform:rotate(90deg)}
+.tp-verses{border-left:2px solid var(--accent-soft);padding-left:8px;margin:2px 0 6px}
+.tp-v{display:block;width:100%;text-align:left;background:none;border:0;padding:3px 0;font-family:inherit;cursor:pointer}
+.tp-v b{display:block;font-size:calc(12px * var(--font-scale));font-weight:600;line-height:1.6;color:var(--accent)}
+.tp-v span{display:block;margin-top:1px;font-size:calc(10px * var(--font-scale));color:var(--ink-3)}
+.tp-reply{margin-top:7px;background:var(--subtle);border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:calc(12px * var(--font-scale));line-height:1.7;color:var(--ink);white-space:pre-wrap}
+.tp-reply.tp-mine{background:var(--accent-soft);border-color:transparent}
+.tp-quote{color:var(--accent);font-weight:600}
+.tp-reply small{display:block;font-size:calc(9.8px * var(--font-scale));color:var(--ink-3);margin-top:2px}
+.tp-compose{margin-top:8px}
+.tp-compose textarea{width:100%;min-height:38px;resize:none;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);padding:7px 9px;font-family:inherit;font-size:calc(12px * var(--font-scale));line-height:1.5;outline:none}
+.tp-compose textarea:focus{border-color:var(--accent)}
+.tp-acts{display:flex;justify-content:flex-end;margin-top:6px}
+.tp-send{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:9px;padding:7px 14px;font-family:inherit;font-size:calc(11.5px * var(--font-scale));font-weight:600;cursor:pointer}
+.tp-send:active{opacity:.75}
+.tp-rel{margin-top:8px;padding-top:7px;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:calc(10px * var(--font-scale));color:var(--ink-3)}
+.tp-rel button{color:var(--ink-3);font-size:calc(10px * var(--font-scale))}
+.tp-sheet{padding:14px 16px max(16px,env(safe-area-inset-bottom,0px))}
+.tp-sheet .sheet-q{font-size:calc(14px * var(--font-scale));font-weight:600;line-height:1.7;color:var(--accent)}
+.tp-sheet .sheet-src{font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);margin-top:3px}
+.tp-sheet .sheet-acts{display:flex;gap:8px;margin-top:13px}
+.tp-sheet .sheet-acts .tp-use{flex:1;background:var(--accent);color:#fff;border-color:var(--accent)}
+.ec-reply-box{flex:1;min-width:0}
+.ec-goto-topics{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:11px 12px;font-family:inherit;font-size:calc(13px * var(--font-scale));color:var(--ink);cursor:pointer}
+.ec-goto-topics b{font-size:calc(13px * var(--font-scale));font-weight:600}

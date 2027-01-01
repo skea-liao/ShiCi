@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.105.4';
-import { normalizeText } from './variants.js?v=0.105.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.4';
-import { openShareCard } from './share-card.js?v=0.105.4';
+import { T2S } from './t2s.js?v=0.106.0';
+import { normalizeText } from './variants.js?v=0.106.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.106.0';
+import { openShareCard } from './share-card.js?v=0.106.0';
 
 const API = '/api/v1';
 
@@ -1859,6 +1859,7 @@ async function renderHome(myEpoch) {
     <section class="hb" id="home-write-box" aria-label="写想法">
       <div class="hb-head"><h2>写想法</h2><span class="hb-tip">有想法就写，诗句自动匹配</span></div>
       <textarea id="home-write-input" class="write-input" rows="2" maxlength="2000" placeholder="此刻的想法，写下来…"></textarea>
+      ${detectBoxHtml()}
       <div class="write-match" id="home-write-match" hidden></div>
       <div class="write-foot">
         <a class="write-mine" id="home-write-mine" href="#/discover/mine">我写的想法和评论 ›</a>
@@ -1938,6 +1939,7 @@ async function renderHome(myEpoch) {
   }).catch(() => {});
 
   const writeEl = $('#home-write-input', viewEl);
+  const homeDetect = writeEl ? bindDetectBox({ el: $('#home-write-box', viewEl), noteEl: writeEl }) : null;
   const matchEl = $('#home-write-match', viewEl);
   const homeMatchTag = (it) => {
     if (!it) return '';
@@ -2027,6 +2029,7 @@ async function renderHome(myEpoch) {
       presetText: text,
       presetVerse: item,
       presetSuggestions: fresh ? homeMatch.items : [],
+      presetLinks: homeDetect ? homeDetect.links() : [],
     });
   };
 
@@ -2328,6 +2331,139 @@ function pathClueChip(clue) {
 // 评论独立页（底栏「评论」tab）：公共广场，鼓励每个人写下自己的解读。
 /* ---------- 讨论广场（v0.104.0：树 = 帖、节点 = 楼） ---------- */
 
+/* ---------- 讨论广场 · 待续话题（T1：话题为主、诗句标红、提出人淡化、无树概念） ---------- */
+let plazaTab = 'topics';
+const tpState = { items: [], open: '', lit: true, detects: {} };
+
+function tpRelFor(p) {
+  const text = (p.short || '') + (p.answers || []).map((a) => (a.quote || '') + (a.title || '')).join('');
+  const map = [
+    [/夫妻|一心|贫贱|生死/, /夫妻|一心|贫贱|生死/],
+    [/劳动|门前土|炭|刈麦|百姓/, /劳动|门前土|炭|刈麦|百姓/],
+    [/边塞|战士|黄河远上|夜光杯|雁飞/, /边塞|战士|黄河远上|夜光杯|雁飞/],
+    [/心情|悠悠|知音|迷惘|失落/, /心情|悠悠|知音|迷惘|失落/],
+  ];
+  return tpState.items.filter((x) => String(x.id) !== String(p.id)).filter((x) => {
+    const other = (x.short || '') + (x.answers || []).map((a) => (a.quote || '') + (a.title || '')).join('');
+    for (const [a, b] of map) if (a.test(text) && b.test(other)) return true;
+    return false;
+  }).slice(0, 2);
+}
+
+function tpAnswerHtml(content) {
+  const m = String(content || '').match(/^(「[^」]+」)([\s\S]*)$/);
+  return m ? `<span class="tp-quote">${esc(m[1])}</span>${esc(m[2])}` : esc(content || '');
+}
+
+function tpCardHtml(p) {
+  const key = String(p.id);
+  const open = tpState.open === key;
+  const rel = tpRelFor(p);
+  const answers = p.answers || [];
+  const replies = p.replies || [];
+  const canAnswer = p.can_answer !== false;
+  return `<article class="tp-card ${open ? 'tp-open' : ''}">
+    <button type="button" class="tp-q" data-tp-open="${esc(key)}">
+      <b>${esc(p.short || p.question)}</b><span class="tp-chev">›</span>
+    </button>
+    <div class="tp-meta">${esc(p.asker)} · ${esc(p.date || '')}${replies.length ? ` · ${replies.length} 条回答` : ''}</div>
+    ${open ? `<div class="tp-body">
+      ${answers.length ? `<button type="button" class="tp-lit ${tpState.lit ? 'on' : ''}" data-tp-lit><span>后来替你找到的 ${answers.length} 句</span><span class="tp-chev">›</span></button>
+      ${tpState.lit ? `<div class="tp-verses">${answers.map((v) => `<button type="button" class="tp-v" data-tp-verse="${esc(v.verse_id || '')}" data-tp-q="${esc(v.quote || '')}" data-tp-a="${esc([v.author, v.title ? `《${v.title}》` : ''].filter(Boolean).join(''))}"><b>${disp(v.quote || '')}</b><span>${disp([v.author, v.title ? `《${v.title}》` : ''].filter(Boolean).join(''))}</span></button>`).join('')}</div>` : ''}` : ''}
+      ${replies.map((r) => `<div class="tp-reply ${r.mine ? 'tp-mine' : ''}">${tpAnswerHtml(r.content)}<small>${esc(r.author)}</small></div>`).join('')}
+      ${canAnswer ? `<div class="tp-compose">
+        <textarea data-tp-input="${esc(key)}" placeholder="接一句你的回答…"></textarea>
+        ${detectBoxHtml()}
+        <div class="tp-acts"><button type="button" class="tp-send" data-tp-send="${esc(key)}">接上</button></div>
+      </div>` : `<p class="tp-meta">登录后即可接一句</p>`}
+      ${rel.length ? `<div class="tp-rel"><span>相关</span>${rel.map((x) => `<button type="button" data-tp-open="${esc(x.id)}">${esc(x.short)}</button>`).join('')}</div>` : ''}
+    </div>` : ''}
+  </article>`;
+}
+
+function tpBindDetects(root) {
+  tpState.detects = {};
+  root.querySelectorAll('.tp-compose').forEach((box) => {
+    const ta = $('textarea', box);
+    const key = ta && ta.dataset.tpInput;
+    if (ta && key) tpState.detects[key] = bindDetectBox({ el: box, noteEl: ta });
+  });
+}
+
+function tpRenderList(myEpoch) {
+  const listEl = $('#plaza-list');
+  if (!listEl) return;
+  listEl.innerHTML = tpState.items.length
+    ? tpState.items.map(tpCardHtml).join('')
+    : '<div class="empty-box">还没有可接的话题。</div>';
+  tpBindDetects(listEl);
+  if (tpState.open) {
+    const q = $(`[data-tp-open="${CSS.escape(tpState.open)}"]`, listEl);
+    if (q) q.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+
+function tpOpenVerseSheet(quote, src, myEpoch) {
+  const { el, close } = openSheet(`<div class="sheet-head"><b>用这句接上</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
+    <div class="tp-sheet">
+      <div class="sheet-q">${disp(quote)}</div>
+      <div class="sheet-src">${disp(src)}</div>
+      <div class="sheet-acts">
+        <button type="button" class="btn tp-use" data-tp-use>用这句接上</button>
+        <button type="button" class="btn ghost" data-close>关闭</button>
+      </div>
+    </div>`);
+  const use = $('[data-tp-use]', el);
+  if (use) use.onclick = () => {
+    close();
+    const ta = $(`[data-tp-input="${CSS.escape(tpState.open)}"]`);
+    if (!ta) return;
+    ta.value = '「' + quote + '」';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    ta.focus();
+  };
+}
+
+async function tpLoad(myEpoch) {
+  try {
+    const data = await api('/discover/topics');
+    if (epoch !== myEpoch) return;
+    tpState.items = data.items || [];
+    if (!tpState.open) {
+      const first = tpState.items.find((p) => (p.replies || []).length) || tpState.items[0];
+      tpState.open = first ? String(first.id) : '';
+    }
+    tpState.lit = true;
+    tpRenderList(myEpoch);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    const listEl = $('#plaza-list');
+    if (listEl) listEl.innerHTML = errorView(error.message);
+  }
+}
+
+async function tpPostAnswer(treeId, questionNodeId, text, links) {
+  if (!session.token) { toast('登录后才能接一句'); navigate('/me?from=write'); return false; }
+  try {
+    await api(`/trees/${encodeURIComponent(treeId)}/nodes`, {
+      method: 'POST',
+      body: {
+        parent_id: questionNodeId,
+        type: 'note',
+        content: text,
+        anchor_verse_id: '',
+        verse_links: links || [],
+        client_token: 'tp-' + questionNodeId + '-' + Date.now(),
+      },
+    });
+    toast('已接上');
+    return true;
+  } catch (error) {
+    toast(error.message || '接上失败');
+    return false;
+  }
+}
+
 /* 广场与「我参与的」共用：区块内扁平条目——正文为主、挂诗为朱砂细线引用 */
 function plazaItemHtml(post) {
   const root = post.root || {};
@@ -2396,24 +2532,66 @@ async function renderDiscover(myEpoch) {
       </div>
       <div class="plaza-tabs">
         <div class="ptabs" role="tablist">
-          <button type="button" class="ptab${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
-          <button type="button" class="ptab${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
+          <button type="button" class="ptab${plazaTab === 'topics' ? ' on' : ''}" data-plaza-tab="topics">待续话题</button>
+          <button type="button" class="ptab${plazaTab === 'posts' ? ' on' : ''}" data-plaza-tab="posts">全部帖子</button>
         </div>
         <a class="plaza-mine" href="#/discover/mine">我参与的 ›</a>
+      </div>
+      <div class="tp-sorts" id="tp-sorts"${plazaTab === 'topics' ? ' hidden' : ''}>
+        <button type="button" class="tp-sort${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
+        <button type="button" class="tp-sort${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
       </div>
       <div class="plaza-list" id="plaza-list">${loading('…')}</div>
     </section>`;
   viewEl.onclick = (event) => {
+    const tabBtn = event.target.closest('[data-plaza-tab]');
+    if (tabBtn) {
+      const next = tabBtn.dataset.plazaTab === 'posts' ? 'posts' : 'topics';
+      if (next === plazaTab) return;
+      plazaTab = next;
+      body.querySelectorAll('[data-plaza-tab]').forEach((el) => el.classList.toggle('on', el.dataset.plazaTab === plazaTab));
+      const sorts = $('#tp-sorts', body);
+      if (sorts) sorts.hidden = plazaTab === 'topics';
+      const listEl = $('#plaza-list');
+      if (plazaTab === 'topics') tpLoad(myEpoch);
+      else if (listEl) listEl.innerHTML = plazaItemsHtml(listEl.__posts || []);
+      return;
+    }
     const sortBtn = event.target.closest('[data-plaza-sort]');
-    if (!sortBtn) return;
-    const next = sortBtn.dataset.plazaSort === 'hot' ? 'hot' : 'new';
-    if (next === plazaSort) return;
-    plazaSort = next;
-    body.querySelectorAll('[data-plaza-sort]').forEach((el) => {
-      el.classList.toggle('on', el.dataset.plazaSort === plazaSort);
-    });
-    const listEl = $('#plaza-list');
-    if (listEl && listEl.__posts) listEl.innerHTML = plazaItemsHtml(listEl.__posts);
+    if (sortBtn) {
+      const next = sortBtn.dataset.plazaSort === 'hot' ? 'hot' : 'new';
+      if (next === plazaSort) return;
+      plazaSort = next;
+      body.querySelectorAll('[data-plaza-sort]').forEach((el) => el.classList.toggle('on', el.dataset.plazaSort === plazaSort));
+      const listEl = $('#plaza-list');
+      if (listEl && listEl.__posts) listEl.innerHTML = plazaItemsHtml(listEl.__posts);
+      return;
+    }
+    const verse = event.target.closest('[data-tp-verse]');
+    if (verse) { tpOpenVerseSheet(verse.dataset.tpQ, verse.dataset.tpA, myEpoch); return; }
+    if (event.target.closest('[data-tp-lit]')) { tpState.lit = !tpState.lit; tpRenderList(myEpoch); return; }
+    const open = event.target.closest('[data-tp-open]');
+    if (open) {
+      const k = String(open.dataset.tpOpen);
+      tpState.open = tpState.open === k ? '' : k;
+      tpState.lit = true;
+      tpRenderList(myEpoch);
+      return;
+    }
+    const send = event.target.closest('[data-tp-send]');
+    if (send) {
+      const k = String(send.dataset.tpSend);
+      const ta = $(`[data-tp-input="${CSS.escape(k)}"]`);
+      const val = ta ? ta.value.trim() : '';
+      if (!val) { toast('先写一句'); return; }
+      const p = tpState.items.find((x) => String(x.id) === k);
+      if (!p) return;
+      const links = tpState.detects[k] ? tpState.detects[k].links() : [];
+      tpPostAnswer(p.tree_id, p.question_node_id, val, links).then((ok) => {
+        if (ok) tpLoad(myEpoch);
+      });
+      return;
+    }
   };
 
   try {
@@ -2422,7 +2600,8 @@ async function renderDiscover(myEpoch) {
     const listEl = $('#plaza-list');
     if (!listEl) return;
     listEl.__posts = data.posts || [];
-    listEl.innerHTML = plazaItemsHtml(listEl.__posts);
+    if (plazaTab === 'topics') tpLoad(myEpoch);
+    else listEl.innerHTML = plazaItemsHtml(listEl.__posts);
   } catch (error) {
     if (epoch !== myEpoch) return;
     const listEl = $('#plaza-list');
@@ -5457,7 +5636,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.105.4`),
+      fetch(`./chronicle_sushi.html?v=0.106.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5551,7 +5730,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.105.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.106.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8786,7 +8965,7 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
 // 统一写作内核：五种入口（从零写 / 续自己 / 评别人 / 因诗写 / 选句分枝）都走这里。
 // mode: 'free' 无树从零写 | 'reply' 挂到已有树 | 'verse' 因某句诗而写（无树，以该诗为根）
 //       | 'branch' 以选中句新起一棵树，同时作为分支挂回当前树。
-function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, presetSuggestions = null, onDone, editNode = null, presetText = '' } = {}) {
+function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = null, anchorVerse = null, presetVerse = null, presetSuggestions = null, onDone, editNode = null, presetText = '', presetLinks = null } = {}) {
   if (!session.token) {
     stashPendingWrite({ mode, tree, parent, verse, anchorVerse, presetVerse, presetText });
     toast('登录后才能写');
@@ -8857,7 +9036,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       : (presetAnchor ? (presetAnchor.match || 'preset') : ''),
     token: makeToken(),
     busy: false,
-    links: editNode ? (editNode.verse_links || []).slice() : [],  // 编辑时回填已有关联
+    links: editNode ? (editNode.verse_links || []).slice() : (Array.isArray(presetLinks) ? presetLinks.slice() : []),  // 编辑或首页预识别回填
     detectSeq: 0,       // 识别请求序号，防竞态
     suggestSeq: 0,      // 联想推荐序号，防竞态
     suggestions: Array.isArray(presetSuggestions) ? presetSuggestions.slice() : [],
@@ -9522,6 +9701,8 @@ const echoState = {
   nuAnswer: '',
   nuItem: null,
   nuResult: null,
+  detects: {},
+  askDetect: null,
 };
 
 function ecVerseHtml(v) {
@@ -9544,16 +9725,18 @@ function ecPendingHtml(p, i, compact = false) {
     ${mine.concat(others).map((r) => `<div class="ec-answered ${r.mine ? '' : 'other'}">${disp(r.content)}<small>${r.mine ? '你的补充 · 已记在这条问题下，同步到原树' : `${disp(r.author || '')} 接了这句 · 和你的问题并列`}</small></div>`).join('')}
     ${p.can_answer
       ? `<div class="ec-reply-row">
-          <textarea data-ec-reply="${esc(key)}" placeholder="补一句你的回答…"></textarea>
+          <div class="ec-reply-box">
+            <textarea data-ec-reply="${esc(key)}" placeholder="补一句你的回答…"></textarea>
+            ${detectBoxHtml()}
+          </div>
           <button type="button" class="ec-btn primary" data-ec-send="${esc(key)}">补上</button>
         </div>`
-      : `<p class="ec-pend-meta">${p.private_tree ? '这是私密树里的问题，仅树主可接' : '登录后即可接一句'}</p>`}
+      : `<p class="ec-pend-meta">登录后即可接一句</p>`}
   </div>` : '';
-  const treeLink = compact ? '' : ` · <span class="ec-tree-link" data-ec-tree="${esc(p.tree_id)}">回到原树 ›</span>`;
   return `<div class="ec-pend ${open ? 'open' : ''}">
     <button type="button" class="ec-pend-q" data-ec-pend="${esc(key)}">
       <span><b>${disp(p.short || p.question)}</b>
-        <span class="ec-pend-meta">${esc(p.date || '')} ${p.mine ? '你问过' : `${disp(p.asker || '')}问过`}${treeLink}${replies.length ? ' · 已接上' : ''}</span>
+        <span class="ec-pend-meta">${esc(p.date || '')} ${p.mine ? '你问过' : `${disp(p.asker || '')}问过`}${replies.length ? ' · 已接上' : ''}</span>
       </span>
       <span class="ec-chev">›</span>
     </button>
@@ -9566,11 +9749,11 @@ function ecRenderMain(root, data) {
   echoState.mainData = data;
   const items = data.items || [];
   if (!items.length) { root.innerHTML = ''; return; }
+  const answered = items.reduce((n, p) => n + (p.replies || []).length, 0);
   root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
-    <div class="sec-title"><span>待续的话题</span><em>${items.length} 个问题 · 已接上 ${data.answered || 0} 条</em></div>
-    <div class="ec-card ec-main">${items.map((p) => ecPendingHtml(p, p.id)).join('')}
-      <div class="ec-pend-foot"><span>原树里也会挂同一条入口</span><span>问题都出自真实记录</span></div>
-    </div>
+    <button type="button" class="ec-card ec-main ec-goto-topics" data-ec-topics>
+      <b>${items.length} 个话题 · ${answered} 条回答</b><span class="ec-chev">›</span>
+    </button>
   </div>`;
 }
 
@@ -9664,10 +9847,23 @@ function ecRenderNewbie(root, data) {
     <div class="sec-title"><span>或者，自己写一句</span><em>没有回响就诚实说空</em></div>
     <div class="ec-card ec-ask" style="padding:11px 12px">
       <textarea id="ec-ask-text" placeholder="今天想说点什么？">${esc(echoState.nuText)}</textarea>
+      ${detectBoxHtml()}
       <div class="ec-echo-acts"><button type="button" class="ec-btn primary" data-ec-ask>写下来</button></div>
     </div>
   </div>
   ${result}`;
+  ecBindDetects(root);
+}
+
+function ecBindDetects(root) {
+  echoState.detects = {};
+  root.querySelectorAll('.ec-reply-box').forEach((box) => {
+    const ta = $('textarea', box);
+    const key = ta && ta.dataset.ecReply;
+    if (ta && key) echoState.detects[key] = bindDetectBox({ el: box, noteEl: ta });
+  });
+  const ask = $('#ec-ask-text', root);
+  echoState.askDetect = ask ? bindDetectBox({ el: ask.closest('.ec-ask'), noteEl: ask }) : null;
 }
 
 async function ecLoad(body, myEpoch, isNew) {
@@ -9698,7 +9894,7 @@ async function ecLoad(body, myEpoch, isNew) {
   ecRenderTaste($('#ec-taste', root), tasteData);
 }
 
-async function ecPostAnswer(questionNodeId, treeId, text) {
+async function ecPostAnswer(questionNodeId, treeId, text, links = []) {
   if (!session.token) { toast('登录后即可接一句'); navigate('/me'); return false; }
   try {
     await api(`/trees/${encodeURIComponent(treeId)}/nodes`, {
@@ -9708,10 +9904,11 @@ async function ecPostAnswer(questionNodeId, treeId, text) {
         type: 'note',
         content: text,
         anchor_verse_id: '',
+        verse_links: links || [],
         client_token: 'ec-' + questionNodeId + '-' + Date.now(),
       },
     });
-    toast('已补在这条问题下，同步到原树');
+    toast('已接上');
     return true;
   } catch (err) {
     toast(err.message || '补一句失败');
@@ -9721,6 +9918,11 @@ async function ecPostAnswer(questionNodeId, treeId, text) {
 
 function ecHandleClick(event, body, myEpoch, isNew) {
   if (event.target.closest('[data-verse-id]')) return false;
+  if (event.target.closest('[data-ec-topics]')) {
+    plazaTab = 'topics';
+    navigate('/discover');
+    return true;
+  }
   const tree = event.target.closest('[data-ec-tree]');
   if (tree) {
     event.preventDefault(); event.stopPropagation();
@@ -9745,8 +9947,9 @@ function ecHandleClick(event, body, myEpoch, isNew) {
     const list = (isNew ? echoState.publicData?.items : echoState.mainData?.items) || [];
     const p = list.find((x) => String(x.id) === String(key));
     if (!p) return true;
+    const links = echoState.detects && echoState.detects[key] ? echoState.detects[key].links() : [];
     if (isNew) {
-      ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
+      ecPostAnswer(p.question_node_id, p.tree_id, val, links).then((ok) => {
         if (!ok) return;
         echoState.nuDone = 'answer';
         echoState.nuAnswer = val;
@@ -9755,7 +9958,7 @@ function ecHandleClick(event, body, myEpoch, isNew) {
         ecRenderNewbie($('#ec-new', body), echoState.publicData);
       });
     } else {
-      ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
+      ecPostAnswer(p.question_node_id, p.tree_id, val, links).then((ok) => {
         if (ok) ecLoad(body, myEpoch, false);
       });
     }
@@ -9769,11 +9972,8 @@ function ecHandleClick(event, body, myEpoch, isNew) {
     return true;
   }
   if (event.target.closest('[data-ec-jump]')) {
-    const first = echoState.mainData?.items?.[0];
-    if (first) echoState.openPend.add(String(first.id));
-    ecRenderMain($('#ec-main', body), echoState.mainData);
-    const el = $('#ec-pend-sec', body);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    plazaTab = 'topics';
+    navigate('/discover');
     return true;
   }
   const link = event.target.closest('[data-ec-link]');
