@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.105.1';
-import { normalizeText } from './variants.js?v=0.105.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.1';
-import { openShareCard } from './share-card.js?v=0.105.1';
+import { T2S } from './t2s.js?v=0.105.2';
+import { normalizeText } from './variants.js?v=0.105.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.2';
+import { openShareCard } from './share-card.js?v=0.105.2';
 
 const API = '/api/v1';
 
@@ -5457,7 +5457,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.105.1`),
+      fetch(`./chronicle_sushi.html?v=0.105.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5551,7 +5551,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.105.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.105.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -9577,7 +9577,7 @@ function ecRenderEcho(root, data) {
   if (!pool.length) { root.innerHTML = ''; return; }
   const item = pool[echoState.echoIdx % pool.length];
   const asked = /吗|呢|？|哪里|什么|如何|哪些/.test(item.content || '');
-  root.innerHTML = `<div class="ec-sec sub">
+  root.innerHTML = `<div class="ec-sec ec-sub">
     <div class="sec-title"><span>当时的话</span><em>顺手回看</em></div>
     <div class="ec-card" style="padding:11px 12px">
       <div class="ec-echo-head"><span class="ec-echo-tag">你写过</span><span class="ec-pend-meta">${esc(item.date || '')}</span></div>
@@ -9596,7 +9596,7 @@ function ecRenderLinks(root, data) {
   if (!root) return;
   const items = data.items || [];
   if (!items.length) { root.innerHTML = ''; return; }
-  root.innerHTML = `<div class="ec-sec sub">
+  root.innerHTML = `<div class="ec-sec ec-sub">
     <div class="sec-title"><span>你曾把这几句连在一起</span><em>答案的来处 · 点开看</em></div>
     ${items.map((g) => {
       const open = echoState.openLink === g.node_id;
@@ -9614,7 +9614,7 @@ function ecRenderTaste(root, data) {
   const poets = data.poets || [];
   const themes = data.themes || [];
   if (!poets.length && !themes.length) { root.innerHTML = ''; return; }
-  root.innerHTML = `<div class="ec-sec sub">
+  root.innerHTML = `<div class="ec-sec ec-sub">
     <div class="sec-title"><span>我的兴趣地图</span><em>自己写出的目录</em></div>
     <div class="ec-card" style="padding:11px 12px">
       <div class="ec-map">${poets.map((p) => `<button type="button" class="ec-poet" data-ec-poet="${esc(p.name)}">${disp(p.name)} ${p.count}</button>`).join('')}</div>
@@ -9657,7 +9657,7 @@ function ecRenderNewbie(root, data) {
     <div class="sec-title"><span>先接一句</span><em>这里已经有人问过</em></div>
     <div class="ec-card ec-main">${list.map((p) => ecPendingHtml(p, p.id, true)).join('')}</div>
   </div>
-  <div class="ec-sec sub">
+  <div class="ec-sec ec-sub">
     <div class="sec-title"><span>或者，自己写一句</span><em>没有回响就诚实说空</em></div>
     <div class="ec-card ec-ask" style="padding:11px 12px">
       <textarea id="ec-ask-text" placeholder="今天想说点什么？">${esc(echoState.nuText)}</textarea>

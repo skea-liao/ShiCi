@@ -2786,10 +2786,9 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .admin-empty{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 12px;text-align:center;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
 
 /* ===== 「回响」S2：待续主轴 + 三块压缩辅线（仅追加在「我的诗路」底部，原有区块不动） ===== */
-.ec-sec{margin-top:16px}
-.ec-sec .sec-title{margin-bottom:8px}
-.ec-sec.sub .sec-title::before{background:var(--line);height:9px}
-.ec-card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.ec-sec{display:block;min-width:0;margin-top:16px}
+.ec-sec .sec-title{margin-bottom:8px;min-width:0}
+.ec-card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);min-width:0}
 .ec-main{border-left:3px solid var(--accent);padding:3px 12px 8px}
 .ec-pend{border-bottom:1px solid var(--line);padding:10px 0}
 .ec-pend:last-child{border-bottom:0;padding-bottom:2px}

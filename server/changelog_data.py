@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.105.2",
+        "date": "2027-01-01",
+        "title": '回响：修复辅线布局与点击',
+        "changes": [
+            '修复辅线区块误用 .sub 撞上全局 .sub{display:flex} 导致的标题竖排、卡片横排与页面横向溢出',
+            '恢复待续主轴与三块辅线的正常点击区域',
+        ],
+    },
+    {
         "version": "0.105.1",
         "date": "2027-01-01",
         "title": '回响：诗句显示完整',
