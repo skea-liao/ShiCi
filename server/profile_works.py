@@ -195,10 +195,10 @@ def _fallback_verse_links(links: list[dict], index, text: str, clean_title) -> l
 
 
 def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
-    """只为诗句段落识别可点开的诗句（整句溯源全诗，供作品页点句看全诗/写评论）。"""
+    """识别所有正文段落里引用的诗句（与写作时停笔识别同一口径，整句溯源全诗）。"""
     targets = [
-        (i, text) for i, (text, style) in enumerate(zip(paragraphs, styles))
-        if style == "verse" and len(text.strip()) >= 4
+        (i, text, style) for i, (text, style) in enumerate(zip(paragraphs, styles))
+        if len(text.strip()) >= 4
     ]
     if not targets:
         return {}
@@ -209,9 +209,9 @@ def detect_verse_links(paragraphs: list[str], styles: list[str]) -> dict:
         return {}
     out: dict[str, list[dict]] = {}
     try:
-        for i, text in targets:
+        for i, text, style in targets:
             try:
-                links = index.detect(text, limit=4)
+                links = index.detect(text, limit=4 if style == "verse" else 3)
             except Exception:  # noqa: BLE001
                 continue
             compact = []

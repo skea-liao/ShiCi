@@ -975,3 +975,19 @@ def test_work_links_show_creator_and_comment_count_v01016(client):
     assert ".pg-work-meta{" in styles
     assert "flex-wrap:wrap" in styles[styles.index(".prow-works a{"):styles.index(".prow-works a em{")]
     assert "flex-wrap:wrap" in styles[styles.index(".person-work-link{"):styles.index(".person-work-link em{")]
+
+
+def test_work_detects_verses_in_plain_paragraphs(client):
+    """写作识别统一：普通正文段落里引用的诗句也要能点开全诗，不只限诗句段。"""
+    u, h = login(client, "阿岚")
+    content = "读到李白那一句，忽然想起床前明月光疑是地上霜，便觉得夜也近了。"
+    res = client.post(
+        "/api/v1/profiles/李白/works",
+        json={"kind": "essay", "title": "夜读", "content": content, "styles": ["p"]},
+        headers=h,
+    )
+    assert res.status_code == 201, res.text
+    para = res.json()["paragraphs"][0]
+    assert para["style"] == "p"
+    assert para["verse_links"], para
+    assert any("床前明月光" in (l.get("content") or "") for l in para["verse_links"])

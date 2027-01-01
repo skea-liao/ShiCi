@@ -2894,3 +2894,5 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .ec-reply-box{flex:1;min-width:0}
 .ec-goto-topics{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:11px 12px;font-family:inherit;font-size:calc(13px * var(--font-scale));color:var(--ink);cursor:pointer}
 .ec-goto-topics b{font-size:calc(13px * var(--font-scale));font-weight:600}
+.we-detect-box{padding:0 14px 14px}
+.we-detect-proxy{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}

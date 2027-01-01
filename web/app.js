@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.106.0';
-import { normalizeText } from './variants.js?v=0.106.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.106.0';
-import { openShareCard } from './share-card.js?v=0.106.0';
+import { T2S } from './t2s.js?v=0.106.1';
+import { normalizeText } from './variants.js?v=0.106.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.106.1';
+import { openShareCard } from './share-card.js?v=0.106.1';
 
 const API = '/api/v1';
 
@@ -4304,6 +4304,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
       <label class="we-field"><span>正文<em>每段换行</em></span>
         <textarea data-we-content maxlength="50000" placeholder="写下你关于这个人物的文章、小说或评论…">${esc(contentText)}</textarea>
       </label>
+      ${detectBoxHtml()}
       <div class="we-import">
         <div class="we-import-h"><b>读入已有内容</b><span>自动整理段落，读入后仍可修改</span></div>
         <div class="we-url-row">
@@ -4331,6 +4332,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const titleEl = $('[data-we-title]', el);
   const summaryEl = $('[data-we-summary]', el);
   const contentEl = $('[data-we-content]', el);
+  bindDetectBox({ el, noteEl: contentEl });
   const kindEl = $('[data-we-kind]', el);
   const visEl = $('[data-we-vis]', el);
   const authorEl = $('[data-we-author]', el);
@@ -4353,6 +4355,7 @@ function openWorkEditorSheet({ profileAuthor = '', work = null, lockAuthor = fal
   const applyImport = (result, fallbackName = '') => {
     if (!result) return;
     contentEl.value = result.text || '';
+    contentEl.dispatchEvent(new Event('input', { bubbles: true }));
     if (Array.isArray(result.blocks) && result.blocks.length) {
       importedBlocks = result.blocks.map((b) => ({ text: String(b.text || ''), style: normalizeBlockStyle(b.style) }));
     } else if (Array.isArray(result.paragraphs) && result.paragraphs.length) {
@@ -4965,9 +4968,23 @@ function enterWorkEdit(work, myEpoch) {
         </div>
       </div>
     </article>
+    <div class="we-detect-box">
+      <textarea class="we-detect-proxy" data-we-detect-proxy aria-hidden="true" tabindex="-1"></textarea>
+      ${detectBoxHtml()}
+    </div>
   </section>`;
   document.body.classList.add('work-editing');
   const bodyEl = $('[data-we-body]', viewEl);
+  const detectProxy = $('[data-we-detect-proxy]', viewEl);
+  bindDetectBox({ el: $('.we-detect-box', viewEl), noteEl: detectProxy });
+  const syncDetect = () => {
+    if (!detectProxy) return;
+    detectProxy.value = Array.from(bodyEl.querySelectorAll('.we-block'))
+      .map((el) => (el.innerText || el.textContent || '').replace(/\u00a0/g, ' ').replace(/\r/g, '').replace(/\n+/g, ' ').trim())
+      .join('\n');
+    detectProxy.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  bodyEl.addEventListener('input', syncDetect);
   const toolsEl = $('[data-we-tools]', viewEl);
   const styleEl = $('[data-we-style]', viewEl);
   const countEl = $('[data-we-count]', viewEl);
@@ -4987,6 +5004,7 @@ function enterWorkEdit(work, myEpoch) {
     const bs = blocks();
     const chars = bs.reduce((sum, b) => sum + blockText(b).length, 0);
     countEl.textContent = `共 ${bs.length} 段 · ${chars} 字`;
+    syncDetect();
   };
   const makeBlock = (text = '', style = 'p') => {
     const el = document.createElement('p');
@@ -5636,7 +5654,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.106.0`),
+      fetch(`./chronicle_sushi.html?v=0.106.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5730,7 +5748,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.106.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.106.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
