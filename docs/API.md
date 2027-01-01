@@ -1229,6 +1229,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.107.2`：移除 .tp-card.tp-open 的 border-left 与 .plaza-topics .tp-card.tp-open 竖条规则
 - `0.107.1`：plaza-box padding 统一 11px 4px 5px
 - `0.107.0`：讨论广场待续话题列表去掉逐条卡片边框与阴影，改为平铺分隔线；plaza-box 横向内边距 12px→4px
 - `0.106.2`：作品就地编辑按当前段落识别
