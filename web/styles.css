@@ -2682,8 +2682,7 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .post-full .pf-title{margin:0 0 2px}
 
 /* v0.105.0：讨论广场主页面——沿用首页区块白卡，帖子改为扁平条目；详情页保持不变 */
-.plaza-box{padding:11px 12px 5px}
-.plaza-box.plaza-topics{padding:11px 4px 5px}
+.plaza-box{padding:11px 4px 5px}
 .plaza-topics .tp-card{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;margin-bottom:0;padding:11px 6px 10px}
 .plaza-topics .tp-card:first-child{border-top:0;padding-top:1px}
 .plaza-topics .tp-card.tp-open{border-left:3px solid var(--accent);padding-left:9px}
