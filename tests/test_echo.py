@@ -173,3 +173,33 @@ def test_echo_switch_off(db_file, client, monkeypatch):
     assert client.get("/api/v1/me/pending").status_code == 401  # 需登录，开关在鉴权之后
     _, h = login(client, "老廖")
     assert client.get("/api/v1/me/pending", headers=h).status_code == 404
+
+
+def test_verse_quote_is_complete_sentence(db_file, client):
+    """主库 verse 按逗号分句存储时，待续答案必须拼成完整语义句，不显示半截。"""
+    lao, h_lao = login(client, "老廖")
+    tree = create_tree(client, h_lao)
+    q = post_node(
+        client, h_lao, tree["id"],
+        type="note", content="还有其他写劳动人民的诗吗？", anchor_verse_id="v_test_1",
+    ).json()["node"]
+    paras = ["陶尽门前土，", "屋上无片瓦。", "十指不沾泥，", "鳞鳞居大厦。"]
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        "INSERT INTO poem (id, dynasty, kind, author, title, paragraphs, author_simple, title_simple, fame) "
+        "VALUES ('p_taozhe', '宋', 'shi', '梅尧臣', '陶者', ?, '梅尧臣', '陶者', 0.5)",
+        (json.dumps(paras, ensure_ascii=False),),
+    )
+    conn.execute(
+        "INSERT INTO verse (id, poem_id, dynasty, kind, author, title, line_no, "
+        "content, normalized, char_len, content_simple, normalized_simple, fame) "
+        "VALUES ('v_taozhe_1', 'p_taozhe', '宋', 'shi', '梅尧臣', '陶者', 0, "
+        "'陶尽门前土，', '陶尽门前土', 5, '陶尽门前土，', '陶尽门前土', 0.5)"
+    )
+    _insert_pending(conn, q["id"], tree["id"], lao["id"], ["v_taozhe_1"])
+    conn.commit()
+    conn.close()
+
+    ans = client.get("/api/v1/me/pending", headers=h_lao).json()["items"][0]["answers"][0]
+    assert ans["quote"] == "陶尽门前土，屋上无片瓦。"
+    assert ans["author"] == "梅尧臣"

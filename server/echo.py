@@ -118,16 +118,59 @@ def init_echo_seed(conn) -> None:
     conn.commit()
 
 
+_LINE_END = re.compile(r"[。！？!?；;]$")
+_LINE_NORM = re.compile(r"[\s，。！？、；：,.!?;:…\"'“”‘’（）()《》]")
+
+
+def _norm_line(text: str) -> str:
+    return _LINE_NORM.sub("", str(text or ""))
+
+
+def _full_verse_line(content: str, paragraphs: list[str]) -> str:
+    """主库 verse 常按逗号分句存储；拼到完整语义句，不让用户只看到半截。"""
+    raw = (content or "").strip()
+    if not raw or not paragraphs:
+        return raw
+    s = _norm_line(raw)
+    idx = next(
+        (i for i, p in enumerate(paragraphs)
+         if _norm_line(p) == s or _norm_line(p).startswith(s)),
+        -1,
+    )
+    if idx < 0:
+        idx = next((i for i, p in enumerate(paragraphs) if s in _norm_line(p)), -1)
+    if idx < 0:
+        return raw
+    end = idx
+    tail = str(paragraphs[end] or "").strip()
+    while end + 1 < len(paragraphs) and not _LINE_END.search(tail):
+        end += 1
+        tail += str(paragraphs[end] or "").strip()
+    start = idx
+    head = ""
+    while start - 1 >= 0 and not _LINE_END.search(str(paragraphs[start - 1] or "").strip()):
+        start -= 1
+        head = str(paragraphs[start] or "").strip() + head
+    return (head + tail) or raw
+
+
 def _verse_payload(conn, verse_id: str) -> dict | None:
     row = conn.execute(
-        "SELECT id, content, author, title, dynasty FROM verse WHERE id = ?",
+        "SELECT id, poem_id, content, author, title, dynasty FROM verse WHERE id = ?",
         (verse_id,),
     ).fetchone()
     if row is None:
         return None
+    poem = conn.execute(
+        "SELECT paragraphs FROM poem WHERE id = ?", (row["poem_id"],)
+    ).fetchone()
+    try:
+        paragraphs = json.loads(poem["paragraphs"]) if poem else []
+    except (ValueError, TypeError):
+        paragraphs = []
     return {
         "verse_id": row["id"],
-        "quote": row["content"],
+        "quote": _full_verse_line(row["content"], paragraphs),
         "author": row["author"],
         "title": row["title"],
         "dynasty": row["dynasty"],

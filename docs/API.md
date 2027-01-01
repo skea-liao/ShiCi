@@ -1229,6 +1229,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.105.1`：修复 /api/v1/me/pending 等回响接口的诗句完整性
 - `0.105.0`：新增 /api/v1/me/pending|echo|links|taste 与 /api/v1/echo/pending|first；my_pending / my_link 纳入备份
 - `0.104.23`：修复 button 行透明底导致消息与夜间模式底色不一
 - `0.104.22`：我的页修消息图标乱码、压进一屏并统一底色

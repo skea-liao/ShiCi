@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.105.1",
+        "date": "2027-01-01",
+        "title": '回响：诗句显示完整',
+        "changes": [
+            '待续答案与回响诗句按 poem 分段拼成完整语义句，不再只显示半截',
+        ],
+    },
+    {
         "version": "0.105.0",
         "date": "2027-01-01",
         "title": '回响 S2：待续的话题',
