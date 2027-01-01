@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.105.4",
+        "date": "2027-01-01",
+        "title": '回响：修复诗句点击',
+        "changes": [
+            '带 data-verse-id 的诗句按钮不再被全局 button 拦截，点击可正常打开全诗弹层',
+        ],
+    },
+    {
         "version": "0.105.3",
         "date": "2027-01-01",
         "title": '回响：修复待续点击失效',

@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.105.3';
-import { normalizeText } from './variants.js?v=0.105.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.3';
-import { openShareCard } from './share-card.js?v=0.105.3';
+import { T2S } from './t2s.js?v=0.105.4';
+import { normalizeText } from './variants.js?v=0.105.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.4';
+import { openShareCard } from './share-card.js?v=0.105.4';
 
 const API = '/api/v1';
 
@@ -5457,7 +5457,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.105.3`),
+      fetch(`./chronicle_sushi.html?v=0.105.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5551,7 +5551,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.105.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.105.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -9388,8 +9388,10 @@ if (searchFocus) searchFocus.addEventListener('click', () => globalQ.focus());
 
 // 捕获阶段拦截「看全文」：优先于卡片自身的起树/进树页点击。
 document.addEventListener('click', (event) => {
-  // 按钮点击（如识别 chip 的 × 删除）不触发「看全诗」
-  if (event.target.closest('button')) return;
+  // 按钮点击（如识别 chip 的 × 删除）不触发「看全诗」；
+  // 但本身带 data-verse-id 的诗句按钮（回响诗句等）应当正常打开全诗
+  const btn = event.target.closest('button');
+  if (btn && !btn.matches('[data-verse-id]')) return;
   const link = event.target.closest('[data-verse-id], [data-verse-q]');
   if (!link) return;
   if (link.dataset.held) { event.preventDefault(); event.stopPropagation(); return; } // 长按改挂后抑制弹层
