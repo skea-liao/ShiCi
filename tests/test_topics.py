@@ -85,3 +85,13 @@ def test_topic_answer_persists_verse_links(client, db_file):
     row = conn.execute("SELECT verse_links FROM node WHERE parent_id = ?", (q["id"],)).fetchone()
     assert "陶尽门前土" in row[0]
     conn.close()
+
+
+def test_topic_verse_sheet_single_button(client):
+    """点诗句弹层只留「用这句接上」一个按钮，避免双按钮挤压成竖排。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+    sheet = app[app.index("function tpOpenVerseSheet("):app.index("async function tpLoad(")]
+    assert sheet.count("<button") == 2  # 头部关闭 × + 用这句接上
+    assert "data-tp-use" in sheet and "data-close>关闭" not in sheet
+    assert ".tp-sheet .sheet-acts .btn{flex:1 1 0;width:0;min-width:0;white-space:nowrap;letter-spacing:0;margin-top:0}" in styles

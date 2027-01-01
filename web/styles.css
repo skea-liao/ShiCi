@@ -2892,7 +2892,8 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .tp-sheet .sheet-q{font-size:calc(14px * var(--font-scale));font-weight:600;line-height:1.7;color:var(--accent)}
 .tp-sheet .sheet-src{font-size:calc(10.5px * var(--font-scale));color:var(--ink-3);margin-top:3px}
 .tp-sheet .sheet-acts{display:flex;gap:8px;margin-top:13px}
-.tp-sheet .sheet-acts .tp-use{flex:1;background:var(--accent);color:#fff;border-color:var(--accent)}
+.tp-sheet .sheet-acts .btn{flex:1 1 0;width:0;min-width:0;white-space:nowrap;letter-spacing:0;margin-top:0}
+.tp-sheet .sheet-acts .tp-use{background:var(--accent);color:#fff;border-color:var(--accent)}
 .ec-reply-box{flex:1;min-width:0}
 .ec-goto-topics{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:11px 12px;font-family:inherit;font-size:calc(13px * var(--font-scale));color:var(--ink);cursor:pointer}
 .ec-goto-topics b{font-size:calc(13px * var(--font-scale));font-weight:600}

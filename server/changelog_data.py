@@ -8,6 +8,16 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.107.3",
+        "date": "2027-01-01",
+        "title": '修诗句弹层按钮挤压',
+        "changes": [
+            '修复「用这句接上」弹层按钮被压成竖排长条：覆盖全局 .btn 的 width:100% 与 letter-spacing:2px，改为 flex 等宽不换行',
+            '去掉弹层底部多余的「关闭」按钮（右上角 × 与点遮罩均可关闭）',
+            '补契约测试',
+        ],
+    },
+    {
         "version": "0.107.2",
         "date": "2027-01-01",
         "title": '去掉待续话题展开态朱砂竖条',
