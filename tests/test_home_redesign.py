@@ -20,7 +20,7 @@ def test_home_three_blocks_frontend_contract(client):
     assert "<span>首页</span>" in html and "<span>灵感</span>" not in html
     assert 'data-tab="people"' in html
 
-    home = _fn_slice(app, "async function renderHome(myEpoch)", "async function renderMyPath(")
+    home = _fn_slice(app, "async function renderHome(myEpoch)", "function poemCard(item, opt = {})")
     # 三块卡片：查诗词 / 写想法 / 读人物
     assert 'id="home-search-box"' in home
     assert 'id="home-write-box"' in home
@@ -113,28 +113,26 @@ def test_home_three_blocks_frontend_contract(client):
 
 
 def test_my_page_tabs_and_my_path_move(client):
-    """「我的」一屏主页面 + 设置二级页；我的诗路独立二级页仍由 renderMyPath 渲染，旧 /journal 兼容。"""
+    """「我的」一屏主页面 + 设置二级页；「我的诗路」模块已删除，旧 /journal 不再兼容。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    assert "async function renderMyPath(myEpoch, focus, container = null)" in app
-    assert "const body = container || $('#me-path-body');" in app
-    assert "renderMyPath(myEpoch, focus, $('#me-path-body'))" in app
+    assert "renderMyPath" not in app and "renderMePath" not in app
+    assert "me/path" not in app
 
     me = _fn_slice(app, "async function renderMe(myEpoch)", "function bindNightRow()")
-    assert 'href="#/me/path"' in me and 'href="#/me/settings"' in me
+    assert 'href="#/me/path"' not in me and 'href="#/me/settings"' in me
+    assert 'href="#/discover/mine"' in me
     assert 'id="update-card"' in me and 'href="#/recycle"' in me and 'id="me-theme-row"' in me
     assert 'id="logout"' in me
     # 设置项收进「我的 → 设置」二级页
     for hook in ("fontScaleRow()", "guideReplayRow()", 'id="vis-manage-entry"', 'id="health-card"'):
         assert hook in app, hook
 
-    # 旧 /journal 链接兼容到「我的诗路」
-    assert "} else if (path === '/journal') {" in app
     route = _fn_slice(app, "async function route(", "async function renderHome(")
-    assert "await renderMePath(myEpoch, 'written');" in route
-    # 样式：二级页返回条与紧凑的我的诗路卡片
-    for sel in (".me-subhead{", ".me-page .me-profile{", ".me-page .mp-hero{", ".mp-sec{"):
+    assert "path === '/journal'" not in route and "path === '/me/path'" not in route
+    # 样式：二级页返回条与我的主页面
+    for sel in (".me-subhead{", ".me-page .me-profile{"):
         assert sel in styles, sel
 
 
@@ -164,7 +162,7 @@ def test_read_progress_and_resume_contract(client):
     assert "/profile/${encodeURIComponent(last.id)}?resume=1" in home_path
     assert "/work/${encodeURIComponent(last.id)}?resume=1" in home_path
     assert "/chronicle/${encodeURIComponent(last.id)}?resume=1" in home_path
-    home = _fn_slice(app, "async function renderHome(myEpoch)", "async function renderMyPath(")
+    home = _fn_slice(app, "async function renderHome(myEpoch)", "function poemCard(item, opt = {})")
     assert "const last = readLastRead();" in home
     assert "上次读到" in home and "读完一篇，下次从这里继续" not in home
     assert "resumeLine.hidden = !last;" in home

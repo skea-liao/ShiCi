@@ -102,7 +102,7 @@ def test_onboarding_replay_entry_contract(client):
     assert "操作指引" in app and "再看一次" in app and "看看怎么用" in app
     assert "${onboardingDone() ? '再看一次' : '看看怎么用'}" in app
     # 入口收进「我的 → 设置」二级页，紧跟字号与简体繁体
-    settings = app[app.index("function renderMeSettings("):app.index("function renderMePath(")]
+    settings = app[app.index("function renderMeSettings("):app.index("function bindBackMe()")]
     assert "${guideReplayRow()}" in settings
     assert "${fontScaleRow()}" in settings and 'id="me-script-row"' in settings
     # 重看不限登录状态（已登录也可看）、不受 done 标记限制
@@ -150,7 +150,7 @@ def test_onboarding_login_resume_write_contract(client):
 def test_onboarding_styles_and_font_scale_contract(client):
     _, styles = _app_and_styles(client)
     start = styles.index("/* ── 新手开屏指引（未登录首次进入）── */")
-    end = styles.index(".mp-primary{", start)
+    end = styles.index("/* 「我遇到的诗」：复用手账卡版式", start)
     block = styles[start:end]
     assert ":root{--ob-scrim:rgba(30,23,18,.52)}" in block
     assert 'html[data-theme="dark"]{--ob-scrim:rgba(5,4,3,.66)}' in block

@@ -98,7 +98,7 @@ def test_web_author_search_unified_with_comments(client):
     assert "nextLinesPreview(item, 2)" in card
     assert "write:" not in card and "用这句写" not in card
     assert "index," not in card
-    preview = app[app.index("function nextLinesPreview("):app.index("// 意象版图 chip")]
+    preview = app[app.index("function nextLinesPreview("):app.index("// 评论独立页（底栏「评论」tab）")]
     assert "item.poem.paragraphs" in preview
     assert "lines.slice(hit + 1)" in preview
 

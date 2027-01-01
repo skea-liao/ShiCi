@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.107.3';
-import { normalizeText } from './variants.js?v=0.107.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.107.3';
-import { openShareCard } from './share-card.js?v=0.107.3';
+import { T2S } from './t2s.js?v=0.108.0';
+import { normalizeText } from './variants.js?v=0.108.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.108.0';
+import { openShareCard } from './share-card.js?v=0.108.0';
 
 const API = '/api/v1';
 
@@ -1517,7 +1517,7 @@ function consumeNoteDeepLink() {
 }
 
 function setActiveTab(path) {
-  const tab = path === '/' || path === '/journal'
+  const tab = path === '/'
     ? 'home'
     : path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
       || path.startsWith('/novel/') || path.startsWith('/work/')
@@ -1735,7 +1735,6 @@ async function route(options = {}) {
 
   try {
     if (path === '/' || path === '') {
-      // 灵感页合一：登录=我的诗路（我写过的 + 我遇到的诗），未登录=发现。
       await renderHome(myEpoch);
     } else if (path === '/discover/mine') {
       await renderDiscoverMine(myEpoch);
@@ -1743,9 +1742,6 @@ async function route(options = {}) {
       await renderPost(decodeURIComponent(path.slice('/post/'.length)), myEpoch);
     } else if (path === '/discover') {
       await renderDiscoverPage(myEpoch);
-    } else if (path === '/journal') {
-      // 兼容旧链接：「我写过的」已移入「我的 · 我的诗路」
-      await renderMePath(myEpoch, 'written');
     } else if (path.startsWith('/theme/')) {
       await renderTheme(decodeURIComponent(path.slice('/theme/'.length)), myEpoch);
     } else if (path.startsWith('/tree/')) {
@@ -1781,8 +1777,6 @@ async function route(options = {}) {
       await renderRecycle(myEpoch);
     } else if (path === '/me/settings') {
       await renderMeSettings(myEpoch);
-    } else if (path === '/me/path') {
-      await renderMePath(myEpoch, query.get('focus') || '');
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/admin') {
@@ -1811,8 +1805,6 @@ async function refreshCurrent() {
   requestAnimationFrame(() => window.scrollTo(0, y));
 }
 
-/* ---------- 灵感 · 我的诗路 ---------- */
-
 // 首页「查诗词」热搜兜底词：/search/hot 真实数据不足时由接口补齐，冷启动也不空着。
 const HOME_HOT_WORDS = ['明月', '相思', '苏轼', '如梦令', '长江', '李白', '春风', '江南'];
 const HOME_HOT_BATCH = 8;
@@ -1838,8 +1830,7 @@ function homeResumePath(last) {
   return '';
 }
 
-// 首页三块：查诗词 / 写想法 / 读人物。原来的提醒、热评流仍在「评论」tab，
-// 我写过的 / 我遇到的诗 / 我的意象移入「我的 · 我的诗路」。
+// 首页三块：查诗词 / 写想法 / 读人物。原来的提醒、热评流仍在「评论」tab。
 async function renderHome(myEpoch) {
   viewEl.onclick = null;
   viewEl.innerHTML = `<section class="page home-page">
@@ -2105,167 +2096,6 @@ async function renderHome(myEpoch) {
   }
 }
 
-/* ---------- 我的诗路 · 灵感主屏 ---------- */
-
-// 一屏只回答两个问题：我写了多少句、关联了多少首。
-// 写引导在上，下面并列「我写过的」（具体评论）与「我遇到的诗」（诗句），
-// 两个数字严格等于两个列表的长度，点数字直达对应内容流。
-async function renderMyPath(myEpoch, focus, container = null) {
-  const body = container || $('#me-path-body');
-  if (!body) return;
-  viewEl.onclick = null;
-  body.innerHTML = `<div class="mypath">${loading('整理你的诗路…')}</div>`;
-
-  try {
-    const data = await api('/me/overview?recent_limit=500&poems_limit=500');
-    if (epoch !== myEpoch) return;
-    const stats = data.stats || {};
-    const recent = data.recent || [];
-    const poems = data.poems || [];
-    const imagery = data.imagery || [];
-    const starters = data.starters || [];
-    const written = Number(stats.written ?? recent.length);
-    const poemsCount = Number(stats.poems ?? poems.length);
-    const isNew = !written && !poemsCount && !!starters.length;
-    const SHOW = 6;
-    let writtenOpen = focus === 'written';
-    let poemsOpen = false;
-
-    // 卡片点击进全诗弹层；列表仍留给替换/刷新时复用
-    libraryResults = isNew ? starters : poems;
-
-    body.innerHTML = `<div class="mypath">
-      <div id="home-notif" data-home-notif hidden></div>
-
-      ${isNew ? `
-      <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>先借一句诗起笔</span><em>点卡片，看全诗 · 写评论</em></div>
-        <div class="mp-poems" id="mp-starters">${starters.map((item, i) => poemEncounterCard(item, i)).join('')}</div>
-      </div>` : `
-      <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>我写过的</span><em>${written} 句</em></div>
-        ${(written || poemsCount) ? pathHero(written, poemsCount) : ''}
-        <div id="mp-recent"></div>
-        <div id="mp-recent-more"></div>
-      </div>
-
-      <div class="mp-sec mp-primary">
-        <div class="sec-title"><span>我遇到的诗</span><em>${poemsCount} 首</em></div>
-        <div class="mp-poems" id="mp-poems"></div>
-        <div id="mp-poems-more"></div>
-      </div>`}
-
-      ${imagery.length ? `
-      <div class="mp-sec">
-        <div class="sec-title"><span>我的意象</span><em>顺着写过的意象读诗</em></div>
-        <div class="mp-imagery">${imagery.map(pathClueChip).join('')}</div>
-      </div>` : ''}
-
-      <div id="ec-root"></div>
-    </div>`;
-
-    function draw() {
-      const rList = $('#mp-recent', body);
-      const rMore = $('#mp-recent-more', body);
-      const rItems = writtenOpen ? recent : recent.slice(0, SHOW);
-      if (rList) rList.innerHTML = rItems.length
-        ? rItems.map(pathRecentCard).join('')
-        : '<div class="empty">写下第一句，这里就能接着写</div>';
-      if (rMore) rMore.innerHTML = recent.length > SHOW
-        ? `<button class="mp-expand" data-expand="written">${writtenOpen ? '收起' : `看全部 ${written} 句 ›`}</button>`
-        : '';
-
-      const pList = $('#mp-poems', body);
-      const pMore = $('#mp-poems-more', body);
-      const pItems = poemsOpen ? poems : poems.slice(0, SHOW);
-      if (pList) pList.innerHTML = pItems.length
-        ? pItems.map((item, i) => poemEncounterCard(item, i)).join('')
-        : '<div class="empty">写下感想，遇见的诗会留在这里</div>';
-      if (pMore) pMore.innerHTML = poems.length > SHOW
-        ? `<button class="mp-expand" data-expand="poems">${poemsOpen ? '收起' : `看全部 ${poemsCount} 首 ›`}</button>`
-        : '';
-    }
-    draw();
-    // 「回响」S2：只追加在原有区块之后，原有布局与交互不动
-    ecLoad(body, myEpoch, isNew);
-
-    body.onclick = (event) => {
-      if (ecHandleClick(event, body, myEpoch, isNew)) return;
-      // 消息提醒条 → 打开通知列表
-      if (event.target.closest('[data-home-notif]')) {
-        openNotificationSheet();
-        return;
-      }
-      // 两个数字 → 展开并定位到对应内容流
-      const stat = event.target.closest('[data-stat]');
-      if (stat) {
-        event.preventDefault();
-        const kind = stat.dataset.stat;
-        if (kind === 'poems') {
-          poemsOpen = true;
-          draw();
-          const el = $('#mp-poems', body);
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else {
-          writtenOpen = true;
-          draw();
-          const el = $('#mp-recent', body);
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        return;
-      }
-      const exp = event.target.closest('[data-expand]');
-      if (exp) {
-        if (exp.dataset.expand === 'written') writtenOpen = !writtenOpen;
-        else poemsOpen = !poemsOpen;
-        draw();
-        return;
-      }
-      // 「我写过的」→ 回到这棵树续写（view=owner）
-      const openBtn = event.target.closest('[data-open-tree]');
-      if (openBtn) {
-        event.preventDefault();
-        const view = openBtn.dataset.view === 'public' ? 'public' : 'owner';
-        navigate(`/tree/${encodeURIComponent(openBtn.dataset.openTree)}?view=${view}`);
-      }
-    };
-
-    // 消息提醒条：有未读时在写引导下方显示一条，点开通知列表；
-    // 新的别人回复同时弹一个醒目的小浮层（同一条只弹一次，见 maybePopNotification）。
-    const notifBox = $('#home-notif', body);
-    api('/notifications?limit=10')
-      .then((data) => {
-        if (epoch !== myEpoch || !notifBox || !data.unread_count) return;
-        const item = (data.items || []).find((n) => !n.is_read);
-        if (!item) return;
-        notifBox.hidden = false;
-        notifBox.innerHTML = `<span class="hn-dot"></span><span>${notifText(item)}</span><span class="hn-go">查看 ›</span>`;
-        maybePopNotification(item);
-      })
-      .catch(() => {});
-  } catch (error) {
-    if (epoch === myEpoch) body.innerHTML = `<div class="mypath">${errorView(error.message)}</div>`;
-  }
-}
-
-// 成就条：只留两句「N 句心事 · N 首诗词」，一行紧凑呈现；点左/右展开对应内容流。
-function pathHero(written, poems) {
-  return `<div class="mp-hero">
-    <button class="mp-stat" data-stat="written"><b>${written}</b><span>句心事</span></button>
-    <i class="mp-sep" aria-hidden="true"></i>
-    <button class="mp-stat" data-stat="poems"><b>${poems}</b><span>首诗词</span></button>
-  </div>`;
-}
-
-// 「我最近写的」卡片：显示我的接力正文 + 所属树根诗名，点卡片回树续写。
-function pathRecentCard(item) {
-  const tree = [item.tree_title, item.tree_author].filter(Boolean).join(' · ');
-  return `<article class="mp-recent" data-open-tree="${esc(item.tree_id)}">
-    <div class="mp-recent-text">${disp(item.content)}</div>
-    <div class="mp-recent-meta">${tree ? `《${disp(tree)}》 · ` : '想法 · '}${fmtTime(item.created_at)} · <span class="mp-continue">续写 ›</span></div>
-  </article>`;
-}
-
 // 全站诗句卡统一版式（公共树卡）：朱砂大字整句 + 虚线 + 诗名·作者｜补充 + 可选预览。
 // 卡片上不再有独立写作按钮：整张卡片（或其中任一状态）点开都是完整诗文弹层，
 // 在弹层里选句、看评论，再写评论。灵感页、订阅流、检索结果、联想、索引、
@@ -2318,14 +2148,6 @@ function nextLinesPreview(item, max = 2) {
   const rest = (hit >= 0 ? lines.slice(hit + 1) : lines)
     .filter((l) => !sameLine(l, shown) && l && !/^[，。！？]$/.test(l));
   return rest.slice(0, max).join('　');
-}
-
-// 意象版图 chip：朝代/作者进现有索引页，意象进意象索引页（复用全局委托）。
-function pathClueChip(clue) {
-  const kind = clue.kind === 'dynasty' || clue.kind === 'author' ? clue.kind : 'imagery';
-  const attr = kind === 'imagery' ? 'data-clue-kind' : 'data-idx-kind';
-  const valAttr = kind === 'imagery' ? 'data-clue-val' : 'data-idx-val';
-  return `<a class="mp-clue" ${attr}="${kind}" ${valAttr}="${esc(clue.value)}" title="查看相关诗词">#${disp(clue.value)}<i>${clue.count}</i></a>`;
 }
 
 // 评论独立页（底栏「评论」tab）：公共广场，鼓励每个人写下自己的解读。
@@ -5657,7 +5479,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.107.3`),
+      fetch(`./chronicle_sushi.html?v=0.108.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5751,7 +5573,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.107.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.108.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7634,7 +7456,7 @@ function meToolsRow() {
 }
 
 // 我的：一屏主页面（头像行 + 内容入口 + 设置 + 检查更新 / 回收站 / 夜间模式 + 退出登录）。
-// 设置项收进 #/me/settings；「我的诗路」二级页沿用 renderMyPath 的线上布局。
+// 设置项收进 #/me/settings。
 async function renderMe(myEpoch) {
   const dark = session.theme === 'dark';
   const updateRow = `<div class="me-item" id="update-card">${loading('检查更新…')}</div>`;
@@ -7686,11 +7508,6 @@ async function renderMe(myEpoch) {
       <span class="me-arrow">›</span>
     </a>
 
-    <a class="me-item me-item-link" href="#/me/path">
-      <span class="me-ico">${ME_ICONS.journal}</span>
-      <span class="me-label">我的诗路</span>
-      <span class="me-arrow">›</span>
-    </a>
     <a class="me-item me-item-link" href="#/discover/mine">
       <span class="me-ico">${ME_ICONS.discover}</span>
       <span class="me-label">我参与的</span>
@@ -7778,14 +7595,6 @@ function renderMeSettings(myEpoch) {
   const visEntry = $('#vis-manage-entry');
   if (visEntry) visEntry.onclick = () => openVisibilitySheet(myEpoch);
   fillHealth(myEpoch);
-}
-
-// 我的诗路二级页：内容布局完全沿用 renderMyPath，不改动。
-function renderMePath(myEpoch, focus = '') {
-  viewEl.innerHTML = `<div class="me-subhead"><button class="back" data-back-me type="button">‹ 我的</button><b>我的诗路</b></div>
-  <div id="me-path-body"><div class="mypath">${loading('整理你的诗路…')}</div></div>`;
-  bindBackMe();
-  renderMyPath(myEpoch, focus, $('#me-path-body'));
 }
 
 function bindBackMe() {
@@ -9706,24 +9515,9 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#me-msg-row')) openNotificationSheet();
 });
 /* ---------- 「回响」S2：待续主轴 + 三块压缩辅线 ---------- */
-// 只追加在「我的诗路」底部与对应原树下；首页、讨论广场、帖子详情、我的主页面均不改。
-// 诗句正文一律按 verse_id 从主库回查，点诗句走全局诗文弹层委托。
+// 仅保留对应原树下的待续入口；诗句正文一律按 verse_id 从主库回查，点诗句走全局诗文弹层委托。
 const echoState = {
   openPend: new Set(),
-  openLink: '',
-  echoIdx: 0,
-  echoOpen: false,
-  mainData: null,
-  publicData: null,
-  echoPool: [],
-  nuPick: '',
-  nuDone: null,
-  nuText: '',
-  nuAnswer: '',
-  nuItem: null,
-  nuResult: null,
-  detects: {},
-  askDetect: null,
 };
 
 function ecVerseHtml(v) {
@@ -9765,156 +9559,6 @@ function ecPendingHtml(p, i, compact = false) {
   </div>`;
 }
 
-function ecRenderMain(root, data) {
-  if (!root) return;
-  echoState.mainData = data;
-  const items = data.items || [];
-  if (!items.length) { root.innerHTML = ''; return; }
-  const answered = items.reduce((n, p) => n + (p.replies || []).length, 0);
-  root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
-    <button type="button" class="ec-card ec-main ec-goto-topics" data-ec-topics>
-      <b>${items.length} 个话题 · ${answered} 条回答</b><span class="ec-chev">›</span>
-    </button>
-  </div>`;
-}
-
-function ecRenderEcho(root, data) {
-  if (!root) return;
-  const pool = echoState.echoPool;
-  if (!pool.length) { root.innerHTML = ''; return; }
-  const item = pool[echoState.echoIdx % pool.length];
-  const asked = /吗|呢|？|哪里|什么|如何|哪些/.test(item.content || '');
-  root.innerHTML = `<div class="ec-sec ec-sub">
-    <div class="sec-title"><span>当时的话</span><em>顺手回看</em></div>
-    <div class="ec-card" style="padding:11px 12px">
-      <div class="ec-echo-head"><span class="ec-echo-tag">你写过</span><span class="ec-pend-meta">${esc(item.date || '')}</span></div>
-      <p class="ec-echo-text ${echoState.echoOpen ? 'open' : ''}">${disp(item.content || '')}</p>
-      ${(item.links || []).length ? `<div class="ec-mini-links">${item.links.slice(0, 4).map((v) => `<button type="button" class="ec-mini-link poem-look" data-verse-id="${esc(v.verse_id || '')}" data-focus="${esc(v.quote || '')}">${disp(v.quote || '')}</button>`).join('')}</div>` : ''}
-      <div class="ec-echo-acts">
-        <button type="button" class="ec-btn" data-ec-echo="next">换一条</button>
-        <button type="button" class="ec-btn" data-ec-echo="open">${echoState.echoOpen ? '收起' : '展开'}</button>
-        ${asked ? '<button type="button" class="ec-linkbtn" data-ec-jump>这条里有你问过的话 → 去待续</button>' : ''}
-      </div>
-    </div>
-  </div>`;
-}
-
-function ecRenderLinks(root, data) {
-  if (!root) return;
-  const items = data.items || [];
-  if (!items.length) { root.innerHTML = ''; return; }
-  root.innerHTML = `<div class="ec-sec ec-sub">
-    <div class="sec-title"><span>你曾把这几句连在一起</span><em>答案的来处 · 点开看</em></div>
-    ${items.map((g) => {
-      const open = echoState.openLink === g.node_id;
-      return `<div class="ec-card ec-lg ${open ? 'open' : ''}" style="padding:10px 12px;margin-bottom:7px">
-        <button type="button" class="ec-lg-head" data-ec-link="${esc(g.node_id)}"><span class="ec-pend-meta">${esc(g.date || '')}</span><span class="ec-pend-meta">${g.links.length} 句${open ? ' ▴' : ' ▾'}</span></button>
-        <p class="ec-lg-text">${disp(g.content || '')}</p>
-        ${open ? `<div class="ec-lg-body">${g.links.map(ecVerseHtml).join('')}</div>` : ''}
-      </div>`;
-    }).join('')}
-  </div>`;
-}
-
-function ecRenderTaste(root, data) {
-  if (!root) return;
-  const poets = data.poets || [];
-  const themes = data.themes || [];
-  if (!poets.length && !themes.length) { root.innerHTML = ''; return; }
-  root.innerHTML = `<div class="ec-sec ec-sub">
-    <div class="sec-title"><span>我的兴趣地图</span><em>自己写出的目录</em></div>
-    <div class="ec-card" style="padding:11px 12px">
-      <div class="ec-map">${poets.map((p) => `<button type="button" class="ec-poet" data-ec-poet="${esc(p.name)}">${disp(p.name)} ${p.count}</button>`).join('')}</div>
-      ${themes.length ? `<p class="ec-themes">${themes.map((t) => disp(t.name)).join(' · ')}</p>` : ''}
-    </div>
-  </div>`;
-}
-
-function ecRenderNewbie(root, data) {
-  if (!root) return;
-  const items = data.items || [];
-  if (!items.length) { root.innerHTML = ''; return; }
-  const picks = items.filter((p) => /夫妻|心情|劳动/.test(p.question || '')).slice(0, 3);
-  const list = picks.length ? picks : items.slice(0, 3);
-  if (!echoState.nuPick || !list.some((p) => p.id === echoState.nuPick)) echoState.nuPick = list[0].id;
-  const chosen = list.find((p) => p.id === echoState.nuPick) || list[0];
-
-  let result = '';
-  if (echoState.nuDone === 'answer' && echoState.nuAnswer) {
-    const first = (chosen.answers || [])[0];
-    result = `<div class="ec-sec"><div class="ec-card ec-result" style="padding:12px">
-      <p class="ec-result-cap">你的回答已接上去</p>
-      <p>${disp(echoState.nuAnswer)}</p>
-      <p class="ec-pend-meta">和${disp(chosen.asker || '')}的问题「${disp(chosen.short || chosen.question)}」并列在同一条待续下</p>
-    </div>
-    ${first ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">同时，古人应了你一句</p>${ecVerseHtml(first)}</div>` : ''}
-    <div class="ec-lit">你写下的这句，也进入了你自己的<b>「旧句回响」</b>。第二次来，这里会用你自己的话接你。</div>
-  </div>`;
-  } else if (echoState.nuDone === 'ask' && echoState.nuResult) {
-    const r = echoState.nuResult;
-    result = `<div class="ec-sec">
-      ${r.ancient ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">古人的话</p>${ecVerseHtml(r.ancient)}</div>` : ''}
-      ${r.old ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">一个真人也这么写过</p><p>${disp(r.old.text)}</p><p class="ec-pend-meta">${disp(r.old.author || '')} · ${esc(r.old.date)}</p></div>` : `<div class="ec-empty">${disp(r.empty_text || '这里暂时只有一个人在写，你可以看看他都在想什么')}</div>`}
-      ${r.old ? `<div class="ec-lit">你写下的这句，已经进入你的<b>「旧句回响」</b>。第二次来，这里会用你自己的话接你。</div>` : ''}
-    </div>`;
-  }
-
-  echoState.openPend.add(String(chosen.id));
-  root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
-    <div class="sec-title"><span>先接一句</span><em>这里已经有人问过</em></div>
-    <div class="ec-card ec-main">${list.map((p) => ecPendingHtml(p, p.id, true)).join('')}</div>
-  </div>
-  <div class="ec-sec ec-sub">
-    <div class="sec-title"><span>或者，自己写一句</span><em>没有回响就诚实说空</em></div>
-    <div class="ec-card ec-ask" style="padding:11px 12px">
-      <textarea id="ec-ask-text" placeholder="今天想说点什么？">${esc(echoState.nuText)}</textarea>
-      ${detectBoxHtml()}
-      <div class="ec-echo-acts"><button type="button" class="ec-btn primary" data-ec-ask>写下来</button></div>
-    </div>
-  </div>
-  ${result}`;
-  ecBindDetects(root);
-}
-
-function ecBindDetects(root) {
-  echoState.detects = {};
-  root.querySelectorAll('.ec-reply-box').forEach((box) => {
-    const ta = $('textarea', box);
-    const key = ta && ta.dataset.ecReply;
-    if (ta && key) echoState.detects[key] = bindDetectBox({ el: box, noteEl: ta });
-  });
-  const ask = $('#ec-ask-text', root);
-  echoState.askDetect = ask ? bindDetectBox({ el: ask.closest('.ec-ask'), noteEl: ask }) : null;
-}
-
-async function ecLoad(body, myEpoch, isNew) {
-  const root = $('#ec-root', body);
-  if (!root) return;
-  const [publicData, echoData, linksData, tasteData] = await Promise.all([
-    api('/echo/pending').catch(() => ({ items: [] })),
-    api('/me/echo').catch(() => ({ pool: [] })),
-    api('/me/links').catch(() => ({ items: [] })),
-    api('/me/taste').catch(() => ({ poets: [], themes: [] })),
-  ]);
-  if (epoch !== myEpoch) return;
-  echoState.publicData = publicData;
-  echoState.linksData = linksData;
-  echoState.echoPool = echoData.pool || (echoData.item ? [echoData.item] : []);
-  if (isNew) {
-    root.innerHTML = '<div id="ec-new"></div>';
-    ecRenderNewbie($('#ec-new', root), publicData);
-    return;
-  }
-  const mine = await api('/me/pending').catch(() => ({ items: [], answered: 0 }));
-  if (epoch !== myEpoch) return;
-  root.innerHTML = '<div id="ec-main"></div><div id="ec-echo"></div><div id="ec-links"></div><div id="ec-taste"></div>';
-  if (!echoState.openPend.size && mine.items?.length) echoState.openPend.add(String(mine.items[0].id));
-  ecRenderMain($('#ec-main', root), mine);
-  ecRenderEcho($('#ec-echo', root), echoData);
-  ecRenderLinks($('#ec-links', root), linksData);
-  ecRenderTaste($('#ec-taste', root), tasteData);
-}
-
 async function ecPostAnswer(questionNodeId, treeId, text, links = []) {
   if (!session.token) { toast('登录后即可接一句'); navigate('/me'); return false; }
   try {
@@ -9935,91 +9579,6 @@ async function ecPostAnswer(questionNodeId, treeId, text, links = []) {
     toast(err.message || '补一句失败');
     return false;
   }
-}
-
-function ecHandleClick(event, body, myEpoch, isNew) {
-  if (event.target.closest('[data-verse-id]')) return false;
-  if (event.target.closest('[data-ec-topics]')) {
-    plazaTab = 'topics';
-    navigate('/discover');
-    return true;
-  }
-  const tree = event.target.closest('[data-ec-tree]');
-  if (tree) {
-    event.preventDefault(); event.stopPropagation();
-    navigate(`/tree/${encodeURIComponent(tree.dataset.ecTree)}`);
-    return true;
-  }
-  const pend = event.target.closest('[data-ec-pend]');
-  if (pend) {
-    const key = String(pend.dataset.ecPend);
-    if (echoState.openPend.has(key)) echoState.openPend.delete(key);
-    else echoState.openPend.add(key);
-    if (isNew) ecRenderNewbie($('#ec-new', body), echoState.publicData);
-    else ecRenderMain($('#ec-main', body), echoState.mainData);
-    return true;
-  }
-  const send = event.target.closest('[data-ec-send]');
-  if (send) {
-    const key = String(send.dataset.ecSend);
-    const ta = $(`[data-ec-reply="${CSS.escape(key)}"]`, body);
-    const val = ta ? ta.value.trim() : '';
-    if (!val) { toast('先写一句'); return true; }
-    const list = (isNew ? echoState.publicData?.items : echoState.mainData?.items) || [];
-    const p = list.find((x) => String(x.id) === String(key));
-    if (!p) return true;
-    const links = echoState.detects && echoState.detects[key] ? echoState.detects[key].links() : [];
-    if (isNew) {
-      ecPostAnswer(p.question_node_id, p.tree_id, val, links).then((ok) => {
-        if (!ok) return;
-        echoState.nuDone = 'answer';
-        echoState.nuAnswer = val;
-        echoState.nuItem = p;
-        echoState.openPend.add(String(p.id));
-        ecRenderNewbie($('#ec-new', body), echoState.publicData);
-      });
-    } else {
-      ecPostAnswer(p.question_node_id, p.tree_id, val, links).then((ok) => {
-        if (ok) ecLoad(body, myEpoch, false);
-      });
-    }
-    return true;
-  }
-  const echoAct = event.target.closest('[data-ec-echo]');
-  if (echoAct) {
-    if (echoAct.dataset.ecEcho === 'next') echoState.echoIdx++;
-    else echoState.echoOpen = !echoState.echoOpen;
-    ecRenderEcho($('#ec-echo', body), {});
-    return true;
-  }
-  if (event.target.closest('[data-ec-jump]')) {
-    plazaTab = 'topics';
-    navigate('/discover');
-    return true;
-  }
-  const link = event.target.closest('[data-ec-link]');
-  if (link) {
-    echoState.openLink = echoState.openLink === link.dataset.ecLink ? '' : link.dataset.ecLink;
-    ecRenderLinks($('#ec-links', body), echoState.linksData || {});
-    return true;
-  }
-  const poet = event.target.closest('[data-ec-poet]');
-  if (poet) { toast(`你为「${poet.dataset.ecPoet}」写下过自己的记录`); return true; }
-  if (event.target.closest('[data-ec-ask]')) {
-    const ta = $('#ec-ask-text', body);
-    const val = ta ? ta.value.trim() : '';
-    if (!val) { toast('先写一句'); return true; }
-    echoState.nuText = val;
-    api('/echo/first?q=' + encodeURIComponent(val), { token: '' })
-      .then((res) => {
-        echoState.nuDone = 'ask';
-        echoState.nuResult = res;
-        ecRenderNewbie($('#ec-new', body), echoState.publicData);
-      })
-      .catch(() => toast('稍后再试'));
-    return true;
-  }
-  return false;
 }
 
 // 树下待续入口：只在该问题所属树出现，不动诗卡与原有回复排版。

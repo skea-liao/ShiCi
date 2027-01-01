@@ -513,11 +513,6 @@ body.pf-sel-dragging .pf-sel-handles *{pointer-events:none !important}
 }
 .clue-chip:active{opacity:.65}
 
-/* ── 我的诗路 · 成就首页 ──
-   核心：把「我写的东西」放第一屏，形成写得更多→展示更多→更愿写的正循环。
-   全部复用朱砂一色与现有卡片语言，不引入新颜色。 */
-.mypath{padding:2px 0}
-
 /* 灵感页首屏人物志展示框：登录/未登录常驻，读一段好文，一键看全部人物 */
 .pfeat{
   background:var(--card);border:1px solid var(--line);border-radius:14px;
@@ -745,39 +740,6 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
   .ob-ring,.ob-card-in,.ob-tag,.ob-mock-caret{animation:none!important}
 }
 
-.mp-primary{margin-top:16px}
-
-/* 成就条：一行「N 句心事 · N 首诗词」，紧凑留白、墨色呈现，点各半展开对应流 */
-.mp-hero{
-  display:flex;align-items:center;
-  background:linear-gradient(135deg,#f5f0e8,var(--card));
-  border:1px solid var(--line);border-radius:11px;
-  padding:11px 6px;margin:10px 0 2px;box-shadow:var(--shadow);
-}
-.mp-stat{
-  flex:1;display:flex;align-items:baseline;justify-content:center;gap:4px;
-  background:none;border:0;padding:0;font-family:inherit;cursor:pointer;
-  -webkit-tap-highlight-color:transparent;
-}
-.mp-stat:active{opacity:.6}
-.mp-stat b{font-size:calc(20px * var(--font-scale) * var(--viewport-scale));line-height:1;color:var(--ink);font-weight:600}
-.mp-stat span{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2)}
-.mp-sep{flex:0 0 auto;width:1px;height:14px;background:var(--line)}
-.mp-sec{margin-top:14px}
-.mp-sec .sec-title{margin-bottom:8px}
-.mypath .sec-title em{color:var(--ink-2)}
-.mp-more{font-style:normal;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);white-space:nowrap}
-.mp-recent{
-  background:var(--card);border:1px solid var(--line);border-radius:10px;
-  padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;
-}
-.mp-recent:active{background:var(--accent-soft)}
-.mp-recent-text{
-  font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));line-height:1.6;color:var(--ink);
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
-}
-.mp-recent-meta{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:6px;line-height:1.5}
-.mp-continue{color:var(--accent)}
 /* 「我遇到的诗」：复用手账卡版式，整卡可点写、诗句可点看全诗 */
 .node.encounter{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .node.encounter:active{background:var(--accent-soft)}
@@ -798,22 +760,6 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
   text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--line);
 }
 .pc-cc:active{color:var(--accent)}
-.mp-poems .node{margin-bottom:7px}
-.mp-expand{
-  display:block;width:100%;margin-top:2px;padding:8px 0;
-  background:none;border:none;font-family:inherit;cursor:pointer;
-  font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));
-  color:var(--accent);letter-spacing:.5px;-webkit-tap-highlight-color:transparent;
-}
-.mp-expand:active{opacity:.6}
-.mp-imagery{display:flex;flex-wrap:wrap;gap:7px}
-.mp-clue{
-  display:inline-flex;align-items:center;gap:5px;cursor:pointer;
-  font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--accent);
-  background:var(--accent-soft);border-radius:18px;padding:5px 11px;
-}
-.mp-clue:active{opacity:.65}
-.mp-clue i{font-style:normal;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--accent);opacity:.7}
 /* 接力输入框下的线索预览：轻量、不抢焦点，形态与树卡 chip 一致 */
 .clue-preview{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:-4px 0 9px}
 .clue-preview-label{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-right:2px}
@@ -1721,7 +1667,6 @@ html[data-theme="dark"] .search-go:active,
 html[data-theme="dark"] .pfeat-read:active{background:#b0674f}
 html[data-theme="dark"] .pfeat-all:active{background:#2a241e}
 html[data-theme="dark"] .poem .l{color:#d8cfc2}
-html[data-theme="dark"] .mp-hero{background:linear-gradient(135deg,#241f19,var(--card))}
 html[data-theme="dark"] .root-card{background:linear-gradient(135deg,#221d18,#2b211a)}
 html[data-theme="dark"] .pfeat{background-image:linear-gradient(150deg,rgba(236,228,216,.05),transparent 58%)}
 html[data-theme="dark"] .pfeat-kind[data-kind="chronicle"]{background:rgba(120,165,200,.16);color:#9cc0dc}
@@ -2395,10 +2340,6 @@ body.on-home .app-header{padding:11px 14px 9px}
 .people-foot{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:4px}
 .people-all{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--accent);font-weight:600}
 
-/* ── 我的 · 我的诗路 / 设置 ── */
-.me-tabs{margin:0 0 8px}
-.me-tabs .seg{display:block;text-align:center;padding:7px 0;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));letter-spacing:.5px;cursor:pointer;font-weight:400}
-.me-tabs .seg.on{font-weight:600}
 /* 我的主页面压进一屏：只收紧行高与间距，字号与配色沿用全站变量 */
 .me-page .me-item{
   min-height:calc(46px * var(--font-scale) * var(--viewport-scale));
@@ -2409,18 +2350,6 @@ body.on-home .app-header{padding:11px 14px 9px}
 .me-page .me-sep{margin:8px 2px 7px}
 .me-page .me-logout{padding:9px;margin-top:0}
 .me-page .me-profile-main b{font-size:calc(15px * var(--font-scale) * var(--viewport-scale))}
-.me-page .mp-hero{margin:8px 0 0;padding:8px 6px}
-.me-page .mp-stat b{font-size:calc(18px * var(--font-scale) * var(--viewport-scale))}
-.me-page .mp-sec{margin-top:11px}
-.me-page .mp-sec .sec-title{margin-bottom:6px}
-.me-page .mp-recent{padding:8px 11px;margin-bottom:6px}
-.me-page .mp-recent-text{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.55}
-.me-page .mp-recent-meta{margin-top:4px}
-.me-page .node{padding:8px 11px;margin-bottom:6px}
-.me-page .node .seed{font-size:calc(13px * var(--font-scale) * var(--viewport-scale));padding-bottom:5px;margin-bottom:5px}
-.me-page .node .prev{font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
-.me-page .mp-expand{padding:5px 0;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
-
 .page{--pg-warm:#f8eee5}
 /* ── 人物志群像页（v0.101.7）：同一处境不同回答 / 按活法看人物 / 深读 / 读者笔下 ── */
 .pg-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 1px 11px}
@@ -2787,9 +2716,6 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .admin-more:active{opacity:.7}
 .admin-empty{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 12px;text-align:center;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
 
-/* ===== 「回响」S2：待续主轴 + 三块压缩辅线（仅追加在「我的诗路」底部，原有区块不动） ===== */
-.ec-sec{display:block;min-width:0;margin-top:16px}
-.ec-sec .sec-title{margin-bottom:8px;min-width:0}
 .ec-card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);min-width:0}
 .ec-main{border-left:3px solid var(--accent);padding:3px 12px 8px}
 .ec-pend{border-bottom:1px solid var(--line);padding:10px 0}
@@ -2817,41 +2743,6 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .ec-answered{margin-top:8px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.7;color:var(--ink);background:var(--accent-soft);border-radius:9px;padding:7px 9px}
 .ec-answered.other{background:var(--subtle);border:1px solid var(--line)}
 .ec-answered small{display:block;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:2px}
-.ec-pend-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px;margin-top:2px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
-.ec-linkbtn{background:none;border:0;padding:0;font-family:inherit;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--accent);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-
-/* 辅线 1：当时的话（压缩） */
-.ec-echo-tag{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 7px}
-.ec-echo-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.ec-echo-text{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
-.ec-echo-text.open{-webkit-line-clamp:unset;display:block}
-.ec-mini-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
-.ec-mini-link{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);background:var(--subtle);border:1px solid var(--line);border-radius:7px;padding:3px 7px;cursor:pointer;font-family:inherit}
-.ec-echo-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px}
-/* 辅线 2：联想边（折叠） */
-.ec-lg{padding:10px 12px;margin-bottom:7px}
-.ec-lg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
-.ec-lg-text{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));line-height:1.6;color:var(--ink-2);margin-top:4px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-.ec-lg.open .ec-lg-text{-webkit-line-clamp:unset;display:block;color:var(--ink)}
-.ec-lg-body{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
-/* 辅线 3：兴趣地图（一行） */
-.ec-map{display:flex;flex-wrap:wrap;gap:5px}
-.ec-poet{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink);background:var(--subtle);border:1px solid var(--line);border-radius:7px;padding:4px 8px;cursor:pointer;font-family:inherit}
-.ec-themes{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);line-height:1.7;margin-top:7px;padding-top:6px;border-top:1px dashed var(--line)}
-
-/* 新用户第一跳：先接一句 */
-.ec-ask textarea{width:100%;min-height:64px;resize:none;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:9px 10px;font-family:inherit;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));line-height:1.7;outline:none}
-.ec-ask textarea:focus{border-color:var(--accent)}
-.ec-nu-pick{border-bottom:1px solid var(--line);padding:8px 0}
-.ec-nu-pick:last-child{border-bottom:0;padding-bottom:2px}
-.ec-nu-pick:first-child{padding-top:2px}
-.ec-nu-pick.on b{color:var(--accent)}
-.ec-result-cap{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.4px;margin-bottom:5px}
-.ec-result-cap::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
-.ec-result p{font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink);white-space:pre-wrap}
-.ec-lit{margin-top:2px;background:var(--accent-soft);border-radius:10px;padding:8px 10px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));line-height:1.7;color:var(--ink-2)}
-.ec-lit b{color:var(--accent)}
-.ec-empty{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));line-height:1.7;color:var(--ink-2);background:var(--subtle);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin-top:8px}
 /* 原树下的待续入口：只出现在对应树，不动诗卡与回复排版 */
 .ec-tree-card{margin:10px 0 14px;border-left:3px solid var(--accent)}
 .ec-tree-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
@@ -2895,7 +2786,5 @@ html[data-theme="dark"] .post-reply-bar button:active{background:#b0674f}
 .tp-sheet .sheet-acts .btn{flex:1 1 0;width:0;min-width:0;white-space:nowrap;letter-spacing:0;margin-top:0}
 .tp-sheet .sheet-acts .tp-use{background:var(--accent);color:#fff;border-color:var(--accent)}
 .ec-reply-box{flex:1;min-width:0}
-.ec-goto-topics{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:11px 12px;font-family:inherit;font-size:calc(13px * var(--font-scale));color:var(--ink);cursor:pointer}
-.ec-goto-topics b{font-size:calc(13px * var(--font-scale));font-weight:600}
 .we-detect-box{padding:0 14px 14px}
 .we-detect-proxy{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}

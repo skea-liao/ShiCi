@@ -97,7 +97,7 @@ def test_web_me_wechat_style_and_no_cache(client):
     assert "__t=${Date.now()}" in app       # GET 时间戳破缓存
     assert "openAccountSheet" in app        # 点头像看账号信息
     assert "function renderMeSettings(" in app  # 设置二级页
-    assert "function renderMePath(" in app      # 我的诗路二级页
+    assert "function bindBackMe()" in app      # 设置二级页返回条
     styles = client.get("/app/styles.css").text
     assert ".me-profile" in styles
     assert ".me-item{" in styles
@@ -426,49 +426,24 @@ def test_web_poem_sheet_layout_matches_root_card(client):
     assert "`《${disp(poemTitle)}》`" not in app
 
 
-def test_web_my_path_home(client):
-    """v0.57.0 灵感页合一：两个真实数字（写了多少句 / 关联多少首）+ 我写过的 + 我遇到的诗。"""
+def test_web_my_path_removed(client):
+    """「我的 · 我的诗路」模块已整体删除：无入口、无路由、无专属渲染与样式；数据接口保留。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    # 取消「我的诗路 / 我的手账」两个割裂分段，登录一屏、未登录进发现
-    assert "function renderMyPath(" in app
-    assert "['path', '我的诗路']" not in app
-    assert "renderJournal" not in app
-    # 「我的诗路」独立二级页，内容仍由 renderMyPath 原布局渲染
-    assert "renderMyPath(myEpoch, focus, $('#me-path-body'))" in app
-    assert 'href="#/me/path"' in app and 'href="#/me/settings"' in app
-    assert "path === '/me/path'" in app and "path === '/me/settings'" in app
-    assert "api('/me/overview?recent_limit=500&poems_limit=500')" in app
-    # 写引导已从灵感页移除，写功能由首页写想法与讨论广场入口承担
+    for gone in (
+        "renderMyPath", "renderMePath", "pathHero", "pathRecentCard", "pathClueChip",
+        "me/path", "/journal", "#me-path-body", "data-stat=\"written\"",
+        "data-expand=\"written\"", "id=\"home-notif\"", "ecLoad(", "ecRenderMain",
+    ):
+        assert gone not in app, gone
+    for gone in (".mypath{", ".mp-hero{", ".mp-stat{", ".mp-recent{", ".mp-expand{", ".mp-clue{"):
+        assert gone not in styles, gone
+    # 「我参与的」仍是回看自己发言的入口；后端聚合接口与数据保留不删
+    assert 'href="#/discover/mine"' in app
+    assert "api('/me/discussions')" in app
+    # 首页三块不受影响
     assert "此刻，你想说什么？" not in app and "data-write-prompt" not in app
     assert "openWriteSheet({ mode: 'free' })" in app
-    # 两个核心数字，严格等于两块列表；接力/起树不再分列
-    assert "function pathHero(" in app
-    assert 'data-stat="written"' in app and "<b>${written}</b>" in app
-    assert 'data-stat="poems"' in app and "<b>${poems}</b>" in app
-    assert "<b>${trees}</b>" not in app
-    assert "stats.written ?? recent.length" in app and "stats.poems ?? poems.length" in app
-    # 成就条压缩为一行「N 句心事 · N 首诗词」，去掉昵称标题与长回馈语
-    assert "<span>句心事</span>" in app and "<span>首诗词</span>" in app
-    assert "mp-hero-name" not in app and "mp-feedback" not in app and "你已经写下" not in app
-    # 新用户空状态：不展示 0 句/0 首空壳，改给「先借一句诗起笔」名篇卡
-    assert "const starters = data.starters || []" in app
-    assert "const isNew = !written && !poemsCount && !!starters.length" in app
-    assert "libraryResults = isNew ? starters : poems" in app
-    assert "先借一句诗起笔" in app and 'id="mp-starters"' in app
-    # 两条并列内容流：我写过的（具体评论）+ 我遇到的诗（诗句）
-    assert "我写过的" in app and "data-open-tree=\"${esc(item.tree_id)}\"" in app
-    assert "我遇到的诗" in app and "function poemEncounterCard(" in app
-    assert '<article class="node encounter"' in app  # 沿用原手账卡版式
-    assert 'data-expand="written"' in app and 'data-expand="poems"' in app
-    assert "loadHomePublic" not in app and "id=\"mp-public\"" not in app
-    # 意象 chip 复用全局委托
-    assert "data-clue-kind" in app and "data-idx-kind" in app
-    # 样式：朱砂一色系，无新颜色；字号统一走 --font-scale
-    assert ".mp-hero{" in styles and ".mp-sep{" in styles and ".mp-recent{" in styles
-    assert ".pfeat{" in styles and ".mp-stat{" in styles and ".mp-expand{" in styles
-    assert "color:var(--accent)" in styles
-    assert "calc(22px * var(--font-scale) * var(--viewport-scale))" in styles
 
 
 def test_web_desktop_layout(client):
@@ -644,7 +619,7 @@ def test_web_write_first_refactor(client):
     assert "path === '/discover'" in app
 
     # 首页人物志展示框与数字入口样式
-    assert ".pfeat{" in styles and ".mp-stat{" in styles
+    assert ".pfeat{" in styles and ".mp-stat{" not in styles
 
 
 def test_web_page_architecture_v041(client):
@@ -652,9 +627,8 @@ def test_web_page_architecture_v041(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 两个核心数字：写了多少句 / 关联多少首，就地展开对应内容流
-    assert "data-stat=\"written\"" in app and "data-stat=\"poems\"" in app
-    assert "data-expand=\"written\"" in app and "data-expand=\"poems\"" in app
+    # 原「我的诗路」数字与展开已随模块删除
+    assert "data-stat=\"written\"" not in app and "data-expand=\"written\"" not in app
 
     # 诗库「我遇到的诗」视图：scope 透传 + mine 模式 + /me/overview 全量 poems
     assert "path === '/library'" in app and "query.get('scope')" in app
@@ -694,9 +668,9 @@ def test_web_notifications_and_visibility_v042(client):
     assert "function focusNodeFromUrl(" in app
     assert "notif-focus" in app and ".cmt.notif-focus" in styles
 
-    # 首页消息提醒条
-    assert "id=\"home-notif\"" in app and "data-home-notif" in app
-    assert "api('/notifications?limit=10')" in app
+    # 消息提醒红点与消息列表仍在，诗路首页提醒条已随模块删除
+    assert "id=\"home-notif\"" not in app
+    assert "function openNotificationSheet(" in app
 
     # 可见性弹层从两按钮改为单按钮切换（乐观切换 + 失败回滚）
     assert "data-vis-toggle=" in app and "vis-switch" in app
@@ -714,10 +688,7 @@ def test_web_reply_pop_overlay_v043(client):
     html = client.get("/app/index.html").text
     version = (Path(__file__).resolve().parents[1] / "VERSION").read_text().strip()
 
-    # 首页取最新未读触发浮层（不再只看第一条，最新那条可能已读）
-    assert "api('/notifications?limit=10')" in app
-    assert "(data.items || []).find((n) => !n.is_read)" in app
-    assert "maybePopNotification(item)" in app
+    # 浮层组件保留（随「我的诗路」删除，首页不再主动拉取触发）
     assert "function maybePopNotification(" in app
 
     # 同一条通知按 id 会话去重，避免反复打扰
@@ -971,7 +942,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.107.3" in chronicle
+    assert "./chronicle_sushi.html?v=0.108.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -998,7 +969,7 @@ def test_web_inspire_people_feature_v0810(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
     # 首页三块（查诗词 / 写想法 / 读人物）替代旧轮播展示框；组件与文案保留
-    home = app[app.index("async function renderHome(myEpoch)"):app.index("async function renderMyPath(")]
+    home = app[app.index("async function renderHome(myEpoch)"):app.index("function poemCard(item, opt = {})")]
     assert 'id="home-search-box"' in home and 'id="home-write-box"' in home and 'id="home-people-box"' in home
     assert "peopleFeatureCard()" not in home
     assert "function peopleFeatureCard()" in app
@@ -1011,9 +982,8 @@ def test_web_inspire_people_feature_v0810(client):
     prose = re.sub(r"\[\[(?:v:[^|\]]+\|)?([^\]]+)\]\]", r"\1", "\n".join(profile_prose(PROFILES[0])))
     excerpt = app.split("const PEOPLE_FEATURE_EXCERPT = '")[1].split("';")[0]
     assert excerpt in prose
-    # 心事与诗词数保留（现位于「我的 · 我的诗路」），写引导删除
-    assert "pathHero(written, poemsCount)" in app
-    assert "function pathHero(" in app and "<span>句心事</span>" in app and "<span>首诗词</span>" in app
+    # 写引导删除，诗路数字卡随模块删除
+    assert "pathHero(" not in app and "句心事" not in app
     assert "write-prompt" not in app and "此刻，你想说什么？" not in app
     assert ".pfeat{" in styles and ".pfeat-hit{" in styles and ".pfeat-all{" in styles
     assert ".write-prompt{" not in styles
@@ -1099,7 +1069,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.107.3" in app
+    assert "./novel_xinqiji/index.html?v=0.108.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1158,7 +1128,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.107.3" in app
+    assert "./novel_xinqiji/index.html?v=0.108.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1277,10 +1247,8 @@ def test_web_home_search_first_and_muted_others_v0885(client):
     assert "color:var(--ink-2)" in chip
     assert "background:var(--ink-2);color:#fff" in styles
     # 首页心事/诗词数转墨色，「既读诗，也读人」在 v0.89.0 提为朱砂实心主按钮
-    assert "color:var(--ink);font-weight:600" in styles.split(".mp-stat b{")[1].split("}")[0]
     read = styles.split(".pfeat-read{")[1].split("}")[0]
     assert "color:#fff;background:var(--accent)" in read and "font-weight:700" in read
-    assert ".mypath .sec-title em{color:var(--ink-2)}" in styles
 
 
 def test_web_home_title_and_tools_consolidated_v0887(client):
@@ -1312,10 +1280,8 @@ def test_web_home_title_and_tools_consolidated_v0887(client):
     # 3. 「读苏轼全篇 ›」按钮去掉，换成「既读诗，也读人」
     assert "读苏轼全篇" not in app
     assert '<a class="pfeat-read" href="#/profile/${encodeURIComponent(\'苏轼\')}">既读诗，也读人</a>' in app
-    # 4. 「我写过的」移到心事数/诗词数上方
-    home = app[app.index("async function renderMyPath("):app.index("function pathHero(")]
-    assert home.index("<span>我写过的</span>") < home.index("pathHero(written, poemsCount)")
-    assert home.index("pathHero(written, poemsCount)") < home.index("<span>我遇到的诗</span>")
+    # 4. 「我的诗路」已整体删除
+    assert "pathHero" not in app and "我写过的" not in app
 
 
 def test_web_comment_tab_and_page_v0889(client):
@@ -1505,8 +1471,8 @@ def test_unified_comment_spec_everywhere_v01013(client):
     assert app.count("${renderLinkedText(item.content, item.verse_links, item.anchor || null)}") == 1
     assert app.count("clueChips(item.clues)") == 1
     assert app.count("commentCard(") == 6      # 1 定义 + 5 个展示点（v0.104.0 评论页改为讨论广场帖子流）
-    assert app.count("detectBoxHtml()") == 10  # 1 定义 + 9 个正文输入点（统一识别）
-    assert app.count("bindDetectBox({") == 10  # 1 定义 + 9 个正文输入点（统一识别）
+    assert app.count("detectBoxHtml()") == 9  # 1 定义 + 8 个正文输入点（统一识别）
+    assert app.count("bindDetectBox({") == 8  # 1 定义 + 7 处绑定（统一识别）
 
     # 5 个展示点：树页、划线主评论+回复、共读、作者页、全诗弹层
     assert "return commentCard({ ...node, anchor }" in app
@@ -1759,27 +1725,20 @@ def test_desktop_home_layout_v010416(client):
 
 
 def test_echo_s2_assets(client):
-    """「回响」S2：待续主轴与三块辅线的前端逻辑、样式与接口均在位。"""
+    """「我的诗路」删除后，仅保留对应原树下的待续入口与统一识别输入。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
-    for needle in (
-        "/me/pending", "/me/echo", "/me/links", "/me/taste",
-        "/echo/pending", "/echo/first", "ecRenderTreePend", "ecPostAnswer",
-    ):
+    for needle in ("/echo/pending", "ecRenderTreePend", "ecPendingHtml", "ecPostAnswer"):
         assert needle in app
-    assert "ecLoad(body, myEpoch, isNew)" in app
+    for gone in ("ecLoad(", "ecRenderMain", "ecRenderEcho", "ecRenderLinks", "ecRenderTaste", "ecRenderNewbie", "ecHandleClick", "data-ec-topics"):
+        assert gone not in app, gone
     assert ".ec-main{" in styles and ".ec-pend-q{" in styles and ".ec-tree-card{" in styles
     assert "--subtle:#faf6ef" in styles and "--subtle:#241f19" in styles
-    # 回归：辅线区块不能用 .sub，否则撞上回复楼层的全局 .sub{display:flex}
-    assert 'class="ec-sec sub"' not in app
-    assert ".ec-sec{display:block;min-width:0" in styles
-    # 回归：待续展开/补一句的键必须统一为稳定字符串 id，不能混用数字索引
+    # 待续展开/补一句的键统一为稳定字符串 id，不能混用数字索引
     assert "const key = String(i);" in app
-    assert "ecPendingHtml(p, p.id, true)" in app
-    assert "data-ec-topics" in app  # 我的诗路收成一行，待续归位到讨论广场
     assert "const key = String(pend.dataset.ecPend);" in app
-    assert "const key = String(send.dataset.ecSend);" in app
-    # 回归：带 data-verse-id 的诗句按钮不能被全局 button 拦截挡住弹层
+    assert "const i = Number(send.dataset.ecSend.replace('tree-', ''));" in app
+    # 带 data-verse-id 的诗句按钮不能被全局 button 拦截挡住弹层
     assert "if (btn && !btn.matches('[data-verse-id]')) return;" in app
 
 

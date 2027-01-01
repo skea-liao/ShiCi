@@ -66,7 +66,7 @@ def test_people_featured_frontend_contract(client):
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    home = app[app.index("async function renderHome(myEpoch)"):app.index("async function renderMyPath(")]
+    home = app[app.index("async function renderHome(myEpoch)"):app.index("function poemCard(item, opt = {})")]
     # 首页改版后轮播暂不在前端展示；组件与后端接口保留备用
     assert "mountPeopleFeatureCarousel" not in home
     assert "peopleFeatureCard()" not in home
