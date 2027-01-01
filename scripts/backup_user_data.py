@@ -35,6 +35,8 @@ USER_TABLES = [
     "user_activity",
     "profile_note",
     "profile_work",
+    "my_pending",
+    "my_link",
 ]
 
 

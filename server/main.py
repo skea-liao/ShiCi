@@ -70,6 +70,7 @@ from server import people_guide as people_guide_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
 from server import search_hot as search_hot_mod
+from server import echo as echo_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed, my_discussions
@@ -119,6 +120,8 @@ async def lifespan(_: FastAPI):
     conn = connect()
     try:
         init_schema(conn)
+        if echo_mod.enabled():
+            echo_mod.init_echo_seed(conn)
     finally:
         conn.close()
     # 启动即结算当天主题，避免榜单停在历史快照；空库时写入 0 条，幂等无副作用。
@@ -2605,6 +2608,79 @@ def me_ping(user: dict = Depends(require_user), conn=Depends(get_db)):
     """应用打开时上报活跃（每日去重），并刷新最后活跃时间。"""
     admin_mod.touch_activity(conn, user["id"])
     return {"ok": True}
+
+
+def _echo_guard() -> None:
+    if not echo_mod.enabled():
+        raise ApiError("NOT_FOUND", 404, "回响未开启")
+
+
+@app.get("/api/v1/me/pending")
+def me_pending(user: dict = Depends(require_user), conn=Depends(get_db)):
+    """待续主轴：本人及公开树上的真实提问、人工核对答案与接上的回答。"""
+    _echo_guard()
+    return echo_mod.pending_for_user(conn, user)
+
+
+@app.get("/api/v1/me/echo")
+def me_echo(day: str = Query(default=""), user: dict = Depends(require_user), conn=Depends(get_db)):
+    """辅线：当日一条「旧句回响」＋其中引用句。"""
+    _echo_guard()
+    return echo_mod.echo_for_user(conn, user["id"], day)
+
+
+@app.get("/api/v1/me/links")
+def me_links(
+    verse_id: str = Query(default=""),
+    node_id: str = Query(default=""),
+    user: dict = Depends(require_user),
+    conn=Depends(get_db),
+):
+    """辅线：用户亲手写的诗句联想边。"""
+    _echo_guard()
+    return echo_mod.link_groups_for_user(conn, user["id"], verse_id, node_id)
+
+
+@app.get("/api/v1/me/taste")
+def me_taste(user: dict = Depends(require_user), conn=Depends(get_db)):
+    """辅线：兴趣地图，全部来自自己的树与回复。"""
+    _echo_guard()
+    return echo_mod.taste_for_user(conn, user["id"])
+
+
+@app.get("/api/v1/echo/pending")
+def echo_pending(
+    tree_id: str = Query(default=""),
+    user: dict | None = Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """新用户／未登录可用：公开树上可接的待续问题；tree_id 用于树下入口。"""
+    _echo_guard()
+    data = echo_mod.pending_for_user(conn, user, tree_id)
+    items = [p for p in data["items"] if not p["private_tree"]]
+    return {
+        "items": items,
+        "total": len(items),
+        "answered": sum(1 for p in items if p["replies"]),
+    }
+
+
+@app.get("/api/v1/echo/first")
+def echo_first(
+    request: Request,
+    q: str = Query(default=""),
+    user: dict | None = Depends(optional_user),
+    conn=Depends(get_db),
+):
+    """新用户「自己写一句」：1 句古人＋1 条真人旧话，找不到就诚实说空。"""
+    _echo_guard()
+    ip = client_ip(request)
+    wait = echo_mod.echo_wait_seconds(ip)
+    if wait:
+        raise ApiError("RATE_LIMITED", 429, f"查询太频繁，请 {wait} 秒后再试")
+    result = echo_mod.first_echo(conn, q, (user or {}).get("id", ""))
+    echo_mod.record_echo_hit(ip)
+    return result
 
 
 @app.post("/api/v1/admin/login")

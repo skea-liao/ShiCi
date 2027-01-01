@@ -189,6 +189,35 @@ CREATE TABLE IF NOT EXISTS user_activity (
     last_at  TEXT NOT NULL,
     PRIMARY KEY (day, user_id)
 );
+
+-- 「回响」S2：待续话题（问题出自真实 node，答案按 verse_id 回查主库）
+CREATE TABLE IF NOT EXISTS my_pending (
+    id                TEXT PRIMARY KEY,
+    owner_id          TEXT NOT NULL,
+    question_node_id  TEXT NOT NULL,
+    tree_id           TEXT NOT NULL,
+    question          TEXT NOT NULL DEFAULT '',
+    note              TEXT NOT NULL DEFAULT '',
+    answer_verse_ids  TEXT NOT NULL DEFAULT '[]',
+    status            TEXT NOT NULL DEFAULT 'open',
+    created_at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_my_pending_owner ON my_pending(owner_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_my_pending_tree ON my_pending(tree_id);
+CREATE INDEX IF NOT EXISTS idx_my_pending_question ON my_pending(question_node_id);
+
+-- 「回响」S2：用户回复里人工核对出的诗句引用边
+CREATE TABLE IF NOT EXISTS my_link (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL,
+    source_node_id TEXT NOT NULL,
+    verse_id       TEXT NOT NULL,
+    quote          TEXT NOT NULL DEFAULT '',
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_my_link_user ON my_link(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_my_link_node ON my_link(source_node_id);
+CREATE INDEX IF NOT EXISTS idx_my_link_verse ON my_link(user_id, verse_id);
 """
 
 

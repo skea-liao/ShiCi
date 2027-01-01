@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.104.23';
-import { normalizeText } from './variants.js?v=0.104.23';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.104.23';
-import { openShareCard } from './share-card.js?v=0.104.23';
+import { T2S } from './t2s.js?v=0.105.0';
+import { normalizeText } from './variants.js?v=0.105.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.0';
+import { openShareCard } from './share-card.js?v=0.105.0';
 
 const API = '/api/v1';
 
@@ -2157,6 +2157,8 @@ async function renderMyPath(myEpoch, focus, container = null) {
         <div class="sec-title"><span>我的意象</span><em>顺着写过的意象读诗</em></div>
         <div class="mp-imagery">${imagery.map(pathClueChip).join('')}</div>
       </div>` : ''}
+
+      <div id="ec-root"></div>
     </div>`;
 
     function draw() {
@@ -2181,8 +2183,11 @@ async function renderMyPath(myEpoch, focus, container = null) {
         : '';
     }
     draw();
+    // 「回响」S2：只追加在原有区块之后，原有布局与交互不动
+    ecLoad(body, myEpoch, isNew);
 
     body.onclick = (event) => {
+      if (ecHandleClick(event, body, myEpoch, isNew)) return;
       // 消息提醒条 → 打开通知列表
       if (event.target.closest('[data-home-notif]')) {
         openNotificationSheet();
@@ -2903,10 +2908,13 @@ function drawTree(tree, viewMode) {
 
     ${rootCardHtml}
 
+    <div id="ec-tree-slot"></div>
+
     ${nodes.length ? branches : '<div class="empty">这个枝头还空着，来写第一条。</div>'}
   </section>`;
 
   bindTreeActions(tree, viewMode);
+  ecRenderTreePend(tree.id, $('#ec-tree-slot', viewEl));
 }
 
 function buildBranches(nodes, tree) {
@@ -5449,7 +5457,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.104.23`),
+      fetch(`./chronicle_sushi.html?v=0.105.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5543,7 +5551,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.104.23`),
+      fetch(`./novel_xinqiji/index.html?v=0.105.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -9495,6 +9503,340 @@ document.addEventListener('click', (event) => {
   if (event.target.closest('#theme-chip')) toggleTheme();
   if (event.target.closest('#me-msg-row')) openNotificationSheet();
 });
+/* ---------- 「回响」S2：待续主轴 + 三块压缩辅线 ---------- */
+// 只追加在「我的诗路」底部与对应原树下；首页、讨论广场、帖子详情、我的主页面均不改。
+// 诗句正文一律按 verse_id 从主库回查，点诗句走全局诗文弹层委托。
+const echoState = {
+  openPend: new Set([0]),
+  openLink: '',
+  echoIdx: 0,
+  echoOpen: false,
+  mainData: null,
+  publicData: null,
+  echoPool: [],
+  nuPick: '',
+  nuDone: null,
+  nuText: '',
+  nuAnswer: '',
+  nuItem: null,
+  nuResult: null,
+};
+
+function ecVerseHtml(v) {
+  const by = [v.author, v.title ? `《${v.title}》` : ''].filter(Boolean).join('');
+  return `<button type="button" class="ec-v poem-look" data-verse-id="${esc(v.verse_id || '')}" data-focus="${esc(v.quote || '')}" title="查看全诗">
+    <b>${disp(v.quote || '')}</b><span>${disp(by)}</span>
+  </button>`;
+}
+
+function ecPendingHtml(p, i, compact = false) {
+  const open = echoState.openPend.has(i);
+  const replies = p.replies || [];
+  const mine = replies.filter((r) => r.mine);
+  const others = replies.filter((r) => !r.mine);
+  const body = open ? `<div class="ec-pend-body">
+    ${p.note ? `<div class="ec-note">${disp(p.note)}</div>` : ''}
+    ${(p.answers || []).length ? `<p class="ec-cap">后来替你找到的 ${p.answers.length} 句</p>` : ''}
+    ${(p.answers || []).map(ecVerseHtml).join('')}
+    ${mine.concat(others).map((r) => `<div class="ec-answered ${r.mine ? '' : 'other'}">${disp(r.content)}<small>${r.mine ? '你的补充 · 已记在这条问题下，同步到原树' : `${disp(r.author || '')} 接了这句 · 和你的问题并列`}</small></div>`).join('')}
+    ${p.can_answer
+      ? `<div class="ec-reply-row">
+          <textarea data-ec-reply="${esc(i)}" placeholder="补一句你的回答…"></textarea>
+          <button type="button" class="ec-btn primary" data-ec-send="${esc(i)}">补上</button>
+        </div>`
+      : `<p class="ec-pend-meta">${p.private_tree ? '这是私密树里的问题，仅树主可接' : '登录后即可接一句'}</p>`}
+  </div>` : '';
+  const treeLink = compact ? '' : ` · <span class="ec-tree-link" data-ec-tree="${esc(p.tree_id)}">回到原树 ›</span>`;
+  return `<div class="ec-pend ${open ? 'open' : ''}">
+    <button type="button" class="ec-pend-q" data-ec-pend="${esc(i)}">
+      <span><b>${disp(p.short || p.question)}</b>
+        <span class="ec-pend-meta">${esc(p.date || '')} ${p.mine ? '你问过' : `${disp(p.asker || '')}问过`}${treeLink}${replies.length ? ' · 已接上' : ''}</span>
+      </span>
+      <span class="ec-chev">›</span>
+    </button>
+    ${body}
+  </div>`;
+}
+
+function ecRenderMain(root, data) {
+  if (!root) return;
+  echoState.mainData = data;
+  const items = data.items || [];
+  if (!items.length) { root.innerHTML = ''; return; }
+  root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
+    <div class="sec-title"><span>待续的话题</span><em>${items.length} 个问题 · 已接上 ${data.answered || 0} 条</em></div>
+    <div class="ec-card ec-main">${items.map((p, i) => ecPendingHtml(p, i)).join('')}
+      <div class="ec-pend-foot"><span>原树里也会挂同一条入口</span><span>问题都出自真实记录</span></div>
+    </div>
+  </div>`;
+}
+
+function ecRenderEcho(root, data) {
+  if (!root) return;
+  const pool = echoState.echoPool;
+  if (!pool.length) { root.innerHTML = ''; return; }
+  const item = pool[echoState.echoIdx % pool.length];
+  const asked = /吗|呢|？|哪里|什么|如何|哪些/.test(item.content || '');
+  root.innerHTML = `<div class="ec-sec sub">
+    <div class="sec-title"><span>当时的话</span><em>顺手回看</em></div>
+    <div class="ec-card" style="padding:11px 12px">
+      <div class="ec-echo-head"><span class="ec-echo-tag">你写过</span><span class="ec-pend-meta">${esc(item.date || '')}</span></div>
+      <p class="ec-echo-text ${echoState.echoOpen ? 'open' : ''}">${disp(item.content || '')}</p>
+      ${(item.links || []).length ? `<div class="ec-mini-links">${item.links.slice(0, 4).map((v) => `<button type="button" class="ec-mini-link poem-look" data-verse-id="${esc(v.verse_id || '')}" data-focus="${esc(v.quote || '')}">${disp(v.quote || '')}</button>`).join('')}</div>` : ''}
+      <div class="ec-echo-acts">
+        <button type="button" class="ec-btn" data-ec-echo="next">换一条</button>
+        <button type="button" class="ec-btn" data-ec-echo="open">${echoState.echoOpen ? '收起' : '展开'}</button>
+        ${asked ? '<button type="button" class="ec-linkbtn" data-ec-jump>这条里有你问过的话 → 去待续</button>' : ''}
+      </div>
+    </div>
+  </div>`;
+}
+
+function ecRenderLinks(root, data) {
+  if (!root) return;
+  const items = data.items || [];
+  if (!items.length) { root.innerHTML = ''; return; }
+  root.innerHTML = `<div class="ec-sec sub">
+    <div class="sec-title"><span>你曾把这几句连在一起</span><em>答案的来处 · 点开看</em></div>
+    ${items.map((g) => {
+      const open = echoState.openLink === g.node_id;
+      return `<div class="ec-card ec-lg ${open ? 'open' : ''}" style="padding:10px 12px;margin-bottom:7px">
+        <button type="button" class="ec-lg-head" data-ec-link="${esc(g.node_id)}"><span class="ec-pend-meta">${esc(g.date || '')}</span><span class="ec-pend-meta">${g.links.length} 句${open ? ' ▴' : ' ▾'}</span></button>
+        <p class="ec-lg-text">${disp(g.content || '')}</p>
+        ${open ? `<div class="ec-lg-body">${g.links.map(ecVerseHtml).join('')}</div>` : ''}
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function ecRenderTaste(root, data) {
+  if (!root) return;
+  const poets = data.poets || [];
+  const themes = data.themes || [];
+  if (!poets.length && !themes.length) { root.innerHTML = ''; return; }
+  root.innerHTML = `<div class="ec-sec sub">
+    <div class="sec-title"><span>我的兴趣地图</span><em>自己写出的目录</em></div>
+    <div class="ec-card" style="padding:11px 12px">
+      <div class="ec-map">${poets.map((p) => `<button type="button" class="ec-poet" data-ec-poet="${esc(p.name)}">${disp(p.name)} ${p.count}</button>`).join('')}</div>
+      ${themes.length ? `<p class="ec-themes">${themes.map((t) => disp(t.name)).join(' · ')}</p>` : ''}
+    </div>
+  </div>`;
+}
+
+function ecRenderNewbie(root, data) {
+  if (!root) return;
+  const items = data.items || [];
+  if (!items.length) { root.innerHTML = ''; return; }
+  const picks = items.filter((p) => /夫妻|心情|劳动/.test(p.question || '')).slice(0, 3);
+  const list = picks.length ? picks : items.slice(0, 3);
+  if (!echoState.nuPick || !list.some((p) => p.id === echoState.nuPick)) echoState.nuPick = list[0].id;
+  const chosen = list.find((p) => p.id === echoState.nuPick) || list[0];
+
+  let result = '';
+  if (echoState.nuDone === 'answer' && echoState.nuAnswer) {
+    const first = (chosen.answers || [])[0];
+    result = `<div class="ec-sec"><div class="ec-card ec-result" style="padding:12px">
+      <p class="ec-result-cap">你的回答已接上去</p>
+      <p>${disp(echoState.nuAnswer)}</p>
+      <p class="ec-pend-meta">和${disp(chosen.asker || '')}的问题「${disp(chosen.short || chosen.question)}」并列在同一条待续下</p>
+    </div>
+    ${first ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">同时，古人应了你一句</p>${ecVerseHtml(first)}</div>` : ''}
+    <div class="ec-lit">你写下的这句，也进入了你自己的<b>「旧句回响」</b>。第二次来，这里会用你自己的话接你。</div>
+  </div>`;
+  } else if (echoState.nuDone === 'ask' && echoState.nuResult) {
+    const r = echoState.nuResult;
+    result = `<div class="ec-sec">
+      ${r.ancient ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">古人的话</p>${ecVerseHtml(r.ancient)}</div>` : ''}
+      ${r.old ? `<div class="ec-card ec-result" style="padding:12px"><p class="ec-result-cap">一个真人也这么写过</p><p>${disp(r.old.text)}</p><p class="ec-pend-meta">${disp(r.old.author || '')} · ${esc(r.old.date)}</p></div>` : `<div class="ec-empty">${disp(r.empty_text || '这里暂时只有一个人在写，你可以看看他都在想什么')}</div>`}
+      ${r.old ? `<div class="ec-lit">你写下的这句，已经进入你的<b>「旧句回响」</b>。第二次来，这里会用你自己的话接你。</div>` : ''}
+    </div>`;
+  }
+
+  echoState.openPend.add(chosen.id);
+  root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
+    <div class="sec-title"><span>先接一句</span><em>这里已经有人问过</em></div>
+    <div class="ec-card ec-main">${list.map((p) => ecPendingHtml(p, p.id, true)).join('')}</div>
+  </div>
+  <div class="ec-sec sub">
+    <div class="sec-title"><span>或者，自己写一句</span><em>没有回响就诚实说空</em></div>
+    <div class="ec-card ec-ask" style="padding:11px 12px">
+      <textarea id="ec-ask-text" placeholder="今天想说点什么？">${esc(echoState.nuText)}</textarea>
+      <div class="ec-echo-acts"><button type="button" class="ec-btn primary" data-ec-ask>写下来</button></div>
+    </div>
+  </div>
+  ${result}`;
+}
+
+async function ecLoad(body, myEpoch, isNew) {
+  const root = $('#ec-root', body);
+  if (!root) return;
+  const [publicData, echoData, linksData, tasteData] = await Promise.all([
+    api('/echo/pending').catch(() => ({ items: [] })),
+    api('/me/echo').catch(() => ({ pool: [] })),
+    api('/me/links').catch(() => ({ items: [] })),
+    api('/me/taste').catch(() => ({ poets: [], themes: [] })),
+  ]);
+  if (epoch !== myEpoch) return;
+  echoState.publicData = publicData;
+  echoState.linksData = linksData;
+  echoState.echoPool = echoData.pool || (echoData.item ? [echoData.item] : []);
+  if (isNew) {
+    root.innerHTML = '<div id="ec-new"></div>';
+    ecRenderNewbie($('#ec-new', root), publicData);
+    return;
+  }
+  const mine = await api('/me/pending').catch(() => ({ items: [], answered: 0 }));
+  if (epoch !== myEpoch) return;
+  root.innerHTML = '<div id="ec-main"></div><div id="ec-echo"></div><div id="ec-links"></div><div id="ec-taste"></div>';
+  ecRenderMain($('#ec-main', root), mine);
+  ecRenderEcho($('#ec-echo', root), echoData);
+  ecRenderLinks($('#ec-links', root), linksData);
+  ecRenderTaste($('#ec-taste', root), tasteData);
+}
+
+async function ecPostAnswer(questionNodeId, treeId, text) {
+  if (!session.token) { toast('登录后即可接一句'); navigate('/me'); return false; }
+  try {
+    await api(`/trees/${encodeURIComponent(treeId)}/nodes`, {
+      method: 'POST',
+      body: {
+        parent_id: questionNodeId,
+        type: 'note',
+        content: text,
+        anchor_verse_id: '',
+        client_token: 'ec-' + questionNodeId + '-' + Date.now(),
+      },
+    });
+    toast('已补在这条问题下，同步到原树');
+    return true;
+  } catch (err) {
+    toast(err.message || '补一句失败');
+    return false;
+  }
+}
+
+function ecHandleClick(event, body, myEpoch, isNew) {
+  if (event.target.closest('[data-verse-id]')) return false;
+  const tree = event.target.closest('[data-ec-tree]');
+  if (tree) {
+    event.preventDefault(); event.stopPropagation();
+    navigate(`/tree/${encodeURIComponent(tree.dataset.ecTree)}`);
+    return true;
+  }
+  const pend = event.target.closest('[data-ec-pend]');
+  if (pend) {
+    const key = pend.dataset.ecPend;
+    if (echoState.openPend.has(key)) echoState.openPend.delete(key);
+    else echoState.openPend.add(key);
+    if (isNew) ecRenderNewbie($('#ec-new', body), echoState.publicData);
+    else ecRenderMain($('#ec-main', body), echoState.mainData);
+    return true;
+  }
+  const send = event.target.closest('[data-ec-send]');
+  if (send) {
+    const key = send.dataset.ecSend;
+    const ta = $(`[data-ec-reply="${key}"]`, body);
+    const val = ta ? ta.value.trim() : '';
+    if (!val) { toast('先写一句'); return true; }
+    const list = (isNew ? echoState.publicData?.items : echoState.mainData?.items) || [];
+    const p = list.find((x) => String(x.id) === String(key));
+    if (!p) return true;
+    if (isNew) {
+      ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
+        if (!ok) return;
+        echoState.nuDone = 'answer';
+        echoState.nuAnswer = val;
+        echoState.nuItem = p;
+        echoState.openPend.add(p.id);
+        ecRenderNewbie($('#ec-new', body), echoState.publicData);
+      });
+    } else {
+      ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
+        if (ok) ecLoad(body, myEpoch, false);
+      });
+    }
+    return true;
+  }
+  const echoAct = event.target.closest('[data-ec-echo]');
+  if (echoAct) {
+    if (echoAct.dataset.ecEcho === 'next') echoState.echoIdx++;
+    else echoState.echoOpen = !echoState.echoOpen;
+    ecRenderEcho($('#ec-echo', body), {});
+    return true;
+  }
+  if (event.target.closest('[data-ec-jump]')) {
+    echoState.openPend.add(0);
+    ecRenderMain($('#ec-main', body), echoState.mainData);
+    const el = $('#ec-pend-sec', body);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return true;
+  }
+  const link = event.target.closest('[data-ec-link]');
+  if (link) {
+    echoState.openLink = echoState.openLink === link.dataset.ecLink ? '' : link.dataset.ecLink;
+    ecRenderLinks($('#ec-links', body), echoState.linksData || {});
+    return true;
+  }
+  const poet = event.target.closest('[data-ec-poet]');
+  if (poet) { toast(`你为「${poet.dataset.ecPoet}」写下过自己的记录`); return true; }
+  if (event.target.closest('[data-ec-ask]')) {
+    const ta = $('#ec-ask-text', body);
+    const val = ta ? ta.value.trim() : '';
+    if (!val) { toast('先写一句'); return true; }
+    echoState.nuText = val;
+    api('/echo/first?q=' + encodeURIComponent(val), { token: '' })
+      .then((res) => {
+        echoState.nuDone = 'ask';
+        echoState.nuResult = res;
+        ecRenderNewbie($('#ec-new', body), echoState.publicData);
+      })
+      .catch(() => toast('稍后再试'));
+    return true;
+  }
+  return false;
+}
+
+// 树下待续入口：只在该问题所属树出现，不动诗卡与原有回复排版。
+async function ecRenderTreePend(treeId, slot) {
+  if (!slot) return;
+  try {
+    const data = await api('/echo/pending?tree_id=' + encodeURIComponent(treeId));
+    const items = (data.items || []).slice(0, 2);
+    if (!items.length) return;
+    const draw = () => {
+      slot.innerHTML = `<div class="ec-card ec-main ec-tree-card">
+        <div class="ec-tree-head"><b>待续的话题</b><span class="ec-pend-meta">这条树下有人问过</span></div>
+        ${items.map((p, i) => ecPendingHtml(p, 'tree-' + i, true)).join('')}
+      </div>`;
+    };
+    draw();
+    slot.onclick = (event) => {
+      if (event.target.closest('[data-verse-id]')) return;
+      const pend = event.target.closest('[data-ec-pend]');
+      if (pend) {
+        const key = pend.dataset.ecPend;
+        if (echoState.openPend.has(key)) echoState.openPend.delete(key);
+        else echoState.openPend.add(key);
+        draw();
+        return;
+      }
+      const send = event.target.closest('[data-ec-send]');
+      if (send) {
+        const i = Number(send.dataset.ecSend.replace('tree-', ''));
+        const p = items[i];
+        const ta = $(`[data-ec-reply="tree-${i}"]`, slot);
+        const val = ta ? ta.value.trim() : '';
+        if (!val) { toast('先写一句'); return; }
+        ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
+          if (ok) api(`/trees/${encodeURIComponent(treeId)}`).then((t) => {
+            if (activeTree && activeTree.id === t.id) drawTree(t, 'public');
+          }).catch(() => {});
+        });
+      }
+    };
+  } catch (_) {}
+}
+
 initPWA();
 syncScript();
 syncTheme();
