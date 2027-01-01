@@ -1229,6 +1229,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.105.3`：回响待续点击失效
 - `0.105.2`：回响辅线布局与点击
 - `0.105.1`：修复 /api/v1/me/pending 等回响接口的诗句完整性
 - `0.105.0`：新增 /api/v1/me/pending|echo|links|taste 与 /api/v1/echo/pending|first；my_pending / my_link 纳入备份

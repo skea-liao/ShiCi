@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.105.2';
-import { normalizeText } from './variants.js?v=0.105.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.2';
-import { openShareCard } from './share-card.js?v=0.105.2';
+import { T2S } from './t2s.js?v=0.105.3';
+import { normalizeText } from './variants.js?v=0.105.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.105.3';
+import { openShareCard } from './share-card.js?v=0.105.3';
 
 const API = '/api/v1';
 
@@ -5457,7 +5457,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.105.2`),
+      fetch(`./chronicle_sushi.html?v=0.105.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5551,7 +5551,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.105.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.105.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -9507,7 +9507,7 @@ document.addEventListener('click', (event) => {
 // 只追加在「我的诗路」底部与对应原树下；首页、讨论广场、帖子详情、我的主页面均不改。
 // 诗句正文一律按 verse_id 从主库回查，点诗句走全局诗文弹层委托。
 const echoState = {
-  openPend: new Set([0]),
+  openPend: new Set(),
   openLink: '',
   echoIdx: 0,
   echoOpen: false,
@@ -9530,7 +9530,8 @@ function ecVerseHtml(v) {
 }
 
 function ecPendingHtml(p, i, compact = false) {
-  const open = echoState.openPend.has(i);
+  const key = String(i);
+  const open = echoState.openPend.has(key);
   const replies = p.replies || [];
   const mine = replies.filter((r) => r.mine);
   const others = replies.filter((r) => !r.mine);
@@ -9541,14 +9542,14 @@ function ecPendingHtml(p, i, compact = false) {
     ${mine.concat(others).map((r) => `<div class="ec-answered ${r.mine ? '' : 'other'}">${disp(r.content)}<small>${r.mine ? '你的补充 · 已记在这条问题下，同步到原树' : `${disp(r.author || '')} 接了这句 · 和你的问题并列`}</small></div>`).join('')}
     ${p.can_answer
       ? `<div class="ec-reply-row">
-          <textarea data-ec-reply="${esc(i)}" placeholder="补一句你的回答…"></textarea>
-          <button type="button" class="ec-btn primary" data-ec-send="${esc(i)}">补上</button>
+          <textarea data-ec-reply="${esc(key)}" placeholder="补一句你的回答…"></textarea>
+          <button type="button" class="ec-btn primary" data-ec-send="${esc(key)}">补上</button>
         </div>`
       : `<p class="ec-pend-meta">${p.private_tree ? '这是私密树里的问题，仅树主可接' : '登录后即可接一句'}</p>`}
   </div>` : '';
   const treeLink = compact ? '' : ` · <span class="ec-tree-link" data-ec-tree="${esc(p.tree_id)}">回到原树 ›</span>`;
   return `<div class="ec-pend ${open ? 'open' : ''}">
-    <button type="button" class="ec-pend-q" data-ec-pend="${esc(i)}">
+    <button type="button" class="ec-pend-q" data-ec-pend="${esc(key)}">
       <span><b>${disp(p.short || p.question)}</b>
         <span class="ec-pend-meta">${esc(p.date || '')} ${p.mine ? '你问过' : `${disp(p.asker || '')}问过`}${treeLink}${replies.length ? ' · 已接上' : ''}</span>
       </span>
@@ -9565,7 +9566,7 @@ function ecRenderMain(root, data) {
   if (!items.length) { root.innerHTML = ''; return; }
   root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
     <div class="sec-title"><span>待续的话题</span><em>${items.length} 个问题 · 已接上 ${data.answered || 0} 条</em></div>
-    <div class="ec-card ec-main">${items.map((p, i) => ecPendingHtml(p, i)).join('')}
+    <div class="ec-card ec-main">${items.map((p) => ecPendingHtml(p, p.id)).join('')}
       <div class="ec-pend-foot"><span>原树里也会挂同一条入口</span><span>问题都出自真实记录</span></div>
     </div>
   </div>`;
@@ -9652,7 +9653,7 @@ function ecRenderNewbie(root, data) {
     </div>`;
   }
 
-  echoState.openPend.add(chosen.id);
+  echoState.openPend.add(String(chosen.id));
   root.innerHTML = `<div class="ec-sec" id="ec-pend-sec">
     <div class="sec-title"><span>先接一句</span><em>这里已经有人问过</em></div>
     <div class="ec-card ec-main">${list.map((p) => ecPendingHtml(p, p.id, true)).join('')}</div>
@@ -9688,6 +9689,7 @@ async function ecLoad(body, myEpoch, isNew) {
   const mine = await api('/me/pending').catch(() => ({ items: [], answered: 0 }));
   if (epoch !== myEpoch) return;
   root.innerHTML = '<div id="ec-main"></div><div id="ec-echo"></div><div id="ec-links"></div><div id="ec-taste"></div>';
+  if (!echoState.openPend.size && mine.items?.length) echoState.openPend.add(String(mine.items[0].id));
   ecRenderMain($('#ec-main', root), mine);
   ecRenderEcho($('#ec-echo', root), echoData);
   ecRenderLinks($('#ec-links', root), linksData);
@@ -9725,7 +9727,7 @@ function ecHandleClick(event, body, myEpoch, isNew) {
   }
   const pend = event.target.closest('[data-ec-pend]');
   if (pend) {
-    const key = pend.dataset.ecPend;
+    const key = String(pend.dataset.ecPend);
     if (echoState.openPend.has(key)) echoState.openPend.delete(key);
     else echoState.openPend.add(key);
     if (isNew) ecRenderNewbie($('#ec-new', body), echoState.publicData);
@@ -9734,8 +9736,8 @@ function ecHandleClick(event, body, myEpoch, isNew) {
   }
   const send = event.target.closest('[data-ec-send]');
   if (send) {
-    const key = send.dataset.ecSend;
-    const ta = $(`[data-ec-reply="${key}"]`, body);
+    const key = String(send.dataset.ecSend);
+    const ta = $(`[data-ec-reply="${CSS.escape(key)}"]`, body);
     const val = ta ? ta.value.trim() : '';
     if (!val) { toast('先写一句'); return true; }
     const list = (isNew ? echoState.publicData?.items : echoState.mainData?.items) || [];
@@ -9747,7 +9749,7 @@ function ecHandleClick(event, body, myEpoch, isNew) {
         echoState.nuDone = 'answer';
         echoState.nuAnswer = val;
         echoState.nuItem = p;
-        echoState.openPend.add(p.id);
+        echoState.openPend.add(String(p.id));
         ecRenderNewbie($('#ec-new', body), echoState.publicData);
       });
     } else {
@@ -9765,7 +9767,8 @@ function ecHandleClick(event, body, myEpoch, isNew) {
     return true;
   }
   if (event.target.closest('[data-ec-jump]')) {
-    echoState.openPend.add(0);
+    const first = echoState.mainData?.items?.[0];
+    if (first) echoState.openPend.add(String(first.id));
     ecRenderMain($('#ec-main', body), echoState.mainData);
     const el = $('#ec-pend-sec', body);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -9814,7 +9817,7 @@ async function ecRenderTreePend(treeId, slot) {
       if (event.target.closest('[data-verse-id]')) return;
       const pend = event.target.closest('[data-ec-pend]');
       if (pend) {
-        const key = pend.dataset.ecPend;
+        const key = String(pend.dataset.ecPend);
         if (echoState.openPend.has(key)) echoState.openPend.delete(key);
         else echoState.openPend.add(key);
         draw();
@@ -9824,7 +9827,7 @@ async function ecRenderTreePend(treeId, slot) {
       if (send) {
         const i = Number(send.dataset.ecSend.replace('tree-', ''));
         const p = items[i];
-        const ta = $(`[data-ec-reply="tree-${i}"]`, slot);
+        const ta = $(`[data-ec-reply="${CSS.escape(send.dataset.ecSend)}"]`, slot);
         const val = ta ? ta.value.trim() : '';
         if (!val) { toast('先写一句'); return; }
         ecPostAnswer(p.question_node_id, p.tree_id, val).then((ok) => {
