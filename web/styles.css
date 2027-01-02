@@ -1178,6 +1178,14 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .sheet-overlay.on .sheet{transform:none}
 /* 软键盘弹起时把整层底部抬到键盘上方，内容区同步收缩到可见高度 */
+/* 手动关联 / 改挂诗句：弹层一开始就落在中上，输入框不进入键盘区域 */
+.sheet-overlay.mid-sheet{align-items:flex-start}
+.sheet-overlay.mid-sheet .sheet{
+  margin-top:clamp(76px, 15vh, 150px);
+  border-radius:18px;
+  max-width:420px;
+  max-height:min(calc(var(--vvh, 100vh) - 100px), 62vh);
+}
 .sheet-overlay.on.kb-lift{bottom:var(--kb, 0px);transition:none}
 .sheet-overlay.on.kb-lift .sheet{
   max-height:max(160px, calc(var(--vvh, 100vh) - 16px));

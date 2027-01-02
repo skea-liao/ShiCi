@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.4';
-import { normalizeText } from './variants.js?v=0.110.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.4';
-import { openShareCard } from './share-card.js?v=0.110.4';
+import { T2S } from './t2s.js?v=0.110.5';
+import { normalizeText } from './variants.js?v=0.110.5';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.5';
+import { openShareCard } from './share-card.js?v=0.110.5';
 
 const API = '/api/v1';
 
@@ -5247,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.4`),
+      fetch(`./chronicle_sushi.html?v=0.110.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8243,7 +8243,7 @@ function applySheetKeyboard() {
     const kb = Math.max(viewportKb, need);
     ov.style.setProperty('--kb', `${kb}px`);
     ov.style.setProperty('--vvh', `${Math.round(vvHeight)}px`);
-    ov.classList.toggle('kb-lift', kb > 0 && hasInput && !ov.classList.contains('ver-overlay'));
+    ov.classList.toggle('kb-lift', kb > 0 && hasInput && !ov.classList.contains('ver-overlay') && !ov.classList.contains('mid-sheet'));
   });
 }
 
@@ -8263,7 +8263,7 @@ function initSheetKeyboard() {
         const active = document.activeElement;
         if (!active || !/^(INPUT|TEXTAREA)$/.test(active.tagName)) return;
         const ov = active.closest('.sheet-overlay');
-        if (!ov || ov.classList.contains('ver-overlay') || ov.classList.contains('kb-lift')) return;
+        if (!ov || ov.classList.contains('ver-overlay') || ov.classList.contains('mid-sheet') || ov.classList.contains('kb-lift')) return;
         const kb = Math.round(Math.min(window.innerHeight * 0.36, 340));
         ov.style.setProperty('--kb', `${kb}px`);
         ov.classList.add('kb-lift');
@@ -8281,9 +8281,9 @@ function initSheetKeyboard() {
   document.addEventListener('scroll', applySheetKeyboard, true);
 }
 
-function openSheet(html, { onClose, className = '' } = {}) {
+function openSheet(html, { onClose, className = '', placement = '' } = {}) {
   const overlay = document.createElement('div');
-  overlay.className = 'sheet-overlay';
+  overlay.className = `sheet-overlay${placement ? ` ${placement}` : ''}`;
   overlay.innerHTML = `<div class="sheet${className ? ` ${className}` : ''}" role="dialog" aria-modal="true">${html}</div>`;
   document.body.appendChild(overlay);
 
@@ -8590,7 +8590,7 @@ function openManualLink({ verseId, focus, range, onPick } = {}) {
   const { el, close } = openSheet(`<div class="sheet-head"><b>${range ? '改挂诗句' : '手动关联诗句'}</b><button class="sheet-x" data-close aria-label="关闭">×</button></div>
     ${range && range.text ? `<div class="anchor-note">选中文字：「${esc(range.text)}」</div>` : ''}
     <div class="field"><input type="text" data-ml-q maxlength="60" placeholder="搜诗句，例如：天生我材必有用"></div>
-    <div class="hits" data-ml-hits hidden></div>`);
+    <div class="hits" data-ml-hits hidden></div>`, { placement: 'mid-sheet' });
   const inputEl = $('[data-ml-q]', el);
   const hitsEl = $('[data-ml-hits]', el);
 
