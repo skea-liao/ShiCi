@@ -74,6 +74,7 @@ from server import echo as echo_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
 from server.feed import discover_feed, discover_stream, my_conversations, my_discussions
+from server.stars import add_star, my_stars, remove_star, star_ids
 from server.poem_stats import attach_poem_stats, comments_for_poem
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
@@ -2401,6 +2402,45 @@ def my_conversations_endpoint(
 def discover_stream_endpoint(conn=Depends(get_db)):
     """讨论页「最近」：公开树上的全部可见节点按时间混排（匿名可用）。"""
     return discover_stream(conn)
+
+
+@app.get("/api/v1/stars/ids")
+def star_ids_endpoint(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """我的星标 id 集合，供前端渲染星标态。"""
+    return star_ids(conn, user["id"])
+
+
+@app.get("/api/v1/stars")
+def my_stars_endpoint(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """我的收藏：作者 / 诗句 / 评论，按加星时间倒序带摘要。"""
+    return my_stars(conn, user["id"])
+
+
+@app.post("/api/v1/stars")
+def add_star_endpoint(
+    body: dict,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """加星标（幂等）。"""
+    return add_star(conn, user["id"], body.get("kind", ""), body.get("target_id", ""))
+
+
+@app.delete("/api/v1/stars/{kind}/{target_id}")
+def remove_star_endpoint(
+    kind: str,
+    target_id: str,
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """取消星标。"""
+    return remove_star(conn, user["id"], kind, target_id)
 
 
 @app.get("/api/v1/me/trees")

@@ -54,6 +54,16 @@ CREATE INDEX IF NOT EXISTS idx_node_tree_created ON node(tree_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_node_parent ON node(parent_id);
 CREATE INDEX IF NOT EXISTS idx_tree_owner_updated ON tree(owner_id, updated_at);
 
+CREATE TABLE IF NOT EXISTS star (
+    id             TEXT PRIMARY KEY,
+    user_id        TEXT NOT NULL,
+    kind           TEXT NOT NULL,
+    target_id      TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    UNIQUE(user_id, kind, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_star_user ON star(user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS theme (
     id            TEXT PRIMARY KEY,
     name          TEXT NOT NULL,

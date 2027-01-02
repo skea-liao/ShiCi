@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.6';
-import { normalizeText } from './variants.js?v=0.110.6';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.6';
-import { openShareCard } from './share-card.js?v=0.110.6';
+import { T2S } from './t2s.js?v=0.111.0';
+import { normalizeText } from './variants.js?v=0.111.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.111.0';
+import { openShareCard } from './share-card.js?v=0.111.0';
 
 const API = '/api/v1';
 
@@ -407,6 +407,7 @@ function resumePendingWrite(pending) {
 }
 // 登录成功后的统一出口：有未完成写作意图则回原页续写，否则照常刷新。
 function finishLoginAndResume() {
+  loadStars();
   const pending = takePendingWrite();
   if (!pending) { route(); return; }
   const target = normalizeHash(pending.returnPath || '#/');
@@ -873,9 +874,61 @@ function syncHeader() {
 function clearSession() {
   session.token = '';
   session.user = null;
+  for (const k of ['author', 'verse', 'comment']) starState[k].clear();
+  syncStarButtons();
   localStorage.removeItem('shici.token');
   localStorage.removeItem('shici.user');
   syncHeader();
+}
+
+// 星标收藏：作者 / 诗句 / 评论。登录后拉一次 id 集合，星标态即时同步到页面上所有按钮。
+let meTab = 'account'; // 我的页：账号 / 收藏
+const starState = { author: new Set(), verse: new Set(), comment: new Set() };
+const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>';
+function starIsOn(kind, id) {
+  return Boolean(starState[kind] && starState[kind].has(String(id)));
+}
+function starMark(kind, id, label = '') {
+  const on = starIsOn(kind, id);
+  return `<button type="button" class="star-btn${on ? ' on' : ''}" data-star data-kind="${esc(kind)}" data-id="${esc(id)}" aria-pressed="${on}" title="${on ? '取消星标' : '加星标'}" aria-label="${on ? '取消星标' : '加星标'}">${STAR_SVG}${label ? `<span>${label}</span>` : ''}</button>`;
+}
+function syncStarButtons() {
+  document.querySelectorAll('[data-star]').forEach((btn) => {
+    const on = starIsOn(btn.dataset.kind, btn.dataset.id);
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.title = on ? '取消星标' : '加星标';
+    btn.setAttribute('aria-label', btn.title);
+  });
+}
+async function loadStars() {
+  if (!session.token) return;
+  try {
+    const data = await api('/stars/ids');
+    for (const k of ['author', 'verse', 'comment']) {
+      starState[k] = new Set((data[k] || []).map(String));
+    }
+    syncStarButtons();
+  } catch { /* 网络异常时保持原有状态 */ }
+}
+async function toggleStar(kind, id) {
+  if (!session.token) { toast('登录后才能收藏'); return; }
+  const set = starState[kind];
+  if (!set) return;
+  const key = String(id);
+  const was = set.has(key);
+  if (was) set.delete(key); else set.add(key);
+  syncStarButtons();
+  try {
+    if (was) await api(`/stars/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`, { method: 'DELETE' });
+    else await api('/stars', { method: 'POST', body: { kind, target_id: key } });
+  } catch {
+    if (was) set.add(key); else set.delete(key);
+    syncStarButtons();
+    toast('操作失败');
+    return;
+  }
+  if (typeof meTab !== 'undefined' && meTab === 'stars') renderStarList();
 }
 
 function esc(value) {
@@ -2643,6 +2696,7 @@ function drawTree(tree, viewMode) {
       ${commentCard(mainNode, {
         poem: tree.root || null,
         attrs: `data-node="${esc(mainNode.id)}"`,
+        starId: mainNode.id,
         menu: nodeMenu(mainNode, tree),
       })}
       <div class="root-meta">${fmtNumber(branchNodes.length)} 条回复 · ${fmtNumber(stats.participants)} 人参与</div>
@@ -2865,6 +2919,9 @@ function commentCard(item, opts = {}) {
   ]
     .filter(Boolean).join(' ');
   const cls = ['cmt', opts.cls || '', opts.folded ? 'folded' : ''].filter(Boolean).join(' ');
+  const starBtn = opts.starId
+    ? starMark('comment', opts.starId)
+    : '';
   const shareBtn = shareKey
     ? '<button class="cmt-share" type="button" data-act="share" aria-label="分享为图片" title="分享为图片"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11"></path><path d="M8.5 6.5 12 3l3.5 3.5"></path><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"></path></svg></button>'
     : '';
@@ -2874,7 +2931,7 @@ function commentCard(item, opts = {}) {
       <div class="cmt-head">
         <b>${esc(nickname)}</b>
         <time>${opts.timeText || fmtTime(item.created_at)}</time>
-        <span class="cmt-head-acts">${shareBtn}${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}</span>
+        <span class="cmt-head-acts">${starBtn}${shareBtn}${hasMenu ? '<button class="cmt-more" type="button" data-act="more" aria-label="更多操作" title="更多">···</button>' : ''}</span>
       </div>
       ${item.content ? `<div class="cmt-text">${renderLinkedText(item.content, item.verse_links, item.anchor || null)}</div>` : ''}
       ${opts.extra || ''}
@@ -3152,6 +3209,7 @@ function leafCard(node, tree) {
   return commentCard({ ...node, anchor }, {
     poem: tree.root || null,
     attrs: `data-node="${esc(node.id)}"`,
+    starId: node.id,
     folded,
     extra,
     menu,
@@ -3289,11 +3347,11 @@ function idxPoemCard(item, withAuthor = false) {
   });
 }
 
-function indexHead(title, sub) {
+function indexHead(title, sub, extra = '') {
   return `<div class="tree-head">
     <button class="back" data-back>← 返回</button>
     <div class="idx-head-txt"><h2>${disp(title)}</h2><div class="idx-sub">${disp(sub)}</div></div>
-    <span class="idx-head-pad"></span>
+    ${extra || '<span class="idx-head-pad"></span>'}
   </div>`;
 }
 
@@ -3356,7 +3414,7 @@ async function renderAuthorIndex(author, myEpoch) {
   let cmtOffset = cmts.length;
 
   viewEl.innerHTML = `<section class="page">
-    ${indexHead(author, sub)}
+    ${indexHead(author, sub, starMark('author', author))}
     <div class="pf-entry author-profile-entry">
       <a class="pf-entry-kicker" href="#/people">人物志 · ${disp(author)} ›</a>
       <span class="author-links">${otherLinks.map((it) =>
@@ -5247,7 +5305,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.6`),
+      fetch(`./chronicle_sushi.html?v=0.111.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5399,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.6`),
+      fetch(`./novel_xinqiji/index.html?v=0.111.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7266,17 +7324,9 @@ async function renderMe(myEpoch) {
     ? account.phone.slice(0, 3) + '****' + account.phone.slice(7)
     : '';
 
-  viewEl.innerHTML = `<section class="page me-page">
-    <a class="me-profile" href="#" id="me-profile">
-      <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
-      <span class="me-profile-main">
-        <b>${esc(session.user.nickname)}</b>
-        <small>${bound ? esc(phoneShown) + ' · 已绑定' : '尚未绑定手机号，点此绑定'}</small>
-      </span>
-      <span class="me-arrow">›</span>
-    </a>
-
-    <a class="me-item me-item-link" href="#/discover/mine">
+  const bodyHtml = meTab === 'stars'
+    ? `<div class="star-list" id="star-list">${loading('…')}</div>`
+    : `    <a class="me-item me-item-link" href="#/discover/mine">
       <span class="me-ico">${ME_ICONS.discover}</span>
       <span class="me-label">我参与的</span>
       <span class="me-arrow">›</span>
@@ -7304,8 +7354,108 @@ async function renderMe(myEpoch) {
     ${nightRow}
 
     <button class="me-logout" id="logout">退出登录</button>
+`;
+  viewEl.innerHTML = `<section class="page me-page">
+    <a class="me-profile" href="#" id="me-profile">
+      <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
+      <span class="me-profile-main">
+        <b>${esc(session.user.nickname)}</b>
+        <small>${bound ? esc(phoneShown) + ' · 已绑定' : '尚未绑定手机号，点此绑定'}</small>
+      </span>
+      <span class="me-arrow">›</span>
+    </a>
+    <div class="me-tabs" role="tablist">
+      <button type="button" class="me-tab${meTab === 'account' ? ' on' : ''}" data-me-tab="account">账号</button>
+      <button type="button" class="me-tab${meTab === 'stars' ? ' on' : ''}" data-me-tab="stars">收藏</button>
+    </div>
+    <div id="me-body">${bodyHtml}</div>
   </section>`;
 
+  viewEl.onclick = (event) => {
+    const tab = event.target.closest('[data-me-tab]');
+    if (!tab) return;
+    const next = tab.dataset.meTab === 'stars' ? 'stars' : 'account';
+    if (next === meTab) return;
+    meTab = next;
+    viewEl.querySelectorAll('[data-me-tab]').forEach((el) => el.classList.toggle('on', el.dataset.meTab === meTab));
+    const body = $('#me-body');
+    if (body) body.innerHTML = meTab === 'stars' ? `<div class="star-list" id="star-list">${loading('…')}</div>` : `    <a class="me-item me-item-link" href="#/discover/mine">
+      <span class="me-ico">${ME_ICONS.discover}</span>
+      <span class="me-label">我参与的</span>
+      <span class="me-arrow">›</span>
+    </a>
+    <button class="me-item me-item-link me-btn-row" id="me-msg-row" type="button">
+      <span class="me-ico" id="notif-bell" aria-label="消息提醒">${ME_ICONS.bell}<span class="notif-dot me-dot" id="notif-dot" hidden></span></span>
+      <span class="me-label">消息</span>
+      <span class="me-arrow">›</span>
+    </button>
+    <a class="me-item me-item-link" href="#/me/settings">
+      <span class="me-ico">${ME_ICONS.settings}</span>
+      <span class="me-label">设置</span>
+      <span class="me-value">字号 · 隐私 · 反馈</span>
+      <span class="me-arrow">›</span>
+    </a>
+
+    <div class="me-sep"></div>
+    ${updateRow}
+    <a class="me-item me-item-link" href="#/recycle">
+      <span class="me-ico">${ME_ICONS.trash}</span>
+      <span class="me-label">回收站</span>
+      <span class="me-value">误删的共建作品</span>
+      <span class="me-arrow">›</span>
+    </a>
+    ${nightRow}
+
+    <button class="me-logout" id="logout">退出登录</button>
+`;
+    if (meTab === 'stars') renderStarList();
+    else bindMeAccount(myEpoch, account, bound);
+  };
+  if (meTab === 'stars') renderStarList();
+  bindMeAccount(myEpoch, account, bound);
+}
+
+function starItemHtml(item) {
+  const mark = starMark(item.kind, item.target_id);
+  if (item.kind === 'author') {
+    const meta = [disp(item.dynasty), item.poem_count ? `${item.poem_count} 首` : ''].filter(Boolean).join(' · ');
+    return `<div class="star-item" data-card-href="${esc(item.href || '#/author/' + encodeURIComponent(item.name))}" role="link" tabindex="0">
+      <div class="star-main"><b>${disp(item.name)}</b><small>${meta}</small></div>${mark}
+    </div>`;
+  }
+  if (item.kind === 'verse') {
+    const title = item.title ? `《${disp(item.title)}》` : '未题';
+    const meta = [item.dynasty, item.author, item.first_line].filter(Boolean).map(disp).join(' · ');
+    return `<div class="star-item" data-verse-id="${esc(item.target_id)}" role="link" tabindex="0">
+      <div class="star-main"><b>${title}</b><small>${meta}</small></div>${mark}
+    </div>`;
+  }
+  const ctx = item.verse_title ? `《${disp(item.verse_title)}》` : '纯文字帖';
+  return `<div class="star-item" data-card-href="${esc(item.href || '#/')}" role="link" tabindex="0">
+    <div class="star-main"><b>${esc(item.author)}</b><div class="star-text">${renderLinkedText(item.content, [], null)}</div><small>${ctx}</small></div>${mark}
+  </div>`;
+}
+
+function renderStarList() {
+  const box = $('#star-list');
+  if (!box) return;
+  api('/stars').then((data) => {
+    if (!box.isConnected) return;
+    const items = data.items || [];
+    if (!items.length) { box.innerHTML = '<div class="empty-box">还没有加星标的内容</div>'; return; }
+    const groups = { author: [], verse: [], comment: [] };
+    items.forEach((it) => { if (groups[it.kind]) groups[it.kind].push(it); });
+    const labels = { author: '作者', verse: '诗句', comment: '评论' };
+    box.innerHTML = ['author', 'verse', 'comment'].map((k) => {
+      const arr = groups[k];
+      return arr.length
+        ? `<section class="star-group"><h3>${labels[k]}<em>${arr.length}</em></h3>${arr.map(starItemHtml).join('')}</section>`
+        : '';
+    }).join('');
+  }).catch((error) => { if (box.isConnected) box.innerHTML = errorView(error.message); });
+}
+
+function bindMeAccount(myEpoch, account, bound) {
   const profile = $('#me-profile');
   if (profile) profile.onclick = (event) => {
     event.preventDefault();
@@ -7315,7 +7465,8 @@ async function renderMe(myEpoch) {
   bindNightRow();
   refreshNotifBadge();
   checkForUpdate(myEpoch);
-  $('#logout').onclick = () => {
+  const logout = $('#logout');
+  if (logout) logout.onclick = () => {
     clearSession();
     toast('已退出');
     navigate('/');
@@ -8436,8 +8587,8 @@ async function openPoemSheet({ verseId, q, focus = '', tree = null, parent = nul
   let cmtOffset = cmts.length;
   content.innerHTML = `
     <div class="ps-head">
-      <h3>${disp(verse.title || '未题')}${genreTag}</h3>
-      <div class="poem-sheet-meta">${bylineChips(verse.dynasty, verse.author)}</div>
+      <h3>${disp(verse.title || '未题')}${genreTag}${verse.verse_id ? starMark('verse', verse.verse_id) : ''}</h3>
+      <div class="poem-sheet-meta">${bylineChips(verse.dynasty, verse.author)}${verse.author ? starMark('author', verse.author) : ''}</div>
     </div>
     ${prologueHtml}
     <div class="poem-sheet-lines">${lines}</div>
@@ -9267,6 +9418,13 @@ document.addEventListener('click', (event) => {
 }, true);
 
 document.addEventListener('click', (event) => {
+  const starBtn = event.target.closest('[data-star]');
+  if (starBtn) {
+    event.preventDefault();
+    event.stopPropagation();
+    toggleStar(starBtn.dataset.kind, starBtn.dataset.id);
+    return;
+  }
   const shareBtn = event.target.closest('[data-act="share"]');
   if (shareBtn) {
     event.preventDefault();
@@ -9462,6 +9620,7 @@ async function ecRenderTreePend(treeId, slot) {
   } catch (_) {}
 }
 
+if (session.token) loadStars();
 initSheetKeyboard();
 initPWA();
 syncScript();

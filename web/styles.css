@@ -2739,3 +2739,33 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .ec-reply-box{flex:1;min-width:0}
 .we-detect-box{padding:0 14px 14px}
 .we-detect-proxy{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* ── 星标收藏：作者 / 诗句 / 评论 ── */
+.star-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  flex:none;padding:0;border:0;background:none;cursor:pointer;
+  color:var(--ink-3);opacity:.62;line-height:1;
+}
+.star-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.star-btn.on{color:var(--accent);opacity:1}
+.star-btn.on svg{fill:currentColor}
+.star-btn:active{opacity:1;transform:scale(.92)}
+.cmt-head-acts .star-btn{width:22px;height:20px;border-radius:5px}
+.cmt-head-acts .star-btn:active{background:var(--accent-soft)}
+.ps-head h3{display:flex;align-items:center;justify-content:center;gap:6px}
+.poem-sheet-meta{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.me-tabs{display:flex;gap:20px;margin:0 0 6px;padding:0 12px}
+.me-tab{position:relative;padding:3px 0 7px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.4px;line-height:1.4}
+.me-tab.on{color:var(--accent);font-weight:700}
+.me-tab.on::after{content:"";position:absolute;left:0;right:0;bottom:1px;height:2px;border-radius:2px;background:var(--accent)}
+.star-group{margin-top:12px}
+.star-group h3{display:flex;align-items:center;gap:6px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);font-weight:600;padding:0 2px 5px}
+.star-group h3 em{font-style:normal;font-weight:400}
+.star-item{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer;transition:opacity .16s}
+.star-item:first-of-type{border-top:0}
+.star-item:active{opacity:.72}
+.star-main{flex:1;min-width:0}
+.star-main b{display:block;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink);font-weight:600;line-height:1.5}
+.star-main small{display:block;margin-top:2px;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.star-text{margin-top:4px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.6;color:var(--ink-2);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.star-item .star-btn{padding:6px}

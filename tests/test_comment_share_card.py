@@ -26,7 +26,7 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "poem: tree.root || null," in app
     # 轻量小图标：无文字，紧挨「···」放在评论头部，不抢正文
     assert "<span>分享图片</span>" not in app
-    assert '<span class="cmt-head-acts">${shareBtn}${hasMenu ?' in app
+    assert '<span class="cmt-head-acts">${starBtn}${shareBtn}${hasMenu ?' in app
 
     # 繁简统一：复用站内异体字规范化与 t2s 映射，默认简体、跟随站内偏好
     assert "import { T2S } from './t2s.js?v=" in card

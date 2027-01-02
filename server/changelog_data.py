@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.111.0",
+        "date": "2027-01-02",
+        "title": '星标收藏与我的-收藏 tab',
+        "changes": [
+            '可对喜欢的作者、诗句、评论加星标',
+            '我的页新增「收藏」tab，按作者/诗句/评论分组平铺',
+            '新增 star 表与幂等接口 /stars、/stars/ids',
+            '点星标即时生效，收藏页可直接取消或跳转原处',
+        ],
+    },
+    {
         "version": "0.110.6",
         "date": "2027-01-02",
         "title": '评论展示保留编辑格式',
