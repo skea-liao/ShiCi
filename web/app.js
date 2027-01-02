@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.112.0';
-import { normalizeText } from './variants.js?v=0.112.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.112.0';
-import { openShareCard } from './share-card.js?v=0.112.0';
+import { T2S } from './t2s.js?v=0.112.1';
+import { normalizeText } from './variants.js?v=0.112.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.112.1';
+import { openShareCard } from './share-card.js?v=0.112.1';
 
 const API = '/api/v1';
 
@@ -882,7 +882,6 @@ function clearSession() {
 }
 
 // 星标收藏：作者 / 诗句 / 评论。登录后拉一次 id 集合，星标态即时同步到页面上所有按钮。
-let meTab = 'account'; // 我的页：账号 / 收藏
 const starState = { author: new Set(), verse: new Set(), comment: new Set() };
 const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>';
 function starIsOn(kind, id) {
@@ -928,7 +927,7 @@ async function toggleStar(kind, id) {
     toast('操作失败');
     return;
   }
-  if (typeof meTab !== 'undefined' && meTab === 'stars') renderStarList();
+  if (location.hash.startsWith('#/me/stars')) renderStarList();
 }
 
 function esc(value) {
@@ -1833,6 +1832,8 @@ async function route(options = {}) {
       await renderRecycle(myEpoch);
     } else if (path === '/me/settings') {
       await renderMeSettings(myEpoch);
+    } else if (path === '/me/stars') {
+      renderMeStars();
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/admin') {
@@ -5305,7 +5306,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.112.0`),
+      fetch(`./chronicle_sushi.html?v=0.112.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5399,7 +5400,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.112.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.112.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7201,6 +7202,7 @@ const ME_ICONS = {
   journal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2V4z"></path><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6M9 12h6"></path></svg>',
   library: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21V5.5z"></path><path d="M8 7h8M8 11h6"></path></svg>',
   discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m15.5 8.5-2 5-5 2 2-5 5-2z"></path></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.8 2.8 5.9 6.4.9-4.6 4.5 1.1 6.4L12 17.5l-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>',
   version: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>',
   visibility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.4"></rect><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"></path><circle cx="12" cy="15.5" r="1.2"></circle></svg>',
   install: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M12 7v8m0 0-3-3m3 3 3-3"></path><path d="M9 18.5h6"></path></svg>',
@@ -7324,37 +7326,6 @@ async function renderMe(myEpoch) {
     ? account.phone.slice(0, 3) + '****' + account.phone.slice(7)
     : '';
 
-  const bodyHtml = meTab === 'stars'
-    ? `<div class="star-list" id="star-list">${loading('…')}</div>`
-    : `    <a class="me-item me-item-link" href="#/discover/mine">
-      <span class="me-ico">${ME_ICONS.discover}</span>
-      <span class="me-label">我参与的</span>
-      <span class="me-arrow">›</span>
-    </a>
-    <button class="me-item me-item-link me-btn-row" id="me-msg-row" type="button">
-      <span class="me-ico" id="notif-bell" aria-label="消息提醒">${ME_ICONS.bell}<span class="notif-dot me-dot" id="notif-dot" hidden></span></span>
-      <span class="me-label">消息</span>
-      <span class="me-arrow">›</span>
-    </button>
-    <a class="me-item me-item-link" href="#/me/settings">
-      <span class="me-ico">${ME_ICONS.settings}</span>
-      <span class="me-label">设置</span>
-      <span class="me-value">字号 · 隐私 · 反馈</span>
-      <span class="me-arrow">›</span>
-    </a>
-
-    <div class="me-sep"></div>
-    ${updateRow}
-    <a class="me-item me-item-link" href="#/recycle">
-      <span class="me-ico">${ME_ICONS.trash}</span>
-      <span class="me-label">回收站</span>
-      <span class="me-value">误删的共建作品</span>
-      <span class="me-arrow">›</span>
-    </a>
-    ${nightRow}
-
-    <button class="me-logout" id="logout">退出登录</button>
-`;
   viewEl.innerHTML = `<section class="page me-page">
     <a class="me-profile" href="#" id="me-profile">
       <span class="me-avatar">${esc(initials(session.user.nickname))}</span>
@@ -7364,24 +7335,14 @@ async function renderMe(myEpoch) {
       </span>
       <span class="me-arrow">›</span>
     </a>
-    <div class="me-tabs" role="tablist">
-      <button type="button" class="me-tab${meTab === 'account' ? ' on' : ''}" data-me-tab="account">账号</button>
-      <button type="button" class="me-tab${meTab === 'stars' ? ' on' : ''}" data-me-tab="stars">收藏</button>
-    </div>
-    <div id="me-body">${bodyHtml}</div>
-  </section>`;
-
-  viewEl.onclick = (event) => {
-    const tab = event.target.closest('[data-me-tab]');
-    if (!tab) return;
-    const next = tab.dataset.meTab === 'stars' ? 'stars' : 'account';
-    if (next === meTab) return;
-    meTab = next;
-    viewEl.querySelectorAll('[data-me-tab]').forEach((el) => el.classList.toggle('on', el.dataset.meTab === meTab));
-    const body = $('#me-body');
-    if (body) body.innerHTML = meTab === 'stars' ? `<div class="star-list" id="star-list">${loading('…')}</div>` : `    <a class="me-item me-item-link" href="#/discover/mine">
+    <a class="me-item me-item-link" href="#/discover/mine">
       <span class="me-ico">${ME_ICONS.discover}</span>
       <span class="me-label">我参与的</span>
+      <span class="me-arrow">›</span>
+    </a>
+    <a class="me-item me-item-link" href="#/me/stars">
+      <span class="me-ico">${ME_ICONS.star}</span>
+      <span class="me-label">收藏</span>
       <span class="me-arrow">›</span>
     </a>
     <button class="me-item me-item-link me-btn-row" id="me-msg-row" type="button">
@@ -7407,12 +7368,16 @@ async function renderMe(myEpoch) {
     ${nightRow}
 
     <button class="me-logout" id="logout">退出登录</button>
-`;
-    if (meTab === 'stars') renderStarList();
-    else bindMeAccount(myEpoch, account, bound);
-  };
-  if (meTab === 'stars') renderStarList();
+  </section>`;
   bindMeAccount(myEpoch, account, bound);
+}
+
+// 收藏：我的页一屏里的入口，点开后按作者 / 诗句 / 评论分三块。
+function renderMeStars() {
+  viewEl.innerHTML = `<div class="me-subhead"><button class="back" data-back-me type="button">‹ 我的</button><b>收藏</b></div>
+  <section class="page me-page"><div class="star-list" id="star-list">${loading('…')}</div></section>`;
+  bindBackMe();
+  renderStarList();
 }
 
 function starItemHtml(item) {
@@ -7442,15 +7407,12 @@ function renderStarList() {
   api('/stars').then((data) => {
     if (!box.isConnected) return;
     const items = data.items || [];
-    if (!items.length) { box.innerHTML = '<div class="empty-box">还没有加星标的内容</div>'; return; }
     const groups = { author: [], verse: [], comment: [] };
     items.forEach((it) => { if (groups[it.kind]) groups[it.kind].push(it); });
     const labels = { author: '作者', verse: '诗句', comment: '评论' };
     box.innerHTML = ['author', 'verse', 'comment'].map((k) => {
       const arr = groups[k];
-      return arr.length
-        ? `<section class="star-group"><h3>${labels[k]}<em>${arr.length}</em></h3>${arr.map(starItemHtml).join('')}</section>`
-        : '';
+      return `<section class="star-group"><h3>${labels[k]}<em>${arr.length}</em></h3>${arr.map(starItemHtml).join('')}</section>`;
     }).join('');
   }).catch((error) => { if (box.isConnected) box.innerHTML = errorView(error.message); });
 }
