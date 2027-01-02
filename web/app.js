@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.3';
-import { normalizeText } from './variants.js?v=0.110.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.3';
-import { openShareCard } from './share-card.js?v=0.110.3';
+import { T2S } from './t2s.js?v=0.110.4';
+import { normalizeText } from './variants.js?v=0.110.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.4';
+import { openShareCard } from './share-card.js?v=0.110.4';
 
 const API = '/api/v1';
 
@@ -5247,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.3`),
+      fetch(`./chronicle_sushi.html?v=0.110.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8229,13 +8229,15 @@ function applySheetKeyboard() {
       ? activeInput
       : ov.querySelector('input:not([type=hidden]),textarea,[contenteditable]');
     const hasInput = Boolean(input);
-    const currentLift = parseFloat(ov.style.getPropertyValue('--kb')) || 0;
     let need = 0;
     if (input) {
-      const r = input.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
-        // r.bottom 已含上一次的 --kb 上移，加回后得到未上移时的位置
-        need = Math.max(0, Math.round(r.bottom + currentLift - visibleBottom + 18));
+      // 用 offsetTop 累加得到输入框未抬升时距视口顶部的距离，不受底部抬升动画影响
+      let top = 0;
+      for (let node = input; node && node !== ov; node = node.offsetParent) {
+        top += node.offsetTop || 0;
+      }
+      if (input.offsetWidth > 0 && input.offsetHeight > 0) {
+        need = Math.max(0, Math.round(top + input.offsetHeight - visibleBottom + 18));
       }
     }
     const kb = Math.max(viewportKb, need);

@@ -1178,7 +1178,7 @@ a.me-item:active{background:var(--accent-soft)}
 }
 .sheet-overlay.on .sheet{transform:none}
 /* 软键盘弹起时把整层底部抬到键盘上方，内容区同步收缩到可见高度 */
-.sheet-overlay.on.kb-lift{bottom:var(--kb, 0px)}
+.sheet-overlay.on.kb-lift{bottom:var(--kb, 0px);transition:none}
 .sheet-overlay.on.kb-lift .sheet{
   max-height:max(160px, calc(var(--vvh, 100vh) - 16px));
   transition:max-height .12s linear;

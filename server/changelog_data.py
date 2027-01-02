@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.110.4",
+        "date": "2027-01-02",
+        "title": '修复手动关联诗句输入框被键盘遮挡',
+        "changes": [
+            '以 offsetTop 累加测算输入框真实位置，不受弹层抬升动画影响',
+            '键盘抬升时关闭 overlay 过渡，位置即时稳定',
+        ],
+    },
+    {
         "version": "0.110.3",
         "date": "2027-01-02",
         "title": '修复手动关联诗句输入框被键盘遮挡',
