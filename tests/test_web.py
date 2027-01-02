@@ -942,7 +942,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.108.1" in chronicle
+    assert "./chronicle_sushi.html?v=0.109.0" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1069,7 +1069,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.108.1" in app
+    assert "./novel_xinqiji/index.html?v=0.109.0" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1128,7 +1128,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.108.1" in app
+    assert "./novel_xinqiji/index.html?v=0.109.0" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1470,7 +1470,7 @@ def test_unified_comment_spec_everywhere_v01013(client):
     assert app.count("function bindDetectBox({ el, noteEl") == 1
     assert app.count("${renderLinkedText(item.content, item.verse_links, item.anchor || null)}") == 1
     assert app.count("clueChips(item.clues)") == 1
-    assert app.count("commentCard(") == 6      # 1 定义 + 5 个展示点（v0.104.0 评论页改为讨论广场帖子流）
+    assert app.count("commentCard(") == 7      # 1 定义 + 6 个展示点（含主帖与树详情统一渲染）
     assert app.count("detectBoxHtml()") == 9  # 1 定义 + 8 个正文输入点（统一识别）
     assert app.count("bindDetectBox({") == 8  # 1 定义 + 7 处绑定（统一识别）
 
@@ -1557,41 +1557,34 @@ def test_comment_page_latest_and_home_my_entry_v01030(client):
 
 
 def test_discussions_plaza_v01040(client):
-    """v0.104.0：讨论广场前端契约——帖子详情/楼中楼、纯文字帖公开、仅自己可见、我参与的。"""
+    """v0.104.0：讨论广场前端契约——只留一套详情（树页完整界面）、纯文字帖公开、我参与的。"""
     app = client.get("/app/app.js").text
     styles = client.get("/app/styles.css").text
 
-    # 路由：帖子详情 / 我参与的；底栏在详情页隐藏、换底部回帖栏
+    # 路由：/post/{id} 是 /tree/{id} 的兼容别名；不再隐藏底栏换底部回帖栏
     route = app[app.index("async function route("):app.index("async function refreshCurrent(")]
     assert "path === '/discover/mine'" in route and "path.startsWith('/post/')" in route
-    assert "document.body.classList.remove('post-open');" in app
-    assert "body.post-open .tabbar{display:none}" in styles
-    assert ".post-reply-bar{" in styles and ".reply{" in styles and ".subs{" in styles
+    assert "await renderTree(decodeURIComponent(path.slice('/post/'.length)), query, myEpoch);" in route
+    assert "detailFromPlaza = path.startsWith('/post/');" in route
+    assert "post-open" not in app and "post-open" not in styles
+    assert ".post-reply-bar{" not in styles
 
     # v0.104.2：讨论页顶部收敛——去掉副标题；诗句引文用站内正文无衬线字体
     assert "plaza-sub" not in app[app.index("async function renderDiscover("):app.index("/* ---------- 我参与的 ---------- */")]
     assert ".pitem{" in styles and ".pitem-poem{" in styles
     assert ".vquote" not in styles
 
-    # 帖子详情：主帖 + 楼层 + 楼中楼 + 直接回帖
-    post = app[app.index("function drawPost("):app.index("async function renderPost(")]
-    # v0.104.4：详情页挂诗区复用树页诗卡（居中诗题 + 朝代·作者 + 整诗分行），去掉逐句一行的大字引用块
-    assert "post-poem-card" in post and "root-poem" in post and "bylineChips" in post
-    assert "vquote" not in post and "pf-from" not in post
-    assert ".post-poem-card{" in styles
-    assert "postMainNode(tree)" in post and "postFloors(tree, main)" in post
-    assert 'class="floor"' in app and "楼中楼" not in app
-    assert "data-reply-to=" in app and "回复 @${replyTarget.name}：" in app
-    assert 'id="post-reply-input"' in post and 'id="post-reply-send"' in post
-    assert 'data-back-to="/discover"' in post
-    assert "poem-title" in post and "byline" in post
-    # v0.104.5：作者行移到正文之后（post-byline），不再占顶部空间
-    assert 'class="p-head post-byline"' in post
-    # v0.104.9：详情页诗卡回到正文上面（列表仍正文为主）
-    assert post.index("post-poem-card") < post.index('class="pf-text"') < post.index('class="p-head post-byline"')
-    assert "</article>\n    ${verse}" not in post
-    assert ".post-full .post-byline{" in styles
-    # v0.104.6：帖子正文为主体，挂诗退为次要（列表一条朱砂细线引用，详情整首诗卡在正文上面）
+    # 详情页（图2规格）：树页一套渲染，分享 / ··· / 关键词 / 待续话题齐全
+    tree_fn = app[app.index("async function renderTree("):app.index("function mainPostNode(")]
+    draw = app[app.index("function drawTree("):app.index("function buildBranches(")]
+    assert "drawPost" not in app and "renderPost" not in app and "postFloors" not in app
+    assert "drawTree(tree, viewMode);" in tree_fn and "bindTreeActions(tree, viewMode);" in draw
+    assert "ecRenderTreePend(tree.id, $('#ec-tree-slot', viewEl));" in draw
+    assert "commentCard(mainNode, {" in draw and "nodeMenu(mainNode, tree)" in draw
+    assert 'data-back-to="/discover"' in draw and "‹ 讨论广场" in draw and "← 返回" in draw
+    assert "cmt-share" in app and "data-act=\"more\"" in app and "clueChips(item.clues)" in app
+
+    # v0.104.6：帖子正文为主体，挂诗退为次要（列表一条朱砂细线引用）
     plaza_card = app[app.index("function plazaItemHtml("):app.index("function plazaItemsHtml(")]
     assert "pitem-poem" in plaza_card and "${title}${body}${poem}${foot}" in plaza_card
     assert "pa-lab" not in plaza_card
@@ -1606,9 +1599,6 @@ def test_discussions_plaza_v01040(client):
     assert "color:var(--accent);font-weight:600;letter-spacing:.3px" in styles[styles.index(".pitem-poem .pp-line{"):styles.index(".pitem-poem .pp-src{")]
     ava = styles[styles.index(".pitem-ava{"):styles.index(".pitem-name{")]
     assert "accent" not in ava and "var(--co)" not in ava
-    # 公开纯文字帖从 /tree 进入也走帖子详情
-    tree_fn = app[app.index("async function renderTree("):app.index("function drawTree(")]
-    assert "tree.visibility === 'public' && !(tree.root && tree.root.verse_id)" in tree_fn and "drawPost(tree);" in tree_fn
 
     # 写想法弹层：公开到广场 / 仅自己可见；纯文字帖新建空根公开树
     write = app[app.index("function openWriteSheet("):app.index("// 兼容旧入口名")]
@@ -1622,7 +1612,7 @@ def test_discussions_plaza_v01040(client):
     assert "公开到广场：不挂诗，按纯文字帖发。" in write
 
     # 我参与的：我发的帖 / 我的回复
-    mine = app[app.index("async function renderDiscoverMine("):app.index("/* ---------- 帖子详情")]
+    mine = app[app.index("async function renderDiscoverMine("):app.index("/* ---------- 主题页 ---------- */")]
     assert "api('/me/discussions')" in mine and 'data-back-to="/discover"' in mine
     assert "function plazaReplyItem(" in app and 'data-card-href="/post/' in app
 
@@ -1662,10 +1652,10 @@ def test_discussions_plaza_layout_v01050(client):
     assert ".pitem-poem::after{display:none}" in styles
     assert ".plaza-box .empty-box{border:none;background:none" in styles
 
-    # 详情页保持原样：仍用 post-poem-card / pf-text / post-byline / post-reply-bar
-    post = app[app.index("function drawPost("):app.index("async function renderPost(")]
-    assert "post-poem-card" in post and 'class="pf-text"' in post and 'class="p-head post-byline"' in post
-    assert 'id="post-reply-input"' in post
+    # 详情页统一树页完整界面（分享 / ··· / 关键词 / 待续话题），不再保留第二套简版详情
+    draw = app[app.index("function drawTree("):app.index("function buildBranches(")]
+    assert "class=\"page tree-page\"" in draw and "root-card" in draw and "commentCard" in draw
+    assert 'id="ec-tree-slot"' in draw and 'id="post-reply-input"' not in app
 
 
 def test_discussions_mine_layout_v010414(client):
@@ -1695,22 +1685,20 @@ def test_discussions_mine_layout_v010414(client):
 
 
 def test_post_detail_body_font_v010413(client):
-    """v0.104.13：帖子详情正文字号收敛到 13px（原 14px 偏大），行高同步收紧。"""
+    """统一详情后：正文走全站评论卡 .cmt-text 字号行高，旧详情 .pf-text 已移除。"""
     styles = client.get("/app/styles.css").text
-    pf = styles[styles.index(".pf-text{"):styles.index(".pf-text{") + 170]
-    assert "font-size:calc(13px * var(--font-scale) * var(--viewport-scale))" in pf
-    assert "line-height:1.78" in pf
+    cmt = styles[styles.index(".cmt-text{"):styles.index(".cmt-text{") + 170]
+    assert "font-size:calc(12px * var(--font-scale) * var(--viewport-scale))" in cmt
+    assert ".pf-text{" not in styles
 
 
 def test_bottom_safe_area_v010415(client):
-    """v0.104.15：贴底元素给系统手势条留兜底高度，不再压住底栏 tab 与回帖栏。"""
+    """v0.104.15：贴底元素给系统手势条留兜底高度，不再压住底栏 tab。"""
     styles = client.get("/app/styles.css").text
     tabbar = styles[styles.index(".tabbar{"):styles.index(".tab{")]
     assert "padding:5px 0 max(16px,env(safe-area-inset-bottom,0px))" in tabbar
-    bar = styles[styles.index(".post-reply-bar{"):styles.index(".post-reply-bar input{")]
-    assert "padding:8px 12px max(16px,env(safe-area-inset-bottom,0px))" in bar
     assert "padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))" in styles
-    assert ".page.post-page{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}" in styles
+    assert ".post-reply-bar{" not in styles and ".page.post-page{" not in styles
 
 
 def test_desktop_home_layout_v010416(client):
@@ -1769,3 +1757,41 @@ def test_web_reply_keeps_fixed_anchor_when_detect_finds_many_poems(client):
     assert "const unresolved = !fixedAnchorTree && st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped;" in fn
     assert "if (!editNode && !fixedAnchorTree && st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped) {" in fn
     assert "if (!primary && st.links.length && !st.anchorSkipped && !fixedAnchorTree) {" in fn
+
+
+def test_single_full_detail_for_post_and_tree(client):
+    """只留一套详情：/post/{id} 与 /tree/{id} 共用图2完整界面，不再出现简版帖子页。"""
+    app = client.get("/app/app.js").text
+    styles = client.get("/app/styles.css").text
+
+    # 兼容别名：两条路由都指向 renderTree；旧详情实现彻底删除
+    route = app[app.index("async function route("):app.index("async function refreshCurrent(")]
+    assert "path.startsWith('/post/')" in route and "path.startsWith('/tree/')" in route
+    assert route.count("await renderTree(") == 2
+    for gone in (
+        "function drawPost(", "async function renderPost(", "function postFloors(",
+        "function postReplyHtml(", "post-open", "post-reply-bar", "data-share-post",
+        "data-reply-to=", "post-poem-card", "post-byline",
+    ):
+        assert gone not in app, gone
+    for gone in ("body.post-open", ".post-page", ".post-reply-bar", ".post-full", ".replies-wrap", ".subs{"):
+        assert gone not in styles, gone
+
+    # 图2 完整界面：根诗卡 + 待续话题 + commentCard（分享 / ··· / 关键词）+ 统一动作分发
+    draw = app[app.index("function drawTree("):app.index("function buildBranches(")]
+    card = app[app.index("function commentCard("):app.index("function commentMenuBtn(")]
+    assert '<section class="page tree-page">' in draw
+    assert '<div id="ec-tree-slot"></div>' in draw and "ecRenderTreePend(tree.id" in draw
+    assert "bindTreeActions(tree, viewMode);" in draw
+    assert "cmt-share" in card and 'data-act="more"' in card and "clueChips(item.clues)" in card
+    assert "nodeMenu(node, tree)" in app[app.index("function leafCard("):app.index("function highlightRootPoemLine(")]
+
+    # 纯文字公开帖不再另起简版：主帖与回复统一走 commentCard
+    assert "function mainPostNode(nodes, owner)" in app
+    assert "const mainNode = freePublic ? mainPostNode(nodes, owner) : null;" in draw
+    assert "commentCard(mainNode, {" in draw
+    assert ".root-card.root-post{text-align:left}" in styles
+
+    # 返回条按来源：从讨论广场 /post/ 进来显示「‹ 讨论广场」，树页仍是「← 返回」
+    assert "detailFromPlaza = path.startsWith('/post/');" in route
+    assert 'data-back-to="/discover">‹ 讨论广场' in draw and "data-back>← 返回" in draw

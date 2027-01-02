@@ -8,6 +8,17 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.109.0",
+        "date": "2027-01-02",
+        "title": '只留一套详情',
+        "changes": [
+            '讨论广场 /post/{id} 收为 /tree/{id} 兼容别名，统一走树页完整界面',
+            '删除简版帖子详情 drawPost/renderPost 与旧楼层/底部回帖栏样式',
+            '纯文字公开帖主帖与回复统一走 commentCard（分享/···/关键词）',
+            '返回条按来源显示「‹ 讨论广场」或「← 返回」',
+        ],
+    },
+    {
         "version": "0.108.1",
         "date": "2027-01-02",
         "title": '修树下接一句被多诗识别拦住',
