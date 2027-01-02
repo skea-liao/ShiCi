@@ -1,8 +1,8 @@
 /* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
    纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响；二维码矩阵内嵌（见 SHARE_QR）。 */
 
-import { T2S } from './t2s.js?v=0.112.6';
-import { normalizeText } from './variants.js?v=0.112.6';
+import { T2S } from './t2s.js?v=0.112.7';
+import { normalizeText } from './variants.js?v=0.112.7';
 
 // 与站内展示同一套异体字规范化 + 繁简转换，默认简体（可通过 simplified:false 跟随繁体偏好）
 function cardText(value, simplified = true) {
@@ -332,42 +332,25 @@ function selectPoemLines(paragraphs) {
   return trimPoemLines(composePoemLines(all), all.length);
 }
 
-// 组诗合集（《归园田居五首》这类）在库里是整条 64 句的大文本，直接排版会把五首混成一片。
-// 题名带「N 首」时按句号切成各首，只取引用句所在的那一首；题名后补「其一」等序号区分。
-const CN_DIGITS = '零一二三四五六七八九';
-function cnIndex(n) {
-  if (n <= 10) return n === 10 ? '十' : CN_DIGITS[n];
-  if (n < 20) return '十' + CN_DIGITS[n - 10];
-  if (n < 100) return CN_DIGITS[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
-  return String(n);
-}
-
+// 组诗合集（《归园田居五首》这类）：服务端 /poems 已按同作者分首版精确拆出 stanzas，
+// 分享卡片只展示引用句所在的那一首，标题后补「·其一」，避免五首混成一片。
 function selectSeriesPoem(poem, linkPhrases) {
-  const title = String(poem?.title || '');
-  if (!/([一二三四五六七八九十两]+|\d+)\s*首/.test(title)) return null;
-  const composed = composePoemLines(poem.paragraphs);
-  const chunks = [];
-  let cur = [];
-  for (const line of composed) {
-    cur.push(line);
-    if (/。$/.test(line)) { chunks.push(cur); cur = []; }
-  }
-  if (cur.length) chunks.push(cur);
-  if (chunks.length < 2) return null;
-
-  const flat = (c) => c.join('');
-  const pick = linkPhrases.length
-    ? chunks.find((c) => linkPhrases.some((p) => {
+  const stanzas = (Array.isArray(poem?.stanzas) ? poem.stanzas : [])
+    .filter((s) => s && Array.isArray(s.paragraphs) && s.paragraphs.length);
+  if (stanzas.length < 2) return null;
+  const flat = (s) => stripPunct(s.paragraphs.join(''));
+  const hit = linkPhrases.length
+    ? stanzas.find((s) => linkPhrases.some((p) => {
       const q = stripPunct(p);
-      return q.length >= 2 && stripPunct(flat(c)).includes(q);
+      return q.length >= 2 && flat(s).includes(q);
     }))
     : null;
-  const index = pick ? chunks.indexOf(pick) : 0;
-  const lines = chunks[index] || chunks[0];
-  const total = lines.reduce((n, l) => n + (l.match(/[，。！？；：]/g) || []).length, 0);
-  const sel = trimPoemLines(lines, total);
-  const suffix = /其[一二三四五六七八九十]/.test(title) ? '' : `·其${cnIndex(index + 1)}`;
-  return { ...sel, label: suffix ? `${title}${suffix}` : title };
+  const stanza = hit || stanzas[0];
+  const sel = selectPoemLines(stanza.paragraphs);
+  const title = String(poem.title || '');
+  const label = String(stanza.label || '');
+  const suffix = label && !/其[一二三四五六七八九十]/.test(title) ? `·${label}` : '';
+  return { ...sel, title: suffix ? `${title}${suffix}` : title };
 }
 
 async function fetchPoem(poemId) {
@@ -425,6 +408,10 @@ async function resolvePoem(data) {
     author: cardText(p.author, simplified),
     dynasty: cardText(p.dynasty, simplified),
     paragraphs: (Array.isArray(p.paragraphs) ? p.paragraphs : []).map((x) => cardText(x, simplified)),
+    stanzas: (Array.isArray(p.stanzas) ? p.stanzas : []).map((s) => ({
+      label: cardText(s?.label, simplified),
+      paragraphs: (Array.isArray(s?.paragraphs) ? s.paragraphs : []).map((x) => cardText(x, simplified)),
+    })),
   } : null;
   const fetched = await fetchPoem(id);
   if (fetched) return normalizePoem(fetched);

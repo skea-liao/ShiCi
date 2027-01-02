@@ -43,11 +43,13 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "MAX_LINE_CHARS = 14" in card
     assert "后略（全诗共 ${poemSel.total} 句）" in card
     assert "selectPoemLines(poem.paragraphs)" in card
-    # 组诗合集（《归园田居五首》等）按句号切首，只取引用句所在的那一首并补「其N」
+    # 组诗合集（《归园田居五首》等）按服务端 stanzas 精确分首，只取引用句所在那一首并补「·其N」
     assert "function selectSeriesPoem(poem, linkPhrases)" in card
+    assert "(Array.isArray(poem?.stanzas) ? poem.stanzas : [])" in card
+    assert "stanzas: (Array.isArray(p.stanzas) ? p.stanzas : [])" in card
     assert "const seriesSel = selectSeriesPoem(poem, linkPhrases);" in card
     assert "const poemSel = seriesSel || selectPoemLines(poem.paragraphs);" in card
-    assert "if (/。$/.test(line)) { chunks.push(cur); cur = []; }" in card
+    assert "const suffix = label && !/其[一二三四五六七八九十]/.test(title) ? `·${label}` : '';" in card
     assert "…… 后略（这一首共 ${poemSel.total} 句）" in card
     # 逐句短句按标点合并排版，避免《如梦令》因行数虚高被误截断
     assert "if (buf && (bufEnds || tooLong))" in card
