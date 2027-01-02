@@ -2812,3 +2812,60 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .tt-work:not(.poem-look){color:var(--ink-2)}
 .tt-note{margin-top:6px;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink-2);letter-spacing:.1px}
 .tt-source{margin:16px 0 4px;text-align:center;font-size:calc(9px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.2px}
+
+/* ── 诗友圈：一题串起一串诗人，主题色沿用去框/诗句标红/青绿读者 ── */
+.ft-card{display:block;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px 13px 11px;box-shadow:0 2px 8px rgba(80,60,40,.04)}
+.ft-card:active{background:var(--subtle)}
+.ft-list{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.ft-q{font-family:var(--serif);font-size:calc(19.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.8px;line-height:1.4}
+.ft-clash{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:4px}
+.ft-clash p{font-family:var(--serif);font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));line-height:1.7;color:var(--ink-2);letter-spacing:.2px}
+.ft-clash p span{color:var(--accent);font-weight:600}
+.ft-clash p i{font-style:normal;font-family:"PingFang SC",sans-serif;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-left:6px;letter-spacing:.2px}
+.ft-meta{margin-top:9px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
+.ft-people{margin-top:4px;font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.4px;line-height:1.7}
+.ft-head{padding:6px 2px 2px}
+.ft-kicker{font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1px;color:var(--gold)}
+.ft-title{font-family:var(--serif);font-size:calc(24px * var(--font-scale) * var(--viewport-scale));font-weight:800;letter-spacing:1.5px;line-height:1.35;margin-top:5px}
+.ft-lead{margin-top:7px;font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.8;color:var(--ink-2);letter-spacing:.2px}
+.ft-duel{margin-top:12px;padding:11px 12px 10px;background:var(--card);border:1px solid var(--line);border-radius:11px;display:flex;flex-direction:column;gap:5px}
+.ft-duel p{font-family:var(--serif);font-size:calc(14.5px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--accent);font-weight:600;letter-spacing:.2px}
+.ft-duel i{display:block;font-style:normal;font-family:"PingFang SC",sans-serif;font-weight:400;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.2px;margin-top:1px}
+.ft-duel .vs{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));letter-spacing:3px;color:var(--ink-3);text-align:center;line-height:1.4}
+.ft-info{margin-top:9px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
+.ft-item{padding:15px 2px;border-bottom:1px solid var(--line)}
+.ft-item:last-of-type{border-bottom:0}
+.ft-who{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ft-who b{font-size:calc(17.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:1px}
+.ft-who span{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.ft-side{margin-left:auto;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.6px;color:var(--gold);border:1px solid rgba(176,141,79,.45);border-radius:4px;padding:1px 6px;line-height:1.55;white-space:nowrap}
+.ft-say{margin-top:7px;font-size:calc(15px * var(--font-scale) * var(--viewport-scale));line-height:1.95;letter-spacing:.2px;text-align:justify}
+.ft-poem{margin-top:10px;padding:9px 12px 8px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.ft-poem p{font-family:var(--serif);font-size:calc(14.5px * var(--font-scale) * var(--viewport-scale));line-height:1.9;letter-spacing:.3px;color:var(--ink);cursor:pointer}
+.ft-poem p:active{color:var(--accent)}
+.ft-poem p.v{color:var(--accent);font-weight:600}
+.ft-poem .src{margin-top:5px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.2px;line-height:1.6}
+.ft-notes{margin-top:9px;padding-left:9px;border-left:2px solid var(--line)}
+.ft-note{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.8;color:var(--ink-2);letter-spacing:.1px;padding:3px 0}
+.ft-note b{font-weight:700;color:var(--ink);margin-right:5px}
+.ft-note i{font-style:normal;font-size:calc(10.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-right:6px}
+.ft-answer{margin-top:16px;padding:13px 13px 11px;background:var(--subtle);border-radius:12px;border:1px solid var(--line)}
+.ft-answer-h{font-size:calc(13.5px * var(--font-scale) * var(--viewport-scale));font-weight:700;letter-spacing:.5px}
+.ft-vote{margin-top:11px;display:flex;flex-wrap:wrap;gap:7px}
+.ft-vote button{font-size:calc(11.5px * var(--font-scale) * var(--viewport-scale));line-height:1.45;padding:6px 10px;border:1px solid var(--line);background:var(--card);border-radius:16px;color:var(--ink-2)}
+.ft-vote button em{font-style:normal;margin-left:5px;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.ft-vote button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+.ft-vote button.on em{color:var(--accent)}
+.ft-vote .ft-tell{border-style:dashed;color:var(--co);border-color:var(--co-line)}
+.ft-reader{margin-top:12px;border-top:1px dashed var(--line);padding-top:9px}
+.ft-reader[hidden],.ft-form[hidden]{display:none}
+.ft-reader-h{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.3px}
+.ft-reader-item{margin-top:7px;padding:8px 10px;background:var(--card);border-radius:9px;font-size:calc(12.5px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink)}
+.ft-reader-item b{color:var(--co);font-weight:700;margin-right:6px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.ft-form{margin-top:10px;padding:9px 11px;background:var(--card);border:1px solid var(--co-line);border-radius:10px}
+.ft-form textarea{width:100%;min-height:54px;border:0;outline:none;resize:none;background:transparent;font:inherit;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));line-height:1.75;color:var(--ink)}
+.ft-form-foot{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:4px}
+.ft-form-foot span{flex:1;font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3)}
+.ft-form-foot button{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));font-weight:700;color:var(--co);padding:3px 0}
+.ft-more{margin-top:18px}
+.ft-more-h{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);letter-spacing:.5px;margin-bottom:8px}

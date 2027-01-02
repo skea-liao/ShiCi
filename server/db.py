@@ -229,6 +229,28 @@ CREATE TABLE IF NOT EXISTS my_link (
 CREATE INDEX IF NOT EXISTS idx_my_link_user ON my_link(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_my_link_node ON my_link(source_node_id);
 CREATE INDEX IF NOT EXISTS idx_my_link_verse ON my_link(user_id, verse_id);
+
+-- 诗友圈：读者表态（一题一票，可改选）与读者附写（不混进诗人策展发言）
+CREATE TABLE IF NOT EXISTS friend_topic_vote (
+    id             TEXT PRIMARY KEY,
+    topic_id       TEXT NOT NULL,
+    user_id        TEXT NOT NULL,
+    option         TEXT NOT NULL,
+    created_at     TEXT NOT NULL,
+    UNIQUE(topic_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_ft_vote_user ON friend_topic_vote(user_id);
+CREATE INDEX IF NOT EXISTS idx_ft_vote_topic ON friend_topic_vote(topic_id, option);
+
+CREATE TABLE IF NOT EXISTS friend_topic_note (
+    id             TEXT PRIMARY KEY,
+    topic_id       TEXT NOT NULL,
+    user_id        TEXT NOT NULL,
+    body           TEXT NOT NULL,
+    created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ft_note_topic ON friend_topic_note(topic_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ft_note_user ON friend_topic_note(user_id, created_at);
 """
 
 

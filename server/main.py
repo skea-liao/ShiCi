@@ -68,6 +68,7 @@ from server import people_featured as people_featured_mod
 from server import people_board as people_board_mod
 from server import people_guide as people_guide_mod
 from server import tang_timeline as tang_timeline_mod
+from server import friend_topics as friend_topics_mod
 from server import text_variants as variants_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
@@ -1200,6 +1201,67 @@ def get_people_random():
 def get_tang_timeline(conn=Depends(get_db)):
     """唐诗三百年：51 位诗人按出生先后的极简时间线（匿名可用，代表作定位到库内诗篇）。"""
     return tang_timeline_mod.payload(conn, str(db_path()))
+
+
+class FriendTopicVoteBody(BaseModel):
+    option: str
+
+
+class FriendTopicNoteBody(BaseModel):
+    body: str
+
+
+@app.get("/api/v1/friend-topics")
+def get_friend_topics(user=Depends(optional_user), conn=Depends(get_db)):
+    """诗友圈话题列表：编辑策展的五题，票数含读者实时表态（匿名可读）。"""
+    return friend_topics_mod.list_payload(conn, user["id"] if user else None)
+
+
+@app.get("/api/v1/friend-topics/{topic_id}")
+def get_friend_topic(topic_id: str, user=Depends(optional_user), conn=Depends(get_db)):
+    """单个话题：诗人发言、引文、批注、三派表态与读者附写（匿名可读）。"""
+    payload = friend_topics_mod.topic_payload(conn, topic_id, user["id"] if user else None)
+    if payload is None:
+        raise ApiError("NOT_FOUND", 404, "没有这个话题")
+    return payload
+
+
+@app.get("/api/v1/friend-topics/{topic_id}/notes")
+def get_friend_topic_notes(topic_id: str, conn=Depends(get_db)):
+    """话题下的读者回答（匿名可读）。"""
+    if friend_topics_mod.get_topic(topic_id) is None:
+        raise ApiError("NOT_FOUND", 404, "没有这个话题")
+    return {"items": friend_topics_mod.list_notes(conn, topic_id)}
+
+
+@app.post("/api/v1/friend-topics/{topic_id}/votes")
+def post_friend_topic_vote(
+    topic_id: str, body: FriendTopicVoteBody,
+    user=Depends(require_user), conn=Depends(get_db),
+):
+    """在一题的三派里表态，可改选；一题一票。"""
+    try:
+        payload = friend_topics_mod.cast_vote(conn, topic_id, user["id"], body.option)
+    except ValueError as error:
+        raise ApiError("VALIDATION_ERROR", 400, str(error))
+    if payload is None:
+        raise ApiError("NOT_FOUND", 404, "没有这个话题")
+    return payload
+
+
+@app.post("/api/v1/friend-topics/{topic_id}/notes", status_code=201)
+def post_friend_topic_note(
+    topic_id: str, body: FriendTopicNoteBody,
+    user=Depends(require_user), conn=Depends(get_db),
+):
+    """读者附一条自己的回答，青绿显示，不混进诗人发言。"""
+    try:
+        note = friend_topics_mod.add_note(conn, topic_id, user["id"], body.body)
+    except ValueError as error:
+        raise ApiError("VALIDATION_ERROR", 400, str(error))
+    if note is None:
+        raise ApiError("NOT_FOUND", 404, "没有这个话题")
+    return note
 
 
 @app.get("/api/v1/profiles")

@@ -284,6 +284,11 @@
 | 5a4 | GET | `/api/v1/people/guide` | 人物志群像页：同一处境不同回答（4 组 × 4 人）、按活法看人物（19 个活法标签 / 140 位策展人物 + 实时存诗数/评论数/资料标）、深读人物入口、全库作者数（匿名可用，v0.101.7；v0.101.9 扩池） |
 | 5a5 | GET | `/api/v1/people/random` | 随机遇见一位不在策展名单里的诗人，返回 `{author, dynasty}`（匿名可用，v0.101.7） |
 | 5a6 | GET | `/api/v1/timeline/tang` | 唐诗三百年：51 位诗人按出生先后的时间线（初唐 15 / 盛唐 16 / 中唐 15 / 晚唐 5，四段含导语；代表作定位到库内诗篇 `verse_id`/`poem_id`；匿名可用，v0.113.0） |
+| 5a7 | GET | `/api/v1/friend-topics` | 诗友圈话题列表：编辑策展五题摘要、对撞句、参演诗人、实时票数（匿名可用，v0.114.0） |
+| 5a8 | GET | `/api/v1/friend-topics/{topic_id}` | 单个话题：诗人第一人称发言、引文、批注、三派表态与读者附写（匿名可用，v0.114.0） |
+| 5a9 | GET | `/api/v1/friend-topics/{topic_id}/notes` | 话题下的读者回答（匿名可用，v0.114.0） |
+| 5a10 | POST | `/api/v1/friend-topics/{topic_id}/votes` | 三派表态，一题一票可改选（需登录，v0.114.0） |
+| 5a11 | POST | `/api/v1/friend-topics/{topic_id}/notes` | 读者附写一条回答，青绿单列不混进诗人串（需登录，v0.114.0） |
 | 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：代表诗人（编辑名单按文学史定序，无名单朝代回退按作品数并剔除非人名署名）+ 名篇精选 + 总数；`poets_order` 标 `curated`/`count` |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（挂诗；v0.104.0 支持 `root_verse_id:''` + `public` 建公开纯文字帖） |
@@ -1192,11 +1197,36 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 需 `X-Admin-Token`。请求体 `{ read: true|false }`，将反馈标记为已读/未读并写 `handled_at`。成功 `{ ok:true, id, status }`；不存在 `404 NOT_FOUND`。
 
+### 5.8 诗友圈（v0.114.0）
+
+话题、诗人发言、引文与批注全部是编辑策展的静态数据（`server/friend_topics_data.json`，5 题 / 42 条诗人发言 / 45 条批注），引文已按统一校勘表校定为通行本；服务端**不生成诗人动态、不扮演诗人实时回复**。读者只做两件事：三派表态、附一条自己的回答。
+
+#### GET `/api/v1/friend-topics`
+
+匿名可用。返回 `{ title, subtitle, topics: [{ id, kicker, title, lead, clash, info, votes, my_vote, poet_count, who, note_count, reader_count }] }`。`votes` 为 `[[option, label, count], ...]`，`count = 策展基数 + 库内真实票数`；登录时 `my_vote` 为自己的选择，匿名 `""`。
+
+#### GET `/api/v1/friend-topics/{topic_id}`
+
+匿名可用。在列表字段基础上返回 `poets`（每项 `who / life / side / say / poem([[text, isHighlight]]...) / src / notes([[by, relation, text], ...])`）、`reader_notes`、`reader_total`。`topic_id` 不存在 `404 NOT_FOUND`。
+
+#### GET `/api/v1/friend-topics/{topic_id}/notes`
+
+匿名可用，返回 `{ items: [{ id, user_id, nickname, body, created_at }] }`，按提交时间正序取最近 50 条。
+
+#### POST `/api/v1/friend-topics/{topic_id}/votes`
+
+需登录（匿名 `401 UNAUTHORIZED`）。请求体 `{ option }`，`option` 必须是该题 `votes` 中的键值，否则 `400 VALIDATION_ERROR`。写入 `friend_topic_vote(topic_id, user_id)` 唯一键，重复提交可改选、不重复加票；返回完整话题 payload（含更新后的 `votes` 与 `my_vote`）。
+
+#### POST `/api/v1/friend-topics/{topic_id}/notes`
+
+需登录。请求体 `{ body }`，去空白后 1–300 字，否则 `400 VALIDATION_ERROR`；写入 `friend_topic_note`，返回 `{ id, topic_id, user_id, nickname, body, created_at }`（`201`）。前端以青绿「读者」单列展示，不混进诗人发言；正文输入与全站共用停笔识别区。
+
 ## 6. 页面 → 接口映射
 
 | 页面 / 流程 | 主要接口 |
 | --- | --- |
 | 首页 · 今日主题榜 | `GET /rank/daily`、`GET /themes` |
+| 人物志 · 诗友圈 / 人物主页话题入口 | `GET /friend-topics`、`GET /friend-topics/{id}`、`POST /friend-topics/{id}/votes\|notes` |
 | 主题页 | `GET /themes/{id}` |
 | 树页（公共 / 树主） | `GET /trees/{id}?view=public\|owner` |
 | 接力：写笔记 | `POST /trees/{id}/nodes`（type=note） |
@@ -1235,6 +1265,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.114.0`：诗友圈上线：新增 GET /friend-topics、GET /friend-topics/{id}、GET /friend-topics/{id}/notes 与登录态 POST votes/notes，配套 friend_topic_vote / friend_topic_note 表
 - `0.113.5`：全文检索补召回接入校勘表
 - `0.113.4`：统一校勘 43 首名篇并落地诗友圈五题原型
 - `0.113.3`：唐代表诗人名单收口：去掉归在唐的南唐李煜；资源戳 0.113.3

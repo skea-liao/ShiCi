@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.113.5';
-import { normalizeText } from './variants.js?v=0.113.5';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.5';
-import { openShareCard } from './share-card.js?v=0.113.5';
+import { T2S } from './t2s.js?v=0.114.0';
+import { normalizeText } from './variants.js?v=0.114.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.114.0';
+import { openShareCard } from './share-card.js?v=0.114.0';
 
 const API = '/api/v1';
 
@@ -1575,6 +1575,7 @@ function setActiveTab(path) {
     ? 'home'
     : path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
       || path.startsWith('/timeline/') || path.startsWith('/novel/') || path.startsWith('/work/')
+      || path.startsWith('/friend-topics')
       ? 'people'
       : path.startsWith('/library') || path === '/new'
         ? 'library'
@@ -1806,6 +1807,10 @@ async function route(options = {}) {
       await renderPeople(myEpoch);
     } else if (path === '/timeline/tang') {
       await renderTangTimeline(myEpoch);
+    } else if (path === '/friend-topics') {
+      await renderFriendTopics(myEpoch);
+    } else if (path.startsWith('/friend-topics/')) {
+      await renderFriendTopic(decodeURIComponent(path.slice('/friend-topics/'.length)), myEpoch);
     } else if (path.startsWith('/people/')) {
       await renderPerson(decodeURIComponent(path.slice('/people/'.length)), myEpoch);
     } else if (path.startsWith('/profile/')) {
@@ -4263,6 +4268,11 @@ async function renderPeople(myEpoch) {
       <span class="tt-entry-main"><b>唐诗三百年</b><em>51 位诗人，按出生先后看一遍唐诗脉络</em></span>
       <span class="pg-deep-go">›</span>
     </a>
+    <a class="tt-entry" href="#/friend-topics">
+      <span class="tt-entry-kind">诗友圈</span>
+      <span class="tt-entry-main"><b>同一个问题，各说各的</b><em>五组话题，把诗人和诗句串起来吵一架</em></span>
+      <span class="pg-deep-go">›</span>
+    </a>
 
     <div class="pg-block-head">
       <h3 class="pg-title">读者笔下的人物</h3>
@@ -4357,6 +4367,8 @@ async function renderPeople(myEpoch) {
 // 诗人按出生先后排；姓名进作者页，代表作点开全诗（verse_id 由接口按作者+诗题定位）。
 let tangPeriod = 'early';
 let tangTimelineData = null;
+let friendTopicsData = null;
+let friendTopicsForPerson = [];
 
 function ttPoetHtml(poet) {
   const works = (Array.isArray(poet.works) ? poet.works : []).map((w) => {
@@ -4435,20 +4447,188 @@ async function renderTangTimeline(myEpoch) {
   paint();
 }
 
+function ftClashHtml(clash) {
+  return `<div class="ft-clash">${(clash || []).map((c) =>
+    `<p><span>「${disp(c.q)}」</span><i>${disp(String(c.by || '').split(' ·')[0])}</i></p>`).join('')}</div>`;
+}
+
+// 诗友圈：话题列表。一个话题，一串诗人；先看到两句相互顶撞的诗，再点进去看他们怎么吵。
+async function renderFriendTopics(myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('翻检话题…')}</section>`;
+  let data;
+  try {
+    data = await api('/friend-topics', { token: '' });
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+  const topics = Array.isArray(data.topics) ? data.topics : [];
+  if (!topics.length) {
+    viewEl.innerHTML = `<section class="page">${emptyState({ title: '话题暂缺', text: '稍后再来看看。' })}</section>`;
+    return;
+  }
+  viewEl.innerHTML = `<section class="page ft-page">
+    <div class="pf-back-row"><button class="pf-back" type="button" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <header class="tt-head">
+      <h2 class="tt-title">${disp(data.title || '诗友圈')}</h2>
+      <p class="tt-sub">${disp(data.subtitle || '')}</p>
+    </header>
+    <div class="ft-list">${topics.map((t) => `
+      <a class="ft-card" href="#/friend-topics/${encodeURIComponent(t.id)}">
+        <div class="ft-q">${disp(t.title)}</div>
+        ${ftClashHtml(t.clash)}
+        <div class="ft-meta">${t.poet_count} 位诗人 · ${t.note_count} 条批注${t.reader_count ? ` · ${t.reader_count} 条读者回答` : ''}</div>
+        <div class="ft-people">${disp((t.who || []).join(' · '))}</div>
+      </a>`).join('')}</div>
+  </section>`;
+}
+
+// 单个话题：策展的诗人发言一人一个腔；读者只能表态或附写，青绿单列，不混进诗人串。
+async function renderFriendTopic(topicId, myEpoch) {
+  viewEl.innerHTML = `<section class="page">${loading('展开话题…')}</section>`;
+  let topic, all;
+  try {
+    [topic, all] = await Promise.all([
+      api(`/friend-topics/${encodeURIComponent(topicId)}`),
+      api('/friend-topics', { token: '' }),
+    ]);
+  } catch (error) {
+    if (epoch !== myEpoch) return;
+    viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+    return;
+  }
+  if (epoch !== myEpoch) return;
+  const list = Array.isArray(all.topics) ? all.topics : [];
+  const idx = list.findIndex((t) => t.id === topic.id);
+  const next = list.length > 1 ? list[(idx + 1) % list.length] : null;
+  const readerHtml = (topic.reader_notes || []).map((n) =>
+    `<div class="ft-reader-item"><b>读者 · ${esc(n.nickname)}</b>${esc(n.body)}</div>`).join('');
+
+  viewEl.innerHTML = `<section class="page ft-page">
+    <div class="pf-back-row"><button class="pf-back" type="button" data-back data-back-to="#/friend-topics">‹ 返回诗友圈</button></div>
+    <header class="ft-head">
+      <div class="ft-kicker">话题 · ${disp(topic.kicker)}</div>
+      <h2 class="ft-title">${disp(topic.title)}</h2>
+      <p class="ft-lead">${disp(topic.lead)}</p>
+      <div class="ft-duel">${(topic.clash || []).map((c, i) =>
+        `${i ? '<div class="vs">对</div>' : ''}<p>「${disp(c.q)}」<i>${disp(c.by)}</i></p>`).join('')}</div>
+      <div class="ft-info">${disp(topic.info)}</div>
+    </header>
+    <div class="ft-items">${(topic.poets || []).map((p) => `
+      <article class="ft-item">
+        <div class="ft-who"><b>${disp(p.who)}</b><span>${disp(p.life)}</span><span class="ft-side">${disp(p.side)}</span></div>
+        <p class="ft-say">${disp(p.say)}</p>
+        <div class="ft-poem">${(p.poem || []).map((l) =>
+          `<p${l[1] ? ' class="v"' : ''} data-ft-line="${esc(l[0])}">${disp(l[0])}</p>`).join('')}<div class="src">${disp(p.src)}</div></div>
+        ${(p.notes || []).length ? `<div class="ft-notes">${p.notes.map((n) =>
+          `<div class="ft-note"><b>${disp(n[0])}</b><i>${disp(n[1])}</i>${disp(n[2])}</div>`).join('')}</div>` : ''}
+      </article>`).join('')}</div>
+    <div class="ft-answer">
+      <div class="ft-answer-h">你怎么答？</div>
+      <div class="ft-vote">${(topic.votes || []).map((v) =>
+        `<button type="button" data-ft-vote="${esc(v[0])}" class="${topic.my_vote === v[0] ? 'on' : ''}">${disp(v[1])}<em>${v[2]}</em></button>`).join('')}
+        <button type="button" class="ft-tell" data-ft-toggle>也写一条</button>
+      </div>
+      <div class="ft-reader" id="ft-reader"${(topic.reader_notes || []).length ? '' : ' hidden'}>
+        <div class="ft-reader-h">读者 · 他们怎么答</div>${readerHtml}
+      </div>
+      <form class="ft-form" id="ft-form" hidden>
+        <textarea id="ft-text" rows="2" maxlength="300" placeholder="你的答案…"></textarea>
+        ${detectBoxHtml()}
+        <div class="ft-form-foot"><span>附在话题下，不混进诗人那一串</span><button type="submit">附上</button></div>
+      </form>
+    </div>
+    <div class="ft-more">
+      <div class="ft-more-h">换一题</div>
+      <div class="ft-list">
+        <a class="ft-card" href="#/friend-topics"><div class="ft-q">回去看全部话题</div><div class="ft-meta">五题已展开，选题池里还有：秋天 / 送别 / 贬谪</div></a>
+        ${next ? `<a class="ft-card" href="#/friend-topics/${encodeURIComponent(next.id)}"><div class="ft-q">${disp(next.title)}</div>${ftClashHtml(next.clash)}</a>` : ''}
+      </div>
+    </div>
+  </section>`;
+
+  viewEl.onclick = async (event) => {
+    const line = event.target.closest('[data-ft-line]');
+    if (line) {
+      const q = line.dataset.ftLine;
+      openPoemSheet({ q, focus: q });
+      return;
+    }
+    const toggle = event.target.closest('[data-ft-toggle]');
+    if (toggle) {
+      const form = $('#ft-form');
+      if (!form) return;
+      form.hidden = !form.hidden;
+      if (!form.hidden) {
+        const box = $('#ft-reader');
+        if (box) box.hidden = false;
+        $('#ft-text').focus();
+      }
+      return;
+    }
+    const btn = event.target.closest('[data-ft-vote]');
+    if (!btn) return;
+    if (!session.token) { toast('登录后才能表态'); return; }
+    try {
+      const payload = await api(`/friend-topics/${encodeURIComponent(topic.id)}/votes`, {
+        method: 'POST', body: { option: btn.dataset.ftVote },
+      });
+      topic.votes = payload.votes;
+      topic.my_vote = payload.my_vote;
+      viewEl.querySelectorAll('[data-ft-vote]').forEach((el) => {
+        const item = (topic.votes || []).find((v) => v[0] === el.dataset.ftVote);
+        el.classList.toggle('on', el.dataset.ftVote === topic.my_vote);
+        const em = el.querySelector('em');
+        if (em && item) em.textContent = item[2];
+      });
+    } catch (error) {
+      toast(error.message || '表态失败');
+    }
+  };
+  const form = $('#ft-form');
+  if (form) bindDetectBox({ el: form, noteEl: $('#ft-text') });
+  if (form) form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (!session.token) { toast('登录后才能写一条'); return; }
+    const text = ($('#ft-text').value || '').trim();
+    if (!text) { toast('先写点什么吧'); return; }
+    try {
+      const note = await api(`/friend-topics/${encodeURIComponent(topic.id)}/notes`, {
+        method: 'POST', body: { body: text },
+      });
+      const box = $('#ft-reader');
+      if (box) {
+        box.hidden = false;
+        box.insertAdjacentHTML('beforeend',
+          `<div class="ft-reader-item"><b>读者 · ${esc(note.nickname)}</b>${esc(note.body)}</div>`);
+      }
+      $('#ft-text').value = '';
+      form.hidden = true;
+      toast('已附上');
+    } catch (error) {
+      toast(error.message || '附上失败');
+    }
+  };
+}
+
 // 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）+ 诗词共建作品。
 // 不同人物提供的素材不一样：有长文才有长文卡，有年谱才有年谱卡，全部诗作始终有；
 // 后续新增陶渊明、李白、杜甫、辛弃疾等，只需补 /profiles、CHRONICLE_SLUGS 或 PEOPLE_EXTRA_MATERIALS。
 async function renderPerson(author, myEpoch) {
   const key = String(author || '').trim();
   peopleLayout();
+  friendTopicsForPerson = [];
   let prof = null, total = 0, followed = false, works = { total: 0, items: [] };
   try {
-    const [pdata, adata, sdata, wdata] = await Promise.all([
+    const [pdata, adata, sdata, wdata, fdata] = await Promise.all([
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/authors/${encodeURIComponent(key)}?offset=0&limit=1`).catch(() => ({ total: 0 })),
       session.token ? api('/subscriptions') : Promise.resolve({ items: [] }),
       api(`/works?profile_author=${encodeURIComponent(key)}&limit=50`)
         .catch(() => ({ total: 0, items: [] })),
+      api('/friend-topics', { token: '' }).catch(() => ({ topics: [] })),
     ]);
     if (epoch !== myEpoch) return;
     const profs = Array.isArray(pdata.items) ? pdata.items : [];
@@ -4459,6 +4639,7 @@ async function renderPerson(author, myEpoch) {
       (s.kind === 'poet' && s.value === key) ||
       (s.kind === 'collection' && s.value === `author:${key}`));
     works = wdata || works;
+    friendTopicsForPerson = (fdata.topics || []).filter((t) => (t.who || []).includes(key));
   } catch (error) {
     if (epoch !== myEpoch) return;
     const body = $('#people-body');
@@ -4483,6 +4664,11 @@ async function renderPerson(author, myEpoch) {
   if (novelSlug && NOVEL_META[novelSlug]) materials.push({
     kind: '小说', title: NOVEL_META[novelSlug].title, sub: NOVEL_META[novelSlug].sub,
     cta: '开始读 →', href: `#/novel/${esc(novelSlug)}`,
+  });
+  for (const topic of friendTopicsForPerson) materials.push({
+    kind: '诗友圈', title: topic.title,
+    sub: `话题 · ${topic.kicker} · 看${key}怎么接这一句`,
+    cta: '去聊 →', href: `#/friend-topics/${encodeURIComponent(topic.id)}`,
   });
   materials.push({
     kind: '全部诗作', title: `${key}的全部诗作`,
@@ -5398,7 +5584,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.113.5`),
+      fetch(`./chronicle_sushi.html?v=0.114.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5492,7 +5678,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.113.5`),
+      fetch(`./novel_xinqiji/index.html?v=0.114.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
