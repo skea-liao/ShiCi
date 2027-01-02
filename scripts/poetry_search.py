@@ -39,6 +39,16 @@ except Exception:  # 脚本被单独执行（sys.path 只有 scripts/）时按�
     _dynasty_poets = _ilu.module_from_spec(_dp_spec)
     _dp_spec.loader.exec_module(_dynasty_poets)
 
+try:
+    from server import text_variants as _variants
+except Exception:
+    import importlib.util as _ilu
+    _tv_spec = _ilu.spec_from_file_location(
+        "text_variants", Path(__file__).resolve().parent.parent / "server" / "text_variants.py"
+    )
+    _variants = _ilu.module_from_spec(_tv_spec)
+    _tv_spec.loader.exec_module(_variants)
+
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
 PUNCT = re.compile(r"[\s\u3000]")
@@ -972,8 +982,8 @@ class VerseIndex:
                     "author": row["author"],
                     "title": clean_title(row["title"]),
                     "line_no": row["line_no"],
-                    "content": row["content"],
-                    "content_simple": row["content_simple"],
+                    "content": _variants.correct(row["content"], row["poem_id"]),
+                    "content_simple": _variants.correct(row["content_simple"], row["poem_id"]),
                     "normalized_simple": text,
                     "fame": row["fame"] or 0.0,
                     "score": final_score,
@@ -2197,7 +2207,7 @@ class VerseIndex:
             "title": clean_title(row["title"]),
             "author_simple": row["author_simple"],
             "title_simple": clean_title(row["title_simple"]),
-            "paragraphs": json.loads(row["paragraphs"]),
+            "paragraphs": _variants.correct_lines(json.loads(row["paragraphs"]), row["id"]),
         }
 
 

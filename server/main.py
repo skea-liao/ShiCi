@@ -68,6 +68,7 @@ from server import people_featured as people_featured_mod
 from server import people_board as people_board_mod
 from server import people_guide as people_guide_mod
 from server import tang_timeline as tang_timeline_mod
+from server import text_variants as variants_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
 from server import search_hot as search_hot_mod
@@ -648,8 +649,8 @@ def _search_verses(q, limit, fuzzy, include, offset=0, conn=None, viewer_id=None
                     )
                     item["poem"] = {
                         "poem_id": poem["poem_id"],
-                        "paragraphs": poem["paragraphs"],
-                        "stanzas": stanzas,
+                        "paragraphs": variants_mod.correct_lines(poem["paragraphs"], poem["poem_id"]),
+                        "stanzas": variants_mod.correct_stanzas(stanzas, poem["poem_id"]),
                     }
                 else:
                     item["poem"] = None
@@ -772,8 +773,8 @@ def get_poem_verses(poem_id: str, conn=Depends(get_db)):
             {
                 "verse_id": row["id"],
                 "line_no": row["line_no"],
-                "content": row["content"],
-                "content_simple": row["content_simple"],
+                "content": variants_mod.correct(row["content"], poem_id),
+                "content_simple": variants_mod.correct(row["content_simple"], poem_id),
             }
             for row in rows
         ]

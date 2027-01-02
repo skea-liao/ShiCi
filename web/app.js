@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.113.3';
-import { normalizeText } from './variants.js?v=0.113.3';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.3';
-import { openShareCard } from './share-card.js?v=0.113.3';
+import { T2S } from './t2s.js?v=0.113.4';
+import { normalizeText } from './variants.js?v=0.113.4';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.4';
+import { openShareCard } from './share-card.js?v=0.113.4';
 
 const API = '/api/v1';
 
@@ -5398,7 +5398,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.113.3`),
+      fetch(`./chronicle_sushi.html?v=0.113.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5492,7 +5492,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.113.3`),
+      fetch(`./novel_xinqiji/index.html?v=0.113.4`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

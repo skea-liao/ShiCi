@@ -9,6 +9,7 @@ import sqlite3
 from pathlib import Path
 
 from scripts.poetry_search import clean_title, prologue_for, split_title
+from server import text_variants as _variants
 
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
@@ -647,12 +648,14 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
     ).fetchone()
     if row is None:
         return None
-    paragraphs = json.loads(row["paragraphs"])
+    paragraphs = _variants.correct_lines(json.loads(row["paragraphs"]), row["poem_id"])
     # 小序：优先取本条 title 自带的，缺失时按作者+首句从索引补齐到重复版本
     prologue = split_title(row["title"])[1]
     if not prologue:
         prologue = prologue_for(db_path(), row["author"], paragraphs)
-    stanzas = group_stanzas(conn, row["title"], row["author"], paragraphs)
+    stanzas = _variants.correct_stanzas(
+        group_stanzas(conn, row["title"], row["author"], paragraphs), row["poem_id"]
+    )
     return {
         "verse_id": row["verse_id"],
         "poem_id": row["poem_id"],
@@ -661,8 +664,8 @@ def fetch_verse(conn: sqlite3.Connection, verse_id: str) -> dict | None:
         "title": clean_title(row["title"]),
         "prologue": prologue,
         "line_no": row["line_no"],
-        "content": row["content"],
-        "content_simple": row["content_simple"],
+        "content": _variants.correct(row["content"], row["poem_id"]),
+        "content_simple": _variants.correct(row["content_simple"], row["poem_id"]),
         "fame": row["fame"] or 0.0,
         "kind": row["kind"] if "kind" in row.keys() else "",
         "genre": (row["genre"] if "genre" in row.keys() else "") or "",
@@ -685,11 +688,13 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
         """,
         (poem_id,),
     ).fetchall()
-    paragraphs = json.loads(row["paragraphs"])
+    paragraphs = _variants.correct_lines(json.loads(row["paragraphs"]), row["id"])
     prologue = split_title(row["title"])[1]
     if not prologue:
         prologue = prologue_for(db_path(), row["author"], paragraphs)
-    stanzas = group_stanzas(conn, row["title"], row["author"], paragraphs)
+    stanzas = _variants.correct_stanzas(
+        group_stanzas(conn, row["title"], row["author"], paragraphs), row["id"]
+    )
     return {
         "poem_id": row["id"],
         "dynasty": row["dynasty"],
@@ -703,7 +708,7 @@ def fetch_poem(conn: sqlite3.Connection, poem_id: str) -> dict | None:
             {
                 "verse_id": verse["id"],
                 "line_no": verse["line_no"],
-                "content": verse["content"],
+                "content": _variants.correct(verse["content"], row["id"]),
             }
             for verse in verses
         ],
