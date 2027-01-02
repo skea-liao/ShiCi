@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.110.6",
+        "date": "2027-01-02",
+        "title": '评论展示保留编辑格式',
+        "changes": [
+            '统一评论正文 .cmt-text 增加 white-space:pre-wrap，换行与分段原样显示',
+            '编辑预览、讨论页与详情页格式一致',
+        ],
+    },
+    {
         "version": "0.110.5",
         "date": "2027-01-02",
         "title": '修复手动关联诗句输入框被键盘遮挡',

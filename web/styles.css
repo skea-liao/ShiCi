@@ -864,7 +864,7 @@ html[data-theme="dark"] .ob-login-tip{border-color:rgba(193,115,92,.24)}
 .cmt-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
 .cmt-head b{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .cmt-head time{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-left:auto;white-space:nowrap;flex-shrink:0}
-.cmt-text{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.5;margin-top:2px;color:var(--ink);word-break:break-word}
+.cmt-text{font-size:calc(12px * var(--font-scale) * var(--viewport-scale));line-height:1.5;margin-top:2px;color:var(--ink);word-break:break-word;white-space:pre-wrap}
 .cmt-hidden{font-size:calc(10px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-top:4px}
 /* 分支挂接：正文已直接显示这条评论，末尾只需一个进新树的小入口 */
 .cmt-branch{
