@@ -41,3 +41,26 @@ def test_two_rules_same_poem():
     assert tv.correct("死亦作鬼雄。", "a9bfb81a1fb7c2b5") == "死亦为鬼雄。"
     assert tv.correct("千锤万击出深山，", "5759d9effa3eff17") == "千锤万凿出深山，"
     assert tv.correct("粉身碎骨全不顾，", "5759d9effa3eff17") == "粉身碎骨浑不怕，"
+
+
+def test_fulltext_branch_applies_variants(db_file, monkeypatch):
+    """全文检索补召回分支也必须走校勘表，不能绕过。"""
+    from scripts.poetry_search import VerseIndex
+
+    pid = "3cda5a92-ffa2-4af0-9217-97ce36113705"
+    idx = VerseIndex(str(db_file))
+    monkeypatch.setattr(idx, "_fts_rows", lambda q, limit: [(pid, "fulltext", 1)])
+    monkeypatch.setattr(idx, "_poem_carrier", lambda poem_id, q: {
+        "id": "v_test", "poem_id": poem_id, "dynasty": "唐", "kind": "shi",
+        "author": "張繼", "title": "楓橋夜泊", "line_no": 0,
+        "content": "月落烏啼霜滿天，江楓漁父對愁眠。",
+        "content_simple": "月落乌啼霜满天，江枫渔父对愁眠。",
+        "normalized_simple": "月落乌啼霜满天江枫渔父对愁眠",
+        "fame": 0.0,
+    })
+    scored = {}
+    idx._add_fulltext(scored, "江枫渔父", 5, lambda *a, **kw: None)
+    item = next(iter(scored.values()))
+    assert "江楓漁火對愁眠" in item["content"]
+    assert "江枫渔火对愁眠" in item["content_simple"]
+    idx.close()
