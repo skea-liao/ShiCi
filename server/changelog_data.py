@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.110.2",
+        "date": "2027-01-02",
+        "title": '修复手动关联诗句输入框被键盘遮挡',
+        "changes": [
+            '监听 visualViewport 实测键盘高度，含输入框的底部弹层随之上移',
+            '搜索结果区同步收紧高度，输入框始终可见',
+        ],
+    },
+    {
         "version": "0.110.1",
         "date": "2027-01-02",
         "title": '讨论页三栏：待续 / 最近 / 我的',

@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.1';
-import { normalizeText } from './variants.js?v=0.110.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.1';
-import { openShareCard } from './share-card.js?v=0.110.1';
+import { T2S } from './t2s.js?v=0.110.2';
+import { normalizeText } from './variants.js?v=0.110.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.2';
+import { openShareCard } from './share-card.js?v=0.110.2';
 
 const API = '/api/v1';
 
@@ -5247,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.1`),
+      fetch(`./chronicle_sushi.html?v=0.110.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8212,6 +8212,33 @@ async function adminLoadMore(myEpoch) {
 
 /* ---------- 浮层 ---------- */
 
+// 软键盘弹起时 visualViewport 会缩小，但 position:fixed 仍按布局视口贴底；
+// 实测可见高度差，把含输入框的底部弹层顶到键盘上方，输入框不再被挡住。
+function applySheetKeyboard() {
+  const vv = window.visualViewport;
+  const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0))) : 0;
+  document.querySelectorAll('.sheet-overlay').forEach((ov) => {
+    const needsLift = kb > 0
+      && !ov.classList.contains('ver-overlay')
+      && Boolean(ov.querySelector('input,textarea,[contenteditable]'));
+    ov.style.setProperty('--kb', `${kb}px`);
+    ov.classList.toggle('kb-lift', needsLift);
+  });
+}
+
+function initSheetKeyboard() {
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', applySheetKeyboard);
+    window.visualViewport.addEventListener('scroll', applySheetKeyboard);
+  }
+  window.addEventListener('resize', applySheetKeyboard);
+  document.addEventListener('focusin', () => {
+    setTimeout(applySheetKeyboard, 100);
+    setTimeout(applySheetKeyboard, 320);
+  });
+  document.addEventListener('focusout', () => setTimeout(applySheetKeyboard, 120));
+}
+
 function openSheet(html, { onClose, className = '' } = {}) {
   const overlay = document.createElement('div');
   overlay.className = 'sheet-overlay';
@@ -8234,7 +8261,7 @@ function openSheet(html, { onClose, className = '' } = {}) {
   });
   $$('[data-close]', overlay).forEach((btn) => btn.addEventListener('click', close));
 
-  requestAnimationFrame(() => overlay.classList.add('on'));
+  requestAnimationFrame(() => { overlay.classList.add('on'); applySheetKeyboard(); });
   return { el: overlay, close, isClosed: () => closed };
 }
 
@@ -9393,6 +9420,7 @@ async function ecRenderTreePend(treeId, slot) {
   } catch (_) {}
 }
 
+initSheetKeyboard();
 initPWA();
 syncScript();
 syncTheme();
