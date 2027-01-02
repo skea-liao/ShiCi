@@ -853,9 +853,9 @@ def test_web_write_never_blocked_v0540(client):
     assert "这段文字里提到 ${st.anchorChoices.length} 首诗，挂到哪首？" in app
     assert 'data-anchor-pick="${i}"' in app and "data-anchor-skip" in app
     assert "都不挂，只记想法" in app
-    assert "if (st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped) return '先选挂哪首';" in app
+    assert "if (!fixedAnchorTree && st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped) return '先选挂哪首';" in app
     assert "toast('先选挂到哪首诗，或选「都不挂」');" in app
-    assert "if (!primary && st.links.length && !st.anchorSkipped) {" in app
+    assert "if (!primary && st.links.length && !st.anchorSkipped && !fixedAnchorTree) {" in app
     assert "const book = anchor.title ? `《${esc(anchor.title)}》` : '';" in app
     # 首页点选的推荐视为用户已选，不被弹层里的正文识别结果覆盖
     assert "&& presetAnchor.match !== 'recommend'," in app
@@ -942,7 +942,7 @@ def test_web_sushi_chronicle_embedded_v0790(client):
     # 年谱页不挂人物志批注监听；返回与来源署名齐备
     chronicle = app[app.index("async function renderChronicle("):app.index("// 划选批注：桌面端")]
     assert "bindProfileSelection" not in chronicle
-    assert "./chronicle_sushi.html?v=0.108.0" in chronicle
+    assert "./chronicle_sushi.html?v=0.108.1" in chronicle
     assert "原载：若夫水与月" in chronicle
     # v0.83.0：年谱页顶部只剩一个大标题，去掉 kicker 与副标题
     assert '<header class="chronicle-head"><h2>苏轼一生年谱长卷</h2></header>' in chronicle
@@ -1069,7 +1069,7 @@ def test_web_xinqiji_novel_v0850(client):
     assert "xinqiji: { title: '刀与词 · 稼轩自叙'" in app
     assert "path.startsWith('/novel/')" in app and "await renderNovel(" in app
     assert "async function renderNovel(" in app and "function initNovelPaging(" in app
-    assert "./novel_xinqiji/index.html?v=0.108.0" in app
+    assert "./novel_xinqiji/index.html?v=0.108.1" in app
     # 互跳体系：人物志列表、人物主页、作者页、小说页
     helper = app[app.index("function personMaterialLinks("):app.index("// 灵感页常驻人物志展示")]
     assert "if (NOVEL_SLUGS[key])" in helper and "kind: '小说'" in helper
@@ -1128,7 +1128,7 @@ def test_web_novel_toc_layout_and_jump_v0860(client):
     assert "localStorage.setItem(KEY" in app and "data-novel-resume" in app
     assert "novelCleanup = () => {" in app and "window.removeEventListener('scroll', onScroll)" in app
     assert ".novel-toc-fab{" in css and ".ntoc-sheet{" in css and ".novel-resume{" in css
-    assert "./novel_xinqiji/index.html?v=0.108.0" in app
+    assert "./novel_xinqiji/index.html?v=0.108.1" in app
 
 
 def test_web_novel_progress_and_inplace_refresh_v010041(client):
@@ -1756,3 +1756,16 @@ def test_every_body_textarea_shares_unified_detection(client):
     # 作品就地编辑的 contenteditable 段落：同一模板内必须挂统一识别区
     ce = app.index('contenteditable="true"')
     assert "detectBoxHtml()" in app[ce:ce + 4000]
+
+
+def test_web_reply_keeps_fixed_anchor_when_detect_finds_many_poems(client):
+    """已有树下「接一句」承接已定：正文识别到多首诗只作标红线索，不弹「先选挂哪首」。"""
+    app = client.get("/app/app.js").text
+    assert "const fixedAnchorTree = Boolean(tree && tree.id) && mode === 'reply' && !editNode;" in app
+    fn = app[app.index("function openWriteSheet("):app.index("function openReplySheet(")]
+    # 识别、候选渲染、按钮文案、提交拦截四处都排除固定承接树
+    assert "if (links.length && (!st.explicit || st.explicitAuto) && !fixedAnchorTree) {" in fn
+    assert "if (!fixedAnchorTree && st.anchorChoices.length > 1 && !st.anchorSkipped) {" in fn
+    assert "const unresolved = !fixedAnchorTree && st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped;" in fn
+    assert "if (!editNode && !fixedAnchorTree && st.anchorChoices.length > 1 && !st.explicit && !st.anchorSkipped) {" in fn
+    assert "if (!primary && st.links.length && !st.anchorSkipped && !fixedAnchorTree) {" in fn
