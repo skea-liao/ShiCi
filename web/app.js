@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.109.1';
-import { normalizeText } from './variants.js?v=0.109.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.109.1';
-import { openShareCard } from './share-card.js?v=0.109.1';
+import { T2S } from './t2s.js?v=0.110.0';
+import { normalizeText } from './variants.js?v=0.110.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.0';
+import { openShareCard } from './share-card.js?v=0.110.0';
 
 const API = '/api/v1';
 
@@ -444,7 +444,7 @@ const OB_STEPS = [
     icon: OB_ICONS.comment,
     targets: [
       { sel: '.tabbar [data-tab="discover"]', pad: 8, tab: true, fixedBottom: true },
-      { sel: '.pitem', smallSel: '.pitem-head', smallPad: 5, smallRadius: 10, pad: 4, radius: 14 },
+      { sel: '.stream-item, .mine-item, .tp-card', smallSel: '.stream-head, .mine-ctx, .tp-q', smallPad: 5, smallRadius: 10, pad: 4, radius: 14 },
     ],
   },
   {
@@ -849,8 +849,8 @@ let activeTree = null;
 let detailFromPlaza = false; // 从讨论广场 /post/{id} 进入时，返回条显示「‹ 讨论广场」
 let librarySearch = null;
 let libraryResults = [];
-let plazaSort = 'new';      // 讨论广场：最新 / 热门
-let plazaMineTab = 'posts'; // 我参与的：我发的帖 / 我的回复
+let plazaTab = 'pending';   // 讨论页：待续 / 最近 / 我的
+const plazaCache = { pending: null, recent: null, mine: null };  // 未登录时 mine 记 'guest'
 
 /* ---------- 基础工具 ---------- */
 
@@ -1738,7 +1738,8 @@ async function route(options = {}) {
     if (path === '/' || path === '') {
       await renderHome(myEpoch);
     } else if (path === '/discover/mine') {
-      await renderDiscoverMine(myEpoch);
+      plazaTab = 'mine';
+      await renderDiscoverPage(myEpoch);
     } else if (path.startsWith('/post/')) {
       // 只留一套详情：旧帖子路由是树页的完整别名（分享 / ··· / 关键词 / 待续话题同树页）
       await renderTree(decodeURIComponent(path.slice('/post/'.length)), query, myEpoch);
@@ -2156,7 +2157,6 @@ function nextLinesPreview(item, max = 2) {
 /* ---------- 讨论广场（v0.104.0：树 = 帖、节点 = 楼） ---------- */
 
 /* ---------- 讨论广场 · 待续话题（T1：话题为主、诗句标红、提出人淡化、无树概念） ---------- */
-let plazaTab = 'topics';
 const tpState = { items: [], open: '', lit: true, detects: {} };
 
 function tpRelFor(p) {
@@ -2217,6 +2217,7 @@ function tpBindDetects(root) {
 function tpRenderList(myEpoch) {
   const listEl = $('#plaza-list');
   if (!listEl) return;
+  plazaSetCount('pending', tpState.items.length);
   listEl.innerHTML = tpState.items.length
     ? tpState.items.map(tpCardHtml).join('')
     : '<div class="empty-box">还没有可接的话题。</div>';
@@ -2252,6 +2253,7 @@ async function tpLoad(myEpoch) {
     const data = await api('/discover/topics');
     if (epoch !== myEpoch) return;
     tpState.items = data.items || [];
+    plazaCache.pending = tpState.items;
     if (!tpState.open) {
       const first = tpState.items.find((p) => (p.replies || []).length) || tpState.items[0];
       tpState.open = first ? String(first.id) : '';
@@ -2287,52 +2289,58 @@ async function tpPostAnswer(treeId, questionNodeId, text, links) {
   }
 }
 
-/* 广场与「我参与的」共用：区块内扁平条目——正文为主、挂诗为朱砂细线引用 */
-function plazaItemHtml(post) {
-  const root = post.root || {};
-  const main = post.main || {};
-  const author = main.author || {};
-  const nickname = author.nickname || '匿名';
-  const isText = post.kind === 'text';
-  const priv = post.visibility === 'private';
-  const rootFirst = root.content || (Array.isArray(root.paragraphs) && root.paragraphs[0]) || '';
-  const shown = completeVerse(rootFirst || root.title || '', root.paragraphs) || rootFirst || root.title || '';
-  const src = `${root.title ? `《${disp(root.title)}》` : ''}${root.author ? ` · ${disp(root.author)}` : ''}`;
-  const tags = [];
-  if (isText && !priv) tags.push('<span class="pitem-tag text">纯文字</span>');
-  if (priv) tags.push('<span class="pitem-tag self">仅自己可见</span>');
-  const titleText = priv && isText ? '我的想法' : (post.title || '');
-  const title = titleText ? `<div class="pitem-title">${disp(titleText)}</div>` : '';
-  const body = post.body ? `<div class="pitem-body">${disp(post.body)}</div>` : '';
-  const poem = isText ? '' : `<div class="pitem-poem poem-look" title="查看全诗" data-verse-id="${esc(root.verse_id || '')}" data-verse-q="${esc(shown)}" data-focus="${esc(shown)}"><span class="pp-line">${disp(shown || '未题')}</span>${src ? `<span class="pp-src">${src}</span>` : ''}</div>`;
-  const count = Number(post.reply_count || 0);
-  const foot = count
-    ? `<div class="pitem-foot"><span class="pf-rep">${count} 条回复</span><span>最后回复 · ${fmtTime(post.last_active_at)}</span></div>`
-    : `<div class="pitem-foot"><span class="pf-rep zero">暂无回复</span><span></span></div>`;
-  const href = priv
-    ? `/tree/${encodeURIComponent(post.tree_id)}?view=owner`
-    : `/post/${encodeURIComponent(post.tree_id)}`;
-  return `<article class="pitem" data-card-href="${href}" role="link" tabindex="0">
-    <div class="pitem-head">
-      <span class="pitem-ava">${esc(initials(nickname))}</span>
-      <span class="pitem-name">${esc(nickname)}</span>${tags.join('')}
-      <time class="pitem-time">${fmtTime(main.created_at || post.created_at)}</time>
+/* ---------- 讨论页：待续 / 最近 / 我的（三栏，全部以「一场对话」为单位） ---------- */
+
+function plazaSetCount(key, count) {
+  const el = $(`[data-tab-cnt="${key}"]`);
+  if (el) el.textContent = count == null ? '' : String(count);
+}
+
+// 正文里出现的本诗原句标红（克制：只在所在诗语境里标，不额外挂框）
+function streamHighlight(text, lines) {
+  const src = dispText(text || '');
+  const known = [...new Set((lines || []).map((x) => dispText(x).replace(/[，。！？、；：,.!?;:\s]/g, '')).filter((x) => x.length >= 4))];
+  if (!known.length) return esc(src);
+  let html = esc(src);
+  for (const ln of known.slice(0, 8)) {
+    const rx = new RegExp(ln.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g');
+    html = html.replace(rx, (m) => `<span class="vlink poem-look">${m}</span>`);
+  }
+  return html;
+}
+
+function streamItemHtml(item) {
+  const isStart = item.kind === 'start';
+  const ctx = isStart ? (item.is_text ? '纯文字起头' : `《${disp(item.verse_title || item.thread_title || '')}》`)
+    : (item.is_text ? `「${disp(item.thread_title || '纯文字帖')}」` : `《${disp(item.verse_title || item.thread_title || '')}》`);
+  const replyTo = item.reply_to ? ` · 回复 <b>${esc(item.reply_to)}</b>` : '';
+  return `<article class="stream-item" data-card-href="/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" role="link" tabindex="0">
+    <div class="stream-head">
+      <span class="stream-ava">${esc(initials(item.author))}</span>
+      <b>${esc(item.author)}</b>
+      <time>${fmtTime(item.created_at)}</time>
     </div>
-    ${title}${body}${poem}${foot}
+    <div class="stream-ctx"><em>${isStart ? '起头' : '接话'}</em>${ctx}${replyTo}</div>
+    <div class="stream-body">${streamHighlight(item.content, item.verse_lines)}</div>
+    <div class="stream-foot"><span>${item.node_count} 条对话</span><span>进对话 ›</span></div>
   </article>`;
 }
 
-function plazaItemsHtml(posts) {
-  const list = (posts || []).slice();
-  if (plazaSort === 'hot') {
-    list.sort((a, b) => (Number(b.reply_count || 0) - Number(a.reply_count || 0))
-      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-  } else {
-    list.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))
-      || String(b.last_active_at || '').localeCompare(String(a.last_active_at || '')));
-  }
-  if (!list.length) return '<div class="empty-box">广场上还没有帖子，来写第一条。</div>';
-  return list.map(plazaItemHtml).join('');
+function mineItemHtml(item) {
+  const href = item.private
+    ? `/tree/${encodeURIComponent(item.tree_id)}?view=owner`
+    : `/tree/${encodeURIComponent(item.tree_id)}`;
+  const title = item.is_text && !item.private
+    ? `「${disp(item.title)}」`
+    : (item.private ? '纯文字 · 我的想法' : `《${disp(item.title)}》`);
+  const tags = `<span class="mine-tag">${item.started ? '我发起' : '我接过'}</span>`
+    + (item.my_count ? `<span class="mine-tag">接过 ${item.my_count} 次</span>` : '')
+    + (item.private ? '<span class="mine-tag priv">仅自己可见</span>' : '');
+  return `<article class="mine-item" data-card-href="${href}" role="link" tabindex="0">
+    <div class="mine-ctx"><em>${title}</em>${tags}</div>
+    <div class="mine-text">${streamHighlight(item.my_last, item.verse_lines)}</div>
+    <div class="mine-foot"><span>${item.node_count} 条对话 · 我最后一句 ${fmtTime(item.my_last_at)}</span><span>进对话 ›</span></div>
+  </article>`;
 }
 
 async function renderDiscoverPage(myEpoch) {
@@ -2343,53 +2351,93 @@ async function renderDiscoverPage(myEpoch) {
   await renderDiscover(myEpoch);
 }
 
+async function plazaLoad(myEpoch, key) {
+  const listEl = $('#plaza-list');
+  if (!listEl) return;
+  if (key === 'pending') {
+    if (plazaCache.pending) {
+      tpState.items = plazaCache.pending;
+      tpState.lit = true;
+      tpRenderList(myEpoch);
+    } else {
+      await tpLoad(myEpoch);
+    }
+    return;
+  }
+  if (key === 'recent') {
+    if (!plazaCache.recent) {
+      try {
+        const data = await api('/discover/stream');
+        if (epoch !== myEpoch) return;
+        plazaCache.recent = data.items || [];
+      } catch (error) {
+        if (epoch !== myEpoch) return;
+        listEl.innerHTML = errorView(error.message);
+        return;
+      }
+    }
+    plazaSetCount('recent', plazaCache.recent.length);
+    listEl.innerHTML = plazaCache.recent.length
+      ? plazaCache.recent.map(streamItemHtml).join('')
+      : '<div class="empty-box">还没有人写下第一句。</div>';
+    return;
+  }
+  if (key === 'mine') {
+    if (!session.token) {
+      plazaCache.mine = 'guest';
+      plazaSetCount('mine', '');
+      listEl.innerHTML = '<div class="empty-box">登录后即可回看自己参与的对话。<br><a href="#/me">去登录 ›</a></div>';
+      return;
+    }
+    if (!plazaCache.mine || plazaCache.mine === 'guest') {
+      try {
+        const data = await api('/me/conversations');
+        if (epoch !== myEpoch) return;
+        plazaCache.mine = data.items || [];
+      } catch (error) {
+        if (epoch !== myEpoch) return;
+        listEl.innerHTML = errorView(error.message);
+        return;
+      }
+    }
+    plazaSetCount('mine', plazaCache.mine.length);
+    listEl.innerHTML = plazaCache.mine.length
+      ? plazaCache.mine.map(mineItemHtml).join('')
+      : '<div class="empty-box">还没有参与过对话。</div>';
+  }
+}
+
 async function renderDiscover(myEpoch) {
   const body = $('#home-body');
   if (!body) return;
   viewEl.onclick = null;
   body.innerHTML = `
-    <section class="hb plaza-box${plazaTab === 'topics' ? ' plaza-topics' : ''}">
+    <section class="hb plaza-box${plazaTab === 'pending' ? ' plaza-topics' : ''}">
       <div class="hb-head">
-        <h2>讨论广场</h2>
+        <h2>讨论</h2>
         <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
       </div>
       <div class="plaza-tabs">
         <div class="ptabs" role="tablist">
-          <button type="button" class="ptab${plazaTab === 'topics' ? ' on' : ''}" data-plaza-tab="topics">待续话题</button>
-          <button type="button" class="ptab${plazaTab === 'posts' ? ' on' : ''}" data-plaza-tab="posts">全部帖子</button>
+          <button type="button" class="ptab${plazaTab === 'pending' ? ' on' : ''}" data-plaza-tab="pending">待续<span class="ptab-cnt" data-tab-cnt="pending"></span></button>
+          <button type="button" class="ptab${plazaTab === 'recent' ? ' on' : ''}" data-plaza-tab="recent">最近<span class="ptab-cnt" data-tab-cnt="recent"></span></button>
+          <button type="button" class="ptab${plazaTab === 'mine' ? ' on' : ''}" data-plaza-tab="mine">我的<span class="ptab-cnt" data-tab-cnt="mine"></span></button>
         </div>
-        <a class="plaza-mine" href="#/discover/mine">我参与的 ›</a>
-      </div>
-      <div class="tp-sorts" id="tp-sorts"${plazaTab === 'topics' ? ' hidden' : ''}>
-        <button type="button" class="tp-sort${plazaSort === 'new' ? ' on' : ''}" data-plaza-sort="new">最新</button>
-        <button type="button" class="tp-sort${plazaSort === 'hot' ? ' on' : ''}" data-plaza-sort="hot">热门</button>
       </div>
       <div class="plaza-list" id="plaza-list">${loading('…')}</div>
     </section>`;
   viewEl.onclick = (event) => {
     const tabBtn = event.target.closest('[data-plaza-tab]');
     if (tabBtn) {
-      const next = tabBtn.dataset.plazaTab === 'posts' ? 'posts' : 'topics';
+      const next = ['pending', 'recent', 'mine'].includes(tabBtn.dataset.plazaTab) ? tabBtn.dataset.plazaTab : 'pending';
       if (next === plazaTab) return;
       plazaTab = next;
       body.querySelectorAll('[data-plaza-tab]').forEach((el) => el.classList.toggle('on', el.dataset.plazaTab === plazaTab));
       const box = body.querySelector('.plaza-box');
-      if (box) box.classList.toggle('plaza-topics', plazaTab === 'topics');
-      const sorts = $('#tp-sorts', body);
-      if (sorts) sorts.hidden = plazaTab === 'topics';
+      if (box) box.classList.toggle('plaza-topics', plazaTab === 'pending');
       const listEl = $('#plaza-list');
-      if (plazaTab === 'topics') tpLoad(myEpoch);
-      else if (listEl) listEl.innerHTML = plazaItemsHtml(listEl.__posts || []);
-      return;
-    }
-    const sortBtn = event.target.closest('[data-plaza-sort]');
-    if (sortBtn) {
-      const next = sortBtn.dataset.plazaSort === 'hot' ? 'hot' : 'new';
-      if (next === plazaSort) return;
-      plazaSort = next;
-      body.querySelectorAll('[data-plaza-sort]').forEach((el) => el.classList.toggle('on', el.dataset.plazaSort === plazaSort));
-      const listEl = $('#plaza-list');
-      if (listEl && listEl.__posts) listEl.innerHTML = plazaItemsHtml(listEl.__posts);
+      if (listEl) listEl.innerHTML = loading('…');
+      plazaLoad(myEpoch, plazaTab);
       return;
     }
     const verse = event.target.closest('[data-tp-verse]');
@@ -2413,97 +2461,17 @@ async function renderDiscover(myEpoch) {
       if (!p) return;
       const links = tpState.detects[k] ? tpState.detects[k].links() : [];
       tpPostAnswer(p.tree_id, p.question_node_id, val, links).then((ok) => {
-        if (ok) tpLoad(myEpoch);
+        if (ok) {
+          plazaCache.pending = null;
+          plazaCache.recent = null;
+          plazaCache.mine = null;
+          tpLoad(myEpoch);
+        }
       });
       return;
     }
   };
-
-  try {
-    const data = await api('/discover/feed');
-    if (epoch !== myEpoch) return;
-    const listEl = $('#plaza-list');
-    if (!listEl) return;
-    listEl.__posts = data.posts || [];
-    if (plazaTab === 'topics') tpLoad(myEpoch);
-    else listEl.innerHTML = plazaItemsHtml(listEl.__posts);
-  } catch (error) {
-    if (epoch !== myEpoch) return;
-    const listEl = $('#plaza-list');
-    if (listEl) listEl.innerHTML = errorView(error.message);
-  }
-}
-
-/* ---------- 我参与的 ---------- */
-
-function plazaReplyItem(item) {
-  const post = item.post || {};
-  const root = post.root || {};
-  const isText = post.kind === 'text';
-  const book = root.title ? `《${disp(root.title)}》` : '这首诗';
-  const where = isText
-    ? `在「${disp(post.title || truncate(post.body || '', 16) || '纯文字帖')}」下`
-    : `在${book}的帖子下`;
-  const me = (session.user && session.user.nickname) || '我';
-  return `<article class="pitem" data-card-href="/post/${encodeURIComponent(item.tree_id)}" role="link" tabindex="0">
-    <div class="pitem-head">
-      <span class="pitem-ava">${esc(initials(me))}</span>
-      <span class="pitem-name">${esc(me)}</span>
-      <time class="pitem-time">${fmtTime(item.created_at)}</time>
-    </div>
-    <div class="pitem-body">${disp(item.content)}</div>
-    <div class="pitem-src">${where}${item.reply_to ? ` 回复 <b>${esc(item.reply_to)}</b>` : ''}</div>
-  </article>`;
-}
-
-function drawDiscussionsMine(data) {
-  const posts = data.posts || [];
-  const replies = data.replies || [];
-  const tab = plazaMineTab === 'replies' ? 'replies' : 'posts';
-  const listHtml = tab === 'posts'
-    ? (posts.length ? posts.map(plazaItemHtml).join('') : '<div class="empty-box">还没有发过帖子。</div>')
-    : (replies.length ? replies.map(plazaReplyItem).join('') : '<div class="empty-box">还没有回复过别人。</div>');
-  viewEl.innerHTML = `<section class="page">
-    <section class="hb plaza-box">
-      <div class="hb-head">
-        <h2>我参与的</h2>
-        <button class="plaza-write" type="button" data-compose>＋ 写想法</button>
-      </div>
-      <div class="plaza-tabs">
-        <div class="ptabs" role="tablist">
-          <button type="button" class="ptab${tab === 'posts' ? ' on' : ''}" data-mine-tab="posts">我发的帖</button>
-          <button type="button" class="ptab${tab === 'replies' ? ' on' : ''}" data-mine-tab="replies">我的回复</button>
-        </div>
-        <a class="plaza-mine" href="#/discover">‹ 讨论广场</a>
-      </div>
-      <div class="plaza-list">${listHtml}</div>
-    </section>
-  </section>`;
-  viewEl.onclick = (event) => {
-    const btn = event.target.closest('[data-mine-tab]');
-    if (!btn) return;
-    const next = btn.dataset.mineTab === 'replies' ? 'replies' : 'posts';
-    if (next === plazaMineTab) return;
-    plazaMineTab = next;
-    drawDiscussionsMine(data);
-  };
-}
-
-async function renderDiscoverMine(myEpoch) {
-  viewEl.innerHTML = `<section class="page">${loading('载入…')}</section>`;
-  let data;
-  try {
-    data = await api('/me/discussions');
-  } catch (error) {
-    if (epoch !== myEpoch) return;
-    viewEl.innerHTML = `<section class="page">
-      <div class="back-row"><button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button></div>
-      ${errorView(error.message)}
-    </section>`;
-    return;
-  }
-  if (epoch !== myEpoch) return;
-  drawDiscussionsMine(data);
+  await plazaLoad(myEpoch, plazaTab);
 }
 
 /* ---------- 主题页 ---------- */
@@ -2708,7 +2676,7 @@ function drawTree(tree, viewMode) {
     </section>`;
 
   const backBtn = detailFromPlaza
-    ? '<button class="back" type="button" data-back data-back-to="/discover">‹ 讨论广场</button>'
+    ? '<button class="back" type="button" data-back data-back-to="/discover">‹ 讨论</button>'
     : '<button class="back" data-back>← 返回</button>';
 
   viewEl.innerHTML = `<section class="page tree-page">
@@ -5279,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.109.1`),
+      fetch(`./chronicle_sushi.html?v=0.110.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5373,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.109.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -9090,7 +9058,7 @@ function openWriteSheet({ mode = 'reply', tree = null, parent = null, verse = nu
       if (freeCompose) {
         const priv = st.visibility === 'private';
         toast(priv ? '已存为私密想法' : '已发到讨论广场');
-        if (priv) plazaMineTab = 'posts';
+        if (priv) plazaCache.mine = null;
         if (onDone) onDone();
         else navigate(priv ? '/discover/mine' : '/discover');
         return;

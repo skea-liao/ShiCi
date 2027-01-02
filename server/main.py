@@ -73,7 +73,7 @@ from server import search_hot as search_hot_mod
 from server import echo as echo_mod
 from server.discover import associate_text, recommendations
 from server.errors import ApiError
-from server.feed import discover_feed, my_discussions
+from server.feed import discover_feed, discover_stream, my_conversations, my_discussions
 from server.poem_stats import attach_poem_stats, comments_for_poem
 from server.ids import new_id, now_iso
 from server.pagination import decode_cursor, encode_cursor
@@ -2386,6 +2386,21 @@ def my_discussions_endpoint(
 ):
     """v0.104.0 讨论广场「我参与的」：我发的帖（公开帖 + 仅自己可见想法）与我的回复。"""
     return my_discussions(conn, user["id"])
+
+
+@app.get("/api/v1/me/conversations")
+def my_conversations_endpoint(
+    user=Depends(require_user),
+    conn=Depends(get_db),
+):
+    """讨论页「我的」：按对话（树）去重，一场对话只列一次，合并我发的帖与我的回复。"""
+    return my_conversations(conn, user["id"])
+
+
+@app.get("/api/v1/discover/stream")
+def discover_stream_endpoint(conn=Depends(get_db)):
+    """讨论页「最近」：公开树上的全部可见节点按时间混排（匿名可用）。"""
+    return discover_stream(conn)
 
 
 @app.get("/api/v1/me/trees")

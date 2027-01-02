@@ -574,3 +574,156 @@ def discover_feed(
         "themes": _imagery_entries(conn, limit_themes),
         "posts": _select_posts(conn, limit_posts),
     }
+
+
+def _tree_stream_meta(conn: sqlite3.Connection, tree_id: str) -> dict:
+    """讨论页「最近/我的」共用的轻量树上下文，带缓存避免逐条回查。"""
+    tree = conn.execute("SELECT * FROM tree WHERE id = ?", (tree_id,)).fetchone()
+    if not tree:
+        return {}
+    nodes = conn.execute(
+        "SELECT id, parent_id, author_id, content, created_at FROM node "
+        "WHERE tree_id = ? AND status = 'visible' ORDER BY created_at, id",
+        (tree_id,),
+    ).fetchall()
+    verse = _root_of(conn, tree["root_verse_id"]) if tree["root_verse_id"] else {}
+    main = next((n for n in nodes if not n["parent_id"]), None)
+    return {
+        "tree": tree,
+        "nodes": nodes,
+        "by_id": {n["id"]: n for n in nodes},
+        "verse": verse,
+        "main": main,
+        "is_text": not bool(tree["root_verse_id"]),
+    }
+
+
+def _stream_tree_label(meta: dict) -> tuple[str, str]:
+    """返回 (所在对话标题, 主帖短标题)，用于「最近/我的」的上下文行。"""
+    if not meta:
+        return "", ""
+    verse = meta.get("verse") or {}
+    main = meta.get("main")
+    title = verse.get("title") or ""
+    thread = ""
+    if meta.get("is_text"):
+        raw = (main["content"] or "").strip() if main else ""
+        head = raw.split("\n", 1)[0].strip()
+        thread = head[:24] + ("…" if len(head) > 24 else "")
+        title = thread or "纯文字帖"
+    return title, thread
+
+
+def discover_stream(conn: sqlite3.Connection, limit: int = 60) -> dict:
+    """讨论页「最近」：公开树上的全部可见节点（起头 + 接话）按时间混排。
+
+    对话不再按「主帖 / 回复」拆成两个列表，每条都带「起头或接话 + 所在诗/对话」。
+    """
+    rows = conn.execute(
+        """
+        SELECT n.*, t.owner_id FROM node n JOIN tree t ON t.id = n.tree_id
+        WHERE t.visibility = 'public' AND n.status = 'visible'
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+    cache: dict[str, dict] = {}
+    items = []
+    for row in rows:
+        tid = row["tree_id"]
+        if tid not in cache:
+            cache[tid] = _tree_stream_meta(conn, tid)
+        meta = cache[tid]
+        if not meta:
+            continue
+        parent = meta["by_id"].get(row["parent_id"]) if row["parent_id"] else None
+        is_start = (not row["parent_id"]) and row["author_id"] == meta["tree"]["owner_id"]
+        title, _ = _stream_tree_label(meta)
+        verse = meta["verse"] or {}
+        items.append(
+            {
+                "tree_id": tid,
+                "node_id": row["id"],
+                "parent_id": row["parent_id"] or "",
+                "author": _nickname(conn, row["author_id"]),
+                "created_at": row["created_at"],
+                "content": (row["content"] or "").strip(),
+                "kind": "start" if is_start else "reply",
+                "reply_to": _nickname(conn, parent["author_id"]) if parent else "",
+                "is_text": meta["is_text"],
+                "verse_title": verse.get("title") or "",
+                "verse_lines": [p for p in (verse.get("paragraphs") or []) if p][:8],
+                "thread_title": title,
+                "node_count": len(meta["nodes"]),
+            }
+        )
+    return {"items": items}
+
+
+def my_conversations(conn: sqlite3.Connection, user_id: str, limit: int = 100) -> dict:
+    """讨论页「我的」：按对话（树）去重，一场对话只列一次，保留完整上下文。
+
+    合并原「我发的帖」与「我的回复」：我发起的树（含私密）+ 我接话的公开树，
+    显示我最后一句与「我发起 / 接过 N 次」，不再把单条回复从对话里剥出来。
+    """
+    cache: dict[str, dict] = {}
+    conv: dict[str, dict] = {}
+
+    def get(tid: str) -> dict:
+        if tid not in conv:
+            if tid not in cache:
+                cache[tid] = _tree_stream_meta(conn, tid)
+            meta = cache[tid]
+            title, _ = _stream_tree_label(meta)
+            main = meta.get("main") if meta else None
+            tree = meta["tree"] if meta else None
+            verse = (meta.get("verse") or {}) if meta else {}
+            conv[tid] = {
+                "tree_id": tid,
+                "title": title or ("我的想法" if tree and tree["visibility"] != "public" else "纯文字帖"),
+                "is_text": bool(meta.get("is_text")) if meta else False,
+                "private": bool(tree and tree["visibility"] != "public"),
+                "started": False,
+                "my_count": 0,
+                "my_last": (main["content"] or "").strip() if main else "",
+                "my_last_at": (main["created_at"] if main else (tree["created_at"] if tree else "")),
+                "node_count": len(meta["nodes"]) if meta else 0,
+                "verse_title": verse.get("title") or "",
+                "verse_lines": [p for p in (verse.get("paragraphs") or []) if p][:8],
+            }
+        return conv[tid]
+
+    for tree in conn.execute(
+        "SELECT * FROM tree WHERE owner_id = ? ORDER BY updated_at DESC, id DESC",
+        (user_id,),
+    ).fetchall():
+        c = get(tree["id"])
+        c["started"] = True
+        c["private"] = tree["visibility"] != "public"
+
+    rows = conn.execute(
+        """
+        SELECT n.* FROM node n JOIN tree t ON t.id = n.tree_id
+        WHERE n.author_id = ? AND n.status = 'visible' AND t.visibility = 'public'
+        ORDER BY n.created_at DESC, n.id DESC
+        """,
+        (user_id,),
+    ).fetchall()
+    for row in rows:
+        tid = row["tree_id"]
+        c = get(tid)
+        meta = cache.get(tid) or {}
+        main = meta.get("main")
+        if main and row["id"] == main["id"]:
+            if not c["my_last_at"] or row["created_at"] > c["my_last_at"]:
+                c["my_last_at"] = row["created_at"]
+                c["my_last"] = (row["content"] or "").strip()
+            continue
+        c["my_count"] += 1
+        if not c["my_last_at"] or row["created_at"] > c["my_last_at"]:
+            c["my_last_at"] = row["created_at"]
+            c["my_last"] = (row["content"] or "").strip()
+
+    items = sorted(conv.values(), key=lambda x: (x["my_last_at"] or "", x["tree_id"]), reverse=True)
+    return {"items": items[:limit]}
