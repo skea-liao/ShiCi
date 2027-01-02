@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.113.3",
+        "date": "2027-01-02",
+        "title": '唐代表诗人去掉南唐李煜',
+        "changes": [
+            '李煜、韦庄在库里归在唐，但不是唐代诗人；唐页代表诗人名单收在唐代二十二人',
+        ],
+    },
+    {
         "version": "0.113.2",
         "date": "2027-01-02",
         "title": '唐朝页代表诗人改按文学史排',
