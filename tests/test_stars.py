@@ -59,15 +59,17 @@ def test_star_ui_contract(client):
     assert "starMark('verse', verse.verse_id)" in app
     assert "starMark('author', verse.author)" in app
     assert "indexHead(author, sub, starMark('author', author))" in app
-    # 我的页一屏：「我参与的」下面直接放作者/诗句/评论三个点击，无「收藏」二级页与双 tab
+    # 我的页一屏：「收藏」区块在「我参与的」下面，作者/诗句/评论三点击在收藏里面，无二级页与双 tab
     me = app[app.index("async function renderMe(myEpoch)"):app.index("function starItemHtml(item)")]
     assert "meTab" not in app and "data-me-tab" not in app and ".me-tabs{" not in styles
     assert "renderMeStars" not in app and "'/me/stars'" not in app
-    assert 'href="#/discover/mine"' in me and 'id="star-switch"' in me and 'id="star-list"' in me
-    assert me.index('href="#/discover/mine"') < me.index('id="star-switch"') < me.index('id="me-msg-row"')
+    assert 'href="#/discover/mine"' in me and 'id="me-star-box"' in me and 'id="star-switch"' in me and 'id="star-list"' in me
+    assert me.index('href="#/discover/mine"') < me.index('id="me-star-box"') < me.index('id="me-msg-row"')
+    assert me.index('id="me-star-box"') < me.index('id="star-switch"') < me.index('id="star-list"')
+    assert '<span class="me-star-title">收藏</span>' in me
     for k in ("author", "verse", "comment"):
         assert f'data-star-tab="{k}"' in me
     assert "function renderStarList()" in app and "function starItemHtml(item)" in app
     assert "starKind = btn.dataset.starTab" in app
-    assert ".star-switch{" in styles and ".star-tab.on::after{" in styles and ".star-item{" in styles
+    assert ".me-page .me-star-box{" in styles and ".star-switch{" in styles and ".star-tab.on::after{" in styles and ".star-item{" in styles
     assert ".star-btn.on svg{fill:currentColor}" in styles
