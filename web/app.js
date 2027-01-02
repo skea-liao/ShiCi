@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.0';
-import { normalizeText } from './variants.js?v=0.110.0';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.0';
-import { openShareCard } from './share-card.js?v=0.110.0';
+import { T2S } from './t2s.js?v=0.110.1';
+import { normalizeText } from './variants.js?v=0.110.1';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.1';
+import { openShareCard } from './share-card.js?v=0.110.1';
 
 const API = '/api/v1';
 
@@ -846,7 +846,7 @@ let toastTimer = 0;
 let headerTimer = 0;
 let afterRouteOnce = null;
 let activeTree = null;
-let detailFromPlaza = false; // 从讨论广场 /post/{id} 进入时，返回条显示「‹ 讨论广场」
+let detailFromPlaza = false; // 从讨论页 /post/{id} 或三栏卡片进入时，返回条显示「‹ 讨论」
 let librarySearch = null;
 let libraryResults = [];
 let plazaTab = 'pending';   // 讨论页：待续 / 最近 / 我的
@@ -1728,7 +1728,7 @@ async function route(options = {}) {
   libraryResults = [];
   viewEl.onclick = null;
   viewEl.__cmtOnAct = null;
-  detailFromPlaza = path.startsWith('/post/');
+  detailFromPlaza = path.startsWith('/post/') || query.get('from') === 'discover';
   document.body.classList.toggle('on-home', path === '/' || path === '');
   setActiveTab(path);
   syncHeader();
@@ -2314,7 +2314,7 @@ function streamItemHtml(item) {
   const ctx = isStart ? (item.is_text ? '纯文字起头' : `《${disp(item.verse_title || item.thread_title || '')}》`)
     : (item.is_text ? `「${disp(item.thread_title || '纯文字帖')}」` : `《${disp(item.verse_title || item.thread_title || '')}》`);
   const replyTo = item.reply_to ? ` · 回复 <b>${esc(item.reply_to)}</b>` : '';
-  return `<article class="stream-item" data-card-href="/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}" role="link" tabindex="0">
+  return `<article class="stream-item" data-card-href="/tree/${encodeURIComponent(item.tree_id)}?focus=${encodeURIComponent(item.node_id)}&from=discover" role="link" tabindex="0">
     <div class="stream-head">
       <span class="stream-ava">${esc(initials(item.author))}</span>
       <b>${esc(item.author)}</b>
@@ -2328,8 +2328,8 @@ function streamItemHtml(item) {
 
 function mineItemHtml(item) {
   const href = item.private
-    ? `/tree/${encodeURIComponent(item.tree_id)}?view=owner`
-    : `/tree/${encodeURIComponent(item.tree_id)}`;
+    ? `/tree/${encodeURIComponent(item.tree_id)}?view=owner&from=discover`
+    : `/tree/${encodeURIComponent(item.tree_id)}?from=discover`;
   const title = item.is_text && !item.private
     ? `「${disp(item.title)}」`
     : (item.private ? '纯文字 · 我的想法' : `《${disp(item.title)}》`);
@@ -5247,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.0`),
+      fetch(`./chronicle_sushi.html?v=0.110.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.0`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.1`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

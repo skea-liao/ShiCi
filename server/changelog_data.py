@@ -8,6 +8,15 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.110.1",
+        "date": "2027-01-02",
+        "title": '讨论页三栏：待续 / 最近 / 我的',
+        "changes": [
+            '从三栏卡片进详情时返回条统一显示「‹ 讨论」',
+            '完善交接记录',
+        ],
+    },
+    {
         "version": "0.110.0",
         "date": "2027-01-02",
         "title": '讨论页三栏：待续 / 最近 / 我的',
