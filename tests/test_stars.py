@@ -59,17 +59,18 @@ def test_star_ui_contract(client):
     assert "starMark('verse', verse.verse_id)" in app
     assert "starMark('author', verse.author)" in app
     assert "indexHead(author, sub, starMark('author', author))" in app
-    # 我的页一屏：「收藏」区块在「我参与的」下面，作者/诗句/评论三点击在收藏里面，无二级页与双 tab
-    me = app[app.index("async function renderMe(myEpoch)"):app.index("function starItemHtml(item)")]
+    # 我的页一屏：「收藏」行在「我参与的」下面，收起来；点进 #/me/stars 才出现作者/诗句/评论三个点击
+    me = app[app.index("async function renderMe(myEpoch)"):app.index("function renderMeStars")]
     assert "meTab" not in app and "data-me-tab" not in app and ".me-tabs{" not in styles
-    assert "renderMeStars" not in app and "'/me/stars'" not in app
-    assert 'href="#/discover/mine"' in me and 'id="me-star-box"' in me and 'id="star-switch"' in me and 'id="star-list"' in me
-    assert me.index('href="#/discover/mine"') < me.index('id="me-star-box"') < me.index('id="me-msg-row"')
-    assert me.index('id="me-star-box"') < me.index('id="star-switch"') < me.index('id="star-list"')
-    assert '<span class="me-star-title">收藏</span>' in me
+    assert 'href="#/discover/mine"' in me and 'href="#/me/stars"' in me
+    assert me.index('href="#/discover/mine"') < me.index('href="#/me/stars"')
+    assert "data-star-tab" not in me and "star-switch" not in me
+    stars = app[app.index("function renderMeStars()"):app.index("function starItemHtml(item)")]
+    assert "path === '/me/stars'" in app
+    assert 'id="star-switch"' in stars and 'id="star-list"' in stars
     for k in ("author", "verse", "comment"):
-        assert f'data-star-tab="{k}"' in me
+        assert f'data-star-tab="{k}"' in stars
     assert "function renderStarList()" in app and "function starItemHtml(item)" in app
-    assert "starKind = btn.dataset.starTab" in app
+    assert "starKind = btn.dataset.starTab" in stars
     assert ".me-page .me-star-box{" in styles and ".star-switch{" in styles and ".star-tab.on::after{" in styles and ".star-item{" in styles
     assert ".star-btn.on svg{fill:currentColor}" in styles

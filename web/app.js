@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.112.4';
-import { normalizeText } from './variants.js?v=0.112.4';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.112.4';
-import { openShareCard } from './share-card.js?v=0.112.4';
+import { T2S } from './t2s.js?v=0.112.5';
+import { normalizeText } from './variants.js?v=0.112.5';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.112.5';
+import { openShareCard } from './share-card.js?v=0.112.5';
 
 const API = '/api/v1';
 
@@ -928,7 +928,7 @@ async function toggleStar(kind, id) {
     toast('操作失败');
     return;
   }
-  if (location.hash.startsWith('#/me')) renderStarList();
+  if (location.hash.startsWith('#/me/stars')) renderStarList();
 }
 
 function esc(value) {
@@ -1833,6 +1833,8 @@ async function route(options = {}) {
       await renderRecycle(myEpoch);
     } else if (path === '/me/settings') {
       await renderMeSettings(myEpoch);
+    } else if (path === '/me/stars') {
+      renderMeStars();
     } else if (path === '/me') {
       await renderMe(myEpoch);
     } else if (path === '/admin') {
@@ -5305,7 +5307,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.112.4`),
+      fetch(`./chronicle_sushi.html?v=0.112.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5399,7 +5401,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.112.4`),
+      fetch(`./novel_xinqiji/index.html?v=0.112.5`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -7339,18 +7341,11 @@ async function renderMe(myEpoch) {
       <span class="me-label">我参与的</span>
       <span class="me-arrow">›</span>
     </a>
-    <section class="me-item me-star-box" id="me-star-box" aria-label="收藏">
-      <div class="me-star-head">
-        <span class="me-ico">${ME_ICONS.star}</span>
-        <span class="me-star-title">收藏</span>
-      </div>
-      <div class="star-switch" id="star-switch" role="tablist">
-        <button type="button" class="star-tab${starKind === 'author' ? ' on' : ''}" data-star-tab="author" role="tab" aria-selected="${starKind === 'author' ? 'true' : 'false'}">作者<em></em></button>
-        <button type="button" class="star-tab${starKind === 'verse' ? ' on' : ''}" data-star-tab="verse" role="tab" aria-selected="${starKind === 'verse' ? 'true' : 'false'}">诗句<em></em></button>
-        <button type="button" class="star-tab${starKind === 'comment' ? ' on' : ''}" data-star-tab="comment" role="tab" aria-selected="${starKind === 'comment' ? 'true' : 'false'}">评论<em></em></button>
-      </div>
-      <div class="star-list" id="star-list">${loading('…')}</div>
-    </section>
+    <a class="me-item me-item-link" href="#/me/stars">
+      <span class="me-ico">${ME_ICONS.star}</span>
+      <span class="me-label">收藏</span>
+      <span class="me-arrow">›</span>
+    </a>
     <button class="me-item me-item-link me-btn-row" id="me-msg-row" type="button">
       <span class="me-ico" id="notif-bell" aria-label="消息提醒">${ME_ICONS.bell}<span class="notif-dot me-dot" id="notif-dot" hidden></span></span>
       <span class="me-label">消息</span>
@@ -7376,6 +7371,35 @@ async function renderMe(myEpoch) {
     <button class="me-logout" id="logout">退出登录</button>
   </section>`;
   bindMeAccount(myEpoch, account, bound);
+}
+
+// 收藏：点「我参与的」下面的收藏行进来，顶上直接是作者 / 诗句 / 评论三个点击。
+function renderMeStars() {
+  viewEl.innerHTML = `<div class="me-subhead"><button class="back" data-back-me type="button">‹ 我的</button></div>
+  <section class="page me-page star-page">
+    <div class="me-item me-star-box">
+      <div class="star-switch" id="star-switch" role="tablist">
+        <button type="button" class="star-tab${starKind === 'author' ? ' on' : ''}" data-star-tab="author" role="tab" aria-selected="${starKind === 'author' ? 'true' : 'false'}">作者<em></em></button>
+        <button type="button" class="star-tab${starKind === 'verse' ? ' on' : ''}" data-star-tab="verse" role="tab" aria-selected="${starKind === 'verse' ? 'true' : 'false'}">诗句<em></em></button>
+        <button type="button" class="star-tab${starKind === 'comment' ? ' on' : ''}" data-star-tab="comment" role="tab" aria-selected="${starKind === 'comment' ? 'true' : 'false'}">评论<em></em></button>
+      </div>
+      <div class="star-list" id="star-list">${loading('…')}</div>
+    </div>
+  </section>`;
+  bindBackMe();
+  const sw = $('#star-switch');
+  if (sw) sw.onclick = (event) => {
+    const btn = event.target.closest('[data-star-tab]');
+    if (!btn) return;
+    starKind = btn.dataset.starTab || 'author';
+    sw.querySelectorAll('[data-star-tab]').forEach((el) => {
+      const on = el === btn;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    renderStarList();
+  };
+  renderStarList();
 }
 
 function starItemHtml(item) {
@@ -7418,19 +7442,6 @@ function renderStarList() {
 }
 
 function bindMeAccount(myEpoch, account, bound) {
-  renderStarList();
-  const starSwitch = $('#star-switch');
-  if (starSwitch) starSwitch.onclick = (event) => {
-    const btn = event.target.closest('[data-star-tab]');
-    if (!btn) return;
-    starKind = btn.dataset.starTab || 'author';
-    starSwitch.querySelectorAll('[data-star-tab]').forEach((el) => {
-      const on = el === btn;
-      el.classList.toggle('on', on);
-      el.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    renderStarList();
-  };
   const profile = $('#me-profile');
   if (profile) profile.onclick = (event) => {
     event.preventDefault();

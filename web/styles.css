@@ -2754,12 +2754,9 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .cmt-head-acts .star-btn:active{background:var(--accent-soft)}
 .ps-head h3{display:flex;align-items:center;justify-content:center;gap:6px}
 .poem-sheet-meta{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.me-page .me-star-box{display:block;min-height:0;padding:8px 13px 6px}
-.me-star-head{display:flex;align-items:center;gap:9px;padding:0 0 3px}
-.me-star-head .me-ico{width:22px;height:22px}
-.me-star-head .me-ico svg{width:20px;height:20px}
-.me-star-title{font-size:calc(14.5px * var(--font-scale) * var(--viewport-scale));color:var(--ink);font-weight:500}
-.star-switch{display:flex;gap:22px;align-items:center;margin:0;padding:0 2px 8px;border-bottom:1px solid var(--line)}
+.me-page .me-star-box{display:block;min-height:0;padding:6px 13px 6px}
+.star-page .me-star-box{margin-bottom:0}
+.star-switch{display:flex;gap:22px;align-items:center;margin:0;padding:2px 2px 8px;border-bottom:1px solid var(--line)}
 .star-tab{position:relative;padding:2px 0;border:0;background:none;cursor:pointer;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.3px;line-height:1.4}
 .star-tab.on{color:var(--accent);font-weight:700}
 .star-tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:2px;border-radius:2px;background:var(--accent)}
