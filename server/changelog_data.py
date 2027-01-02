@@ -8,6 +8,14 @@ from __future__ import annotations
 
 RELEASES = [
     {
+        "version": "0.109.1",
+        "date": "2027-01-02",
+        "title": '只留一套详情 · 细节收尾',
+        "changes": [
+            '纯文字公开帖主帖已作根卡时隐藏下方空枝提示',
+        ],
+    },
+    {
         "version": "0.109.0",
         "date": "2027-01-02",
         "title": '只留一套详情',
