@@ -2754,10 +2754,12 @@ html[data-theme="dark"] .pg-work-card{box-shadow:var(--shadow)}
 .cmt-head-acts .star-btn:active{background:var(--accent-soft)}
 .ps-head h3{display:flex;align-items:center;justify-content:center;gap:6px}
 .poem-sheet-meta{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.star-group{margin-top:6px}
-.star-group + .star-group{margin-top:18px}
-.star-group h3{display:flex;align-items:center;gap:6px;font-size:calc(12px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);font-weight:600;padding:0 2px 6px}
-.star-group h3 em{font-style:normal;font-weight:400;color:var(--ink-3)}
+.star-switch{display:flex;gap:22px;align-items:center;margin:0 0 2px;padding:2px 13px 8px;border-bottom:1px solid var(--line)}
+.star-tab{position:relative;padding:2px 0;border:0;background:none;cursor:pointer;font-size:calc(13px * var(--font-scale) * var(--viewport-scale));color:var(--ink-2);letter-spacing:.3px;line-height:1.4}
+.star-tab.on{color:var(--accent);font-weight:700}
+.star-tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-9px;height:2px;border-radius:2px;background:var(--accent)}
+.star-tab em{font-style:normal;font-weight:400;color:var(--ink-3);margin-left:3px;font-size:calc(11px * var(--font-scale) * var(--viewport-scale))}
+.star-list{padding:0 11px}
 .star-item{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer;transition:opacity .16s}
 .star-item:first-of-type{border-top:0}
 .star-item:active{opacity:.72}
