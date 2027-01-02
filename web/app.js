@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.110.2';
-import { normalizeText } from './variants.js?v=0.110.2';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.2';
-import { openShareCard } from './share-card.js?v=0.110.2';
+import { T2S } from './t2s.js?v=0.110.3';
+import { normalizeText } from './variants.js?v=0.110.3';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.110.3';
+import { openShareCard } from './share-card.js?v=0.110.3';
 
 const API = '/api/v1';
 
@@ -5247,7 +5247,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.110.2`),
+      fetch(`./chronicle_sushi.html?v=0.110.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5341,7 +5341,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.110.2`),
+      fetch(`./novel_xinqiji/index.html?v=0.110.3`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -8212,31 +8212,71 @@ async function adminLoadMore(myEpoch) {
 
 /* ---------- 浮层 ---------- */
 
-// 软键盘弹起时 visualViewport 会缩小，但 position:fixed 仍按布局视口贴底；
-// 实测可见高度差，把含输入框的底部弹层顶到键盘上方，输入框不再被挡住。
+// 软键盘弹起时，不同安卓浏览器/WebView 的反应不一致：有的缩小 visualViewport，
+// 有的只平移页面，有的事件延迟数百毫秒。这里同时用「可见视口底部」和「当前聚焦输入框的
+// 实际位置」测算所需上移量，并在键盘动画期间持续校正，输入框始终留在键盘上方。
 function applySheetKeyboard() {
   const vv = window.visualViewport;
-  const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - (vv.offsetTop || 0))) : 0;
+  const vvTop = vv ? (vv.offsetTop || 0) : 0;
+  const vvHeight = vv ? vv.height : window.innerHeight;
+  const visibleBottom = vvTop + vvHeight;
+  const viewportKb = Math.max(0, Math.round(window.innerHeight - visibleBottom));
+  const active = document.activeElement;
+  const activeInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+    ? active : null;
   document.querySelectorAll('.sheet-overlay').forEach((ov) => {
-    const needsLift = kb > 0
-      && !ov.classList.contains('ver-overlay')
-      && Boolean(ov.querySelector('input,textarea,[contenteditable]'));
+    const input = activeInput && ov.contains(activeInput)
+      ? activeInput
+      : ov.querySelector('input:not([type=hidden]),textarea,[contenteditable]');
+    const hasInput = Boolean(input);
+    const currentLift = parseFloat(ov.style.getPropertyValue('--kb')) || 0;
+    let need = 0;
+    if (input) {
+      const r = input.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        // r.bottom 已含上一次的 --kb 上移，加回后得到未上移时的位置
+        need = Math.max(0, Math.round(r.bottom + currentLift - visibleBottom + 18));
+      }
+    }
+    const kb = Math.max(viewportKb, need);
     ov.style.setProperty('--kb', `${kb}px`);
-    ov.classList.toggle('kb-lift', needsLift);
+    ov.style.setProperty('--vvh', `${Math.round(vvHeight)}px`);
+    ov.classList.toggle('kb-lift', kb > 0 && hasInput && !ov.classList.contains('ver-overlay'));
   });
 }
 
 function initSheetKeyboard() {
+  const schedule = () => {
+    applySheetKeyboard();
+    let frames = 0;
+    const tick = () => {
+      applySheetKeyboard();
+      if (++frames < 45) requestAnimationFrame(tick); // 覆盖安卓输入法约 750ms 弹起动画
+    };
+    requestAnimationFrame(tick);
+    [80, 180, 320, 500, 800, 1200].forEach((ms) => setTimeout(applySheetKeyboard, ms));
+    // 部分安卓浏览器不把软键盘反映到 visualViewport，触屏设备上给保守兜底
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || !/^(INPUT|TEXTAREA)$/.test(active.tagName)) return;
+        const ov = active.closest('.sheet-overlay');
+        if (!ov || ov.classList.contains('ver-overlay') || ov.classList.contains('kb-lift')) return;
+        const kb = Math.round(Math.min(window.innerHeight * 0.36, 340));
+        ov.style.setProperty('--kb', `${kb}px`);
+        ov.classList.add('kb-lift');
+      }, 900);
+    }
+  };
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', applySheetKeyboard);
     window.visualViewport.addEventListener('scroll', applySheetKeyboard);
   }
   window.addEventListener('resize', applySheetKeyboard);
-  document.addEventListener('focusin', () => {
-    setTimeout(applySheetKeyboard, 100);
-    setTimeout(applySheetKeyboard, 320);
-  });
-  document.addEventListener('focusout', () => setTimeout(applySheetKeyboard, 120));
+  window.addEventListener('orientationchange', () => setTimeout(schedule, 300));
+  document.addEventListener('focusin', schedule, true);
+  document.addEventListener('focusout', () => setTimeout(applySheetKeyboard, 120), true);
+  document.addEventListener('scroll', applySheetKeyboard, true);
 }
 
 function openSheet(html, { onClose, className = '' } = {}) {

@@ -1177,11 +1177,11 @@ a.me-item:active{background:var(--accent-soft)}
   max-height:92vh;overflow:auto;
 }
 .sheet-overlay.on .sheet{transform:none}
-/* 软键盘弹起时由 visualViewport 实测高度把含输入框的弹层顶到键盘上方 */
+/* 软键盘弹起时把整层底部抬到键盘上方，内容区同步收缩到可见高度 */
+.sheet-overlay.on.kb-lift{bottom:var(--kb, 0px)}
 .sheet-overlay.on.kb-lift .sheet{
-  transform:translateY(calc(-1 * var(--kb, 0px)));
-  max-height:max(160px, calc(92vh - var(--kb, 0px) - 10px));
-  transition:transform .12s linear;
+  max-height:max(160px, calc(var(--vvh, 100vh) - 16px));
+  transition:max-height .12s linear;
 }
 .sheet h3{font-size:calc(18px * var(--font-scale) * var(--viewport-scale));margin-bottom:4px;letter-spacing:.5px}
 .sheet .hint{font-size:calc(11px * var(--font-scale) * var(--viewport-scale));color:var(--ink-3);margin-bottom:12px;line-height:1.6}
