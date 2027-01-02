@@ -1398,3 +1398,17 @@ curl http://127.0.0.1:8000/api/v1/health
 
 **部署 / 同步约定**：日常发版一律用一键脚本 `bash scripts/ship.sh "<type>: 说明>" [version]`——自动同步 VERSION / 前端资源戳 / changelog / API.md / HANDOFF → 跑全量测试（约 30s）→ 提交推送 → 按服务器 `/opt/shici/.deployed_sha` 与本地 `HEAD` 的差异用 `tar` 增量同步到 `shici:/opt/shici/`（无记录时全量 `git archive`）→ 重启并核验 health/changelog/资源版本，小改动全流程 1 分钟内完成；`~/.ssh/config` 已配 `Host shici`（连接复用，首次 0.6s、复用 0.07s）。服务器侧 GitHub 443 不通，因此代码从沙箱推送；全量兜底命令仍为
 `cd /workspace/ShiCi && git archive --format=tar HEAD | ssh shici 'tar -x -C /opt/shici'` 后 `ssh shici 'systemctl restart shici'`。代码覆盖**不动** `/opt/shici/data`。沙箱 SSH 私钥 `~/.ssh/id_ed25519_shici`（公钥注释 shici-deploy-sandbox，已写入服务器 root authorized_keys；若丢失可由云控制台云智能助手重新写入）。日常发版只以 `scripts/ship.sh` 同步到腾讯云轻量服务器为准，旧沙箱托管站点（`publish.js`）不再维护。
+
+
+## 统一校勘表（2027-01-02，v0.113.4 / v0.113.5）
+
+- **口径**：库是古籍整理底本，含大量异体、通假与古本异文（「寂莫」「猷有竟时」「江枫渔父」「微霞尚满天」「举头望山月」）。**不改 5.0 GB 生产库**（磁盘与版本风险），改在展示出口按 `poem_id` 精确校定为通行本，保证搜索 / 详情 / 全诗弹层 / 分享卡 / 诗友圈引用看到同一套文字；底本原字在选题池每题下留痕。
+- **实现**：`server/text_variants.py`（`VARIANTS` / `correct` / `correct_lines` / `correct_stanzas`），43 首名篇、按 poem_id 繁简双向共 83 条规则。接入 `server/db.py`（`fetch_verse` / `fetch_poem`）、`server/main.py`（`_search_verses` / `get_poem_verses`）、`scripts/poetry_search.py`（`VerseIndex.search` 的 `add` 与 `_add_fulltext`、`get_poem`、`_detect` 等全部 content 出口）。**绝不做全库字词替换**，避免误伤他诗。
+- **新增规则**：先按 `author_simple` + 底本字面查 `poem.id` 与实际 `paragraphs`（繁体题名 / 繁体作者版本容易漏，须简繁都查），写进 `VARIANTS` 后补 `tests/test_text_variants.py`，再 `bash scripts/ship.sh`。历史教训：`_add_fulltext` 直接组装 item 不走 `add()`，曾漏校；`sqlite3.Row` 没有 `.get()`，字段取值用 `row["poem_id"]`。
+- **余数**：全量测试 450 passed / 10 skipped；线上 v0.113.5 实测搜「江枫渔父」「寂莫身后事」「猷有竟时」「举头望山月」「要愁那得功夫」均返回校定后的通行文字。
+
+## 诗友圈（原型阶段，未上线）
+
+- 文件在 `prototype/`（不参与线上发版）：`诗友圈选题池.html/.json`（v0.6，20 题 + 4 备选，214 条引文全过库并按校勘表统一）、`诗友圈原型.html`（v0.5，话题列表与详情改数据驱动）。
+- 已展开 5 题：**酒，解得了愁吗？ / 老了，就认老吗？ / 落榜了，这辈子就完了吗？ / 项羽该不该过江东？ / 读书，到底有没有用？** 每题对撞句开场、6–9 位诗人第一人称发言、交游批注、三选一表态 + 「也写一条」。「动态」「记一句·稽古」「入口位置」视图保留。
+- 待用户确认 5 题文案后，才建服务端静态数据 / 只读接口 / 用户评论表并接入读人物页与人物主页；入口仍不动首页与讨论三栏。
