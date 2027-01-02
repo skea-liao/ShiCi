@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.112.7';
-import { normalizeText } from './variants.js?v=0.112.7';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.112.7';
-import { openShareCard } from './share-card.js?v=0.112.7';
+import { T2S } from './t2s.js?v=0.113.0';
+import { normalizeText } from './variants.js?v=0.113.0';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.0';
+import { openShareCard } from './share-card.js?v=0.113.0';
 
 const API = '/api/v1';
 
@@ -1574,7 +1574,7 @@ function setActiveTab(path) {
   const tab = path === '/'
     ? 'home'
     : path === '/people' || path.startsWith('/people/') || path.startsWith('/profile/') || path.startsWith('/chronicle/')
-      || path.startsWith('/novel/') || path.startsWith('/work/')
+      || path.startsWith('/timeline/') || path.startsWith('/novel/') || path.startsWith('/work/')
       ? 'people'
       : path.startsWith('/library') || path === '/new'
         ? 'library'
@@ -1804,6 +1804,8 @@ async function route(options = {}) {
       await renderTree(decodeURIComponent(path.slice('/tree/'.length)), query, myEpoch);
     } else if (path === '/people') {
       await renderPeople(myEpoch);
+    } else if (path === '/timeline/tang') {
+      await renderTangTimeline(myEpoch);
     } else if (path.startsWith('/people/')) {
       await renderPerson(decodeURIComponent(path.slice('/people/'.length)), myEpoch);
     } else if (path.startsWith('/profile/')) {
@@ -4254,6 +4256,11 @@ async function renderPeople(myEpoch) {
       <span class="pg-side">长文 · 年谱 · 小说</span>
     </div>
     ${deepHtml}
+    <a class="tt-entry" href="#/timeline/tang">
+      <span class="tt-entry-kind">时间线</span>
+      <span class="tt-entry-main"><b>唐诗三百年</b><em>51 位诗人，按出生先后看一遍唐诗脉络</em></span>
+      <span class="pg-deep-go">›</span>
+    </a>
 
     <div class="pg-block-head">
       <h3 class="pg-title">读者笔下的人物</h3>
@@ -4342,6 +4349,88 @@ async function renderPeople(myEpoch) {
       openWorkEditorSheet({ profileAuthor: '', onDone: () => renderPeople(myEpoch) });
     }
   };
+}
+
+// 唐诗三百年：读人物页进入的一条诗人时间线（初唐 / 盛唐 / 中唐 / 晚唐四段横点击）。
+// 诗人按出生先后排；姓名进作者页，代表作点开全诗（verse_id 由接口按作者+诗题定位）。
+let tangPeriod = 'early';
+let tangTimelineData = null;
+
+function ttPoetHtml(poet) {
+  const works = (Array.isArray(poet.works) ? poet.works : []).map((w) => {
+    const label = `《${disp(w.title)}》`;
+    if (!w.verse_id) return `<span class="tt-work">${label}</span>`;
+    return `<span class="tt-work poem-look" data-verse-id="${esc(w.verse_id)}" data-verse-q="${esc(w.title)}" title="点开看全诗">${label}</span>`;
+  }).join('');
+  const meta = [poet.life, poet.origin].filter(Boolean).map(disp).join(' · ');
+  return `<li class="tt-poet">
+    <span class="tt-year">${disp(poet.born || '')}</span>
+    <div class="tt-main">
+      <div class="tt-name-row">
+        <a class="tt-name" href="#/author/${encodeURIComponent(poet.name)}">${disp(poet.name)}</a>
+        ${poet.style ? `<span class="tt-style">${disp(poet.style)}</span>` : ''}
+        ${poet.group ? `<span class="tt-group">${disp(poet.group)}</span>` : ''}
+      </div>
+      ${meta ? `<div class="tt-meta">${meta}</div>` : ''}
+      ${works ? `<div class="tt-works">${works}</div>` : ''}
+      ${poet.note ? `<p class="tt-note">${disp(poet.note)}</p>` : ''}
+    </div>
+  </li>`;
+}
+
+async function renderTangTimeline(myEpoch) {
+  if (!tangTimelineData) {
+    viewEl.innerHTML = `<section class="page">${loading('翻检诗人名册…')}</section>`;
+    try {
+      tangTimelineData = await api('/timeline/tang', { token: '' });
+    } catch (error) {
+      if (epoch !== myEpoch) return;
+      viewEl.innerHTML = `<section class="page">${errorView(error.message)}</section>`;
+      return;
+    }
+  }
+  if (epoch !== myEpoch) return;
+  const data = tangTimelineData || {};
+  const periods = Array.isArray(data.periods) ? data.periods : [];
+  if (!periods.length) {
+    viewEl.innerHTML = `<section class="page">${emptyState({ title: '时间线暂缺', text: '稍后再来看看。' })}</section>`;
+    return;
+  }
+  if (!periods.some((p) => p.id === tangPeriod)) tangPeriod = periods[0].id;
+
+  viewEl.innerHTML = `<section class="page tt-page">
+    <div class="pf-back-row"><button class="pf-back" type="button" data-back data-back-to="#/people">‹ 返回人物志</button></div>
+    <header class="tt-head">
+      <h2 class="tt-title">${disp(data.title || '唐诗三百年')}</h2>
+      <p class="tt-sub">${disp(data.subtitle || '')}</p>
+    </header>
+    <div class="tt-tabs" id="tt-tabs" role="tablist" aria-label="唐代分期">
+      ${periods.map((p) => `<button type="button" class="tt-tab" data-tt-tab="${esc(p.id)}" role="tab" aria-selected="false">${disp(p.name)}<em>${(p.poets || []).length}</em></button>`).join('')}
+    </div>
+    <p class="tt-intro" id="tt-intro"></p>
+    <ol class="tt-list" id="tt-list"></ol>
+    <p class="tt-source">据陈仁福《大唐300年诗人极简史》整理重编</p>
+  </section>`;
+
+  const paint = () => {
+    const period = periods.find((p) => p.id === tangPeriod) || periods[0];
+    const intro = $('#tt-intro');
+    const list = $('#tt-list');
+    if (intro) intro.textContent = period.intro || '';
+    if (list) list.innerHTML = (period.poets || []).map(ttPoetHtml).join('');
+    viewEl.querySelectorAll('[data-tt-tab]').forEach((el) => {
+      const on = el.dataset.ttTab === period.id;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  };
+  viewEl.onclick = (event) => {
+    const tab = event.target.closest('[data-tt-tab]');
+    if (!tab) return;
+    tangPeriod = tab.dataset.ttTab || periods[0].id;
+    paint();
+  };
+  paint();
 }
 
 // 人物主页：按人聚合已有资料（长文 / 年谱 / 全部诗作 / 自定义专题）+ 诗词共建作品。
@@ -5307,7 +5396,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.112.7`),
+      fetch(`./chronicle_sushi.html?v=0.113.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5401,7 +5490,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.112.7`),
+      fetch(`./novel_xinqiji/index.html?v=0.113.0`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

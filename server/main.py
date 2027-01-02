@@ -67,6 +67,7 @@ from server import profiles as profiles_mod
 from server import people_featured as people_featured_mod
 from server import people_board as people_board_mod
 from server import people_guide as people_guide_mod
+from server import tang_timeline as tang_timeline_mod
 from server.attribution import comment_attribution
 from server import readings as readings_mod
 from server import search_hot as search_hot_mod
@@ -1192,6 +1193,12 @@ def get_people_guide(conn=Depends(get_db)):
 def get_people_random():
     """随机遇见一位不在策展名单里的诗人（匿名可用）。"""
     return people_guide_mod.random_author(str(db_path()))
+
+
+@app.get("/api/v1/timeline/tang")
+def get_tang_timeline(conn=Depends(get_db)):
+    """唐诗三百年：51 位诗人按出生先后的极简时间线（匿名可用，代表作定位到库内诗篇）。"""
+    return tang_timeline_mod.payload(conn, str(db_path()))
 
 
 @app.get("/api/v1/profiles")
