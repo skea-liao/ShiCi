@@ -43,6 +43,12 @@ def test_comment_share_card_assets_and_behavior(client):
     assert "MAX_LINE_CHARS = 14" in card
     assert "后略（全诗共 ${poemSel.total} 句）" in card
     assert "selectPoemLines(poem.paragraphs)" in card
+    # 组诗合集（《归园田居五首》等）按句号切首，只取引用句所在的那一首并补「其N」
+    assert "function selectSeriesPoem(poem, linkPhrases)" in card
+    assert "const seriesSel = selectSeriesPoem(poem, linkPhrases);" in card
+    assert "const poemSel = seriesSel || selectPoemLines(poem.paragraphs);" in card
+    assert "if (/。$/.test(line)) { chunks.push(cur); cur = []; }" in card
+    assert "…… 后略（这一首共 ${poemSel.total} 句）" in card
     # 逐句短句按标点合并排版，避免《如梦令》因行数虚高被误截断
     assert "if (buf && (bufEnds || tooLong))" in card
     # 顶部「一句一世界」，去掉顶部「评」印章；底部改为品牌两句，不显示来源与保存提示

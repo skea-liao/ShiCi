@@ -1,8 +1,8 @@
 /* 评论分享卡片：把「诗句全文 + 一条评论」绘成宣纸风长图，供长按保存 / 系统分享。
    纯 Canvas 绘制，不依赖第三方库，也不受跨域图片影响；二维码矩阵内嵌（见 SHARE_QR）。 */
 
-import { T2S } from './t2s.js?v=0.112.5';
-import { normalizeText } from './variants.js?v=0.112.5';
+import { T2S } from './t2s.js?v=0.112.6';
+import { normalizeText } from './variants.js?v=0.112.6';
 
 // 与站内展示同一套异体字规范化 + 繁简转换，默认简体（可通过 simplified:false 跟随繁体偏好）
 function cardText(value, simplified = true) {
@@ -280,9 +280,8 @@ function parseParagraphs(raw) {
   return [];
 }
 
-// 诗句全文：先把逐句原文按标点排成诗行（逗号连接的相邻短句合并、句末标点换行），
-// 避免《如梦令》这类一字一句的词因行数虚高而被误判为长诗；仅真正超长时才「后略」。
-function selectPoemLines(paragraphs) {
+// 把逐句原文按标点排成诗行：逗号连接的相邻短句合并、句末标点换行。
+function composePoemLines(paragraphs) {
   const all = parseParagraphs(paragraphs);
   const composed = [];
   let buf = '';
@@ -304,7 +303,11 @@ function selectPoemLines(paragraphs) {
     }
   }
   if (buf) composed.push(buf);
+  return composed;
+}
 
+// 诗句全文：排好行后按行数/字数截断，仅真正超长时才「后略」。
+function trimPoemLines(composed, total) {
   const kept = [];
   let chars = 0;
   let truncated = false;
@@ -321,7 +324,50 @@ function selectPoemLines(paragraphs) {
     truncated = composed.length > 1 || stripPunct(composed[0]).length > MAX_POEM_CHARS;
     kept.push(composed[0].slice(0, MAX_POEM_CHARS));
   }
-  return { lines: kept, omitted: truncated ? Math.max(0, all.length - kept.length) : 0, total: all.length };
+  return { lines: kept, omitted: truncated ? Math.max(0, total - kept.length) : 0, total };
+}
+
+function selectPoemLines(paragraphs) {
+  const all = parseParagraphs(paragraphs);
+  return trimPoemLines(composePoemLines(all), all.length);
+}
+
+// 组诗合集（《归园田居五首》这类）在库里是整条 64 句的大文本，直接排版会把五首混成一片。
+// 题名带「N 首」时按句号切成各首，只取引用句所在的那一首；题名后补「其一」等序号区分。
+const CN_DIGITS = '零一二三四五六七八九';
+function cnIndex(n) {
+  if (n <= 10) return n === 10 ? '十' : CN_DIGITS[n];
+  if (n < 20) return '十' + CN_DIGITS[n - 10];
+  if (n < 100) return CN_DIGITS[Math.floor(n / 10)] + '十' + (n % 10 ? CN_DIGITS[n % 10] : '');
+  return String(n);
+}
+
+function selectSeriesPoem(poem, linkPhrases) {
+  const title = String(poem?.title || '');
+  if (!/([一二三四五六七八九十两]+|\d+)\s*首/.test(title)) return null;
+  const composed = composePoemLines(poem.paragraphs);
+  const chunks = [];
+  let cur = [];
+  for (const line of composed) {
+    cur.push(line);
+    if (/。$/.test(line)) { chunks.push(cur); cur = []; }
+  }
+  if (cur.length) chunks.push(cur);
+  if (chunks.length < 2) return null;
+
+  const flat = (c) => c.join('');
+  const pick = linkPhrases.length
+    ? chunks.find((c) => linkPhrases.some((p) => {
+      const q = stripPunct(p);
+      return q.length >= 2 && stripPunct(flat(c)).includes(q);
+    }))
+    : null;
+  const index = pick ? chunks.indexOf(pick) : 0;
+  const lines = chunks[index] || chunks[0];
+  const total = lines.reduce((n, l) => n + (l.match(/[，。！？；：]/g) || []).length, 0);
+  const sel = trimPoemLines(lines, total);
+  const suffix = /其[一二三四五六七八九十]/.test(title) ? '' : `·其${cnIndex(index + 1)}`;
+  return { ...sel, label: suffix ? `${title}${suffix}` : title };
 }
 
 async function fetchPoem(poemId) {
@@ -435,7 +481,8 @@ function renderCanvas(data, poem) {
   }
   if (data.anchor?.content) linkPhrases.push(data.anchor.content);
 
-  const poemSel = selectPoemLines(poem.paragraphs);
+  const seriesSel = selectSeriesPoem(poem, linkPhrases);
+  const poemSel = seriesSel || selectPoemLines(poem.paragraphs);
   const comment = String(data.content || '').trim();
   const commentShown = comment.length > MAX_COMMENT_CHARS
     ? comment.slice(0, MAX_COMMENT_CHARS) + '……'
@@ -456,7 +503,7 @@ function renderCanvas(data, poem) {
   const smallFont = `10.5px ${SANS}`;
 
   ctx.font = titleFont;
-  const cleanTitle = String(poem.title || '').replace(/^《|》$/g, '');
+  const cleanTitle = String(seriesSel ? seriesSel.title : (poem.title || '')).replace(/^《|》$/g, '');
   const titleLines = cleanTitle ? wrapText(ctx, `《${cleanTitle}》`, contentW) : [];
   const authorLine = [poem.dynasty ? `〔${poem.dynasty}〕` : '', poem.author || ''].filter(Boolean).join(' ');
   const poemLineHeight = 28;
@@ -552,7 +599,10 @@ function renderCanvas(data, poem) {
     ctx.font = smallFont;
     ctx.fillStyle = C.ink3;
     ctx.textAlign = 'center';
-    ctx.fillText(`…… 后略（全诗共 ${poemSel.total} 句）`, contentX + contentW / 2, y + 4);
+    ctx.fillText(
+      seriesSel ? `…… 后略（这一首共 ${poemSel.total} 句）` : `…… 后略（全诗共 ${poemSel.total} 句）`,
+      contentX + contentW / 2, y + 4,
+    );
     ctx.textAlign = 'left';
     y += 22;
   }
