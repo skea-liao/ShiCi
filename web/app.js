@@ -1,9 +1,9 @@
 /* 诗词互联 · 页面原型与手机端交互（无构建、原生 ES 模块） */
 
-import { T2S } from './t2s.js?v=0.113.1';
-import { normalizeText } from './variants.js?v=0.113.1';
-import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.1';
-import { openShareCard } from './share-card.js?v=0.113.1';
+import { T2S } from './t2s.js?v=0.113.2';
+import { normalizeText } from './variants.js?v=0.113.2';
+import { initPWA, isInstalled, promptInstall, inAppBrowser } from './pwa.js?v=0.113.2';
+import { openShareCard } from './share-card.js?v=0.113.2';
 
 const API = '/api/v1';
 
@@ -3508,10 +3508,12 @@ async function renderDynastyIndex(dynasty, myEpoch) {
   const total = data.total || 0;
   const poetCount = data.poet_count || poets.length;
   const sub = `共 ${total} 首 · ${poetCount} 位诗人`;
+  // 代表诗人：有编辑名单的朝代按文学史排序，其余仍按作品数
+  const poetsOrder = data.poets_order === 'curated' ? '按文学史' : '按作品数';
 
   viewEl.innerHTML = `<section class="page">
     ${indexHead(dynasty, sub)}
-    <div class="sec-title"><span>代表诗人</span><em>按作品数</em></div>
+    <div class="sec-title"><span>代表诗人</span><em>${poetsOrder}</em></div>
     <div class="idx-poets">${poets.length
       ? poets.map((p) => `<a class="idx-poet" data-idx-kind="author" data-idx-val="${esc(p.author)}"><span>${disp(p.author)}</span><em>${p.count} 首</em></a>`).join('')
       : '<div class="empty">暂无诗人数据</div>'}</div>
@@ -5396,7 +5398,7 @@ async function renderChronicle(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./chronicle_sushi.html?v=0.113.1`),
+      fetch(`./chronicle_sushi.html?v=0.113.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),
@@ -5490,7 +5492,7 @@ async function renderNovel(slug, myEpoch) {
   </section>`;
   try {
     const [res, pdata, wdata, catalog] = await Promise.all([
-      fetch(`./novel_xinqiji/index.html?v=0.113.1`),
+      fetch(`./novel_xinqiji/index.html?v=0.113.2`),
       api('/profiles', { token: '' }).catch(() => ({ items: [] })),
       api(`/works?profile_author=${encodeURIComponent(author)}&limit=20`)
         .catch(() => ({ total: 0, items: [] })),

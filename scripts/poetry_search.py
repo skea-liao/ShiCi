@@ -29,6 +29,16 @@ try:
 except ImportError:
     OpenCC = None
 
+try:
+    from server import dynasty_poets as _dynasty_poets
+except Exception:  # 脚本被单独执行（sys.path 只有 scripts/）时按文件路径加载
+    import importlib.util as _ilu
+    _dp_spec = _ilu.spec_from_file_location(
+        "dynasty_poets", Path(__file__).resolve().parent.parent / "server" / "dynasty_poets.py"
+    )
+    _dynasty_poets = _ilu.module_from_spec(_dp_spec)
+    _dp_spec.loader.exec_module(_dynasty_poets)
+
 DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "poetry.db"
 
 PUNCT = re.compile(r"[\s\u3000]")
@@ -2054,10 +2064,24 @@ class VerseIndex:
         for r in poet_rows:
             canon, _ = self.author_variants(r["author"])
             poet_count[canon] = poet_count.get(canon, 0) + r["c"]
-        poets = [
-            {"author": a, "count": c}
-            for a, c in sorted(poet_count.items(), key=lambda x: (-x[1], x[0]))[:40]
-        ]
+        # 代表诗人：编辑名单优先（按文学史挑人定序，不让高产僧道/佚名/应酬诗淹没大家）；
+        # 名单外的碎片朝代回退「按作品数取前 20」，并剔除「不详」「无名氏」这类非人名署名。
+        curated = _dynasty_poets.order_for(name)
+        if curated:
+            poets = []
+            for want in curated:
+                canon, _ = self.author_variants(want)
+                c = poet_count.get(canon)
+                if c:
+                    poets.append({"author": canon, "count": c})
+            poets_order = "curated"
+        else:
+            poets = [
+                {"author": a, "count": c}
+                for a, c in sorted(poet_count.items(), key=lambda x: (-x[1], x[0]))
+                if _dynasty_poets.is_person(a)
+            ][:20]
+            poets_order = "count"
         # 名篇精选：与作者页共用 _fame_key 规整度排序（剔除残句/校记噪文），
         # 按诗人去重（每位诗人最多 2 首，避免一家独占）。
         featured_rows = self._featured_rows(name, featured_limit)
@@ -2083,6 +2107,7 @@ class VerseIndex:
             "total": total,
             "poet_count": len(poet_rows),
             "poets": poets,
+            "poets_order": poets_order,
             "featured": featured,
         }
         if len(VerseIndex._DYNASTY_OVERVIEW_CACHE) >= 32:

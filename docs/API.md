@@ -284,7 +284,7 @@
 | 5a4 | GET | `/api/v1/people/guide` | 人物志群像页：同一处境不同回答（4 组 × 4 人）、按活法看人物（19 个活法标签 / 140 位策展人物 + 实时存诗数/评论数/资料标）、深读人物入口、全库作者数（匿名可用，v0.101.7；v0.101.9 扩池） |
 | 5a5 | GET | `/api/v1/people/random` | 随机遇见一位不在策展名单里的诗人，返回 `{author, dynasty}`（匿名可用，v0.101.7） |
 | 5a6 | GET | `/api/v1/timeline/tang` | 唐诗三百年：51 位诗人按出生先后的时间线（初唐 15 / 盛唐 16 / 中唐 15 / 晚唐 5，四段含导语；代表作定位到库内诗篇 `verse_id`/`poem_id`；匿名可用，v0.113.0） |
-| 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：诗人榜（按作品数）+ 名篇精选 + 总数 |
+| 5b | GET | `/api/v1/dynasties/{dynasty}` | 朝代索引：代表诗人（编辑名单按文学史定序，无名单朝代回退按作品数并剔除非人名署名）+ 名篇精选 + 总数；`poets_order` 标 `curated`/`count` |
 | 6 | POST | `/api/v1/trees/suggestions` | 新起点：按文本推荐 3 条候选诗 |
 | 7 | POST | `/api/v1/trees` | 建树（挂诗；v0.104.0 支持 `root_verse_id:''` + `public` 建公开纯文字帖） |
 | 7a | POST | `/api/v1/trees/free` | v0.102.0：获取/复用当前用户的个人自由想法树（不挂诗，私密） |
@@ -648,11 +648,14 @@ MVP 开发态登录，仅当服务以 `DEV_AUTH=1` 启动时开放；后续替�
   "dynasty": "唐",
   "total": 106802,
   "poet_count": 5456,
-  "poets": [ { "author": "白居易", "count": 6070 } ],
+  "poets": [ { "author": "李白", "count": 2314 } ],
+  "poets_order": "curated",
   "featured": [ { "verse_id": "v_...", "poem_id": "p_...", "title": "春望",
                   "first_line": "国破山河在，", "author": "杜甫", "dynasty": "唐" } ]
 }
 ```
+
+代表诗人：`poets` 按 `server/dynasty_poets.py` 的编辑名单定序（如唐：李白 / 杜甫 / 白居易 / 王维 / 李商隐 / 杜牧…，只列该朝代确实收录者，`count` 为该朝代作品数），`poets_order` 为 `curated`；不在名单内的朝代回退「按作品数取前 20」，`poets_order` 为 `count`，并剔除「不详」「无名氏」「两汉乐府」这类非人名署名。
 
 #### POST `/api/v1/clues/extract`
 
@@ -1232,6 +1235,7 @@ v0.22.0 新增。作者编辑自己的接力。**只能改正文与文字内诗�
 
 ## 9. 变更记录
 
+- `0.113.2`：朝代页代表诗人改为编辑名单按文学史定序（server/dynasty_poets.py），回退剔除不详/无名氏；资源戳 0.113.2
 - `0.113.1`：唐诗三百年群体标签补分隔点；资源戳 0.113.1
 - `0.113.0`：读人物新增唐诗三百年诗人时间线（51 位诗人、四段分期、代表作直达全诗）；资源戳 0.113.0
 - `0.112.7`：组诗合集分享按 stanzas 精确取单首，资源戳 0.112.7
